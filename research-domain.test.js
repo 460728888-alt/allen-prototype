@@ -80,3 +80,19 @@ test('contradictory child security identities are excluded',()=>{
 test('request failure metadata is not mislabeled as a future company fact',()=>{
  const latest=bundle();latest.company={state:'failed',previousFetchedAt:null,message:'HTTP 503'};const v=select({latest});assert.equal(v.bundle.company.state,'failed');assert.equal(v.bundle.company.message,'HTTP 503');
 });
+
+
+test('a later lookup never adds an official PDF to an earlier saved report',()=>{
+ const original=bundle('bundle-old','2026-11-04'),r=record(original);
+ const reviewed={provider:'巨潮资讯',symbol,reportDate:'2026-09-30',publishedDay:'2026-11-04',
+  observedAt:'2026-11-05T01:00:00.000Z',id:'1200000001',title:'合成公司2026年第三季度报告',
+  url:'https://static.cninfo.com.cn/finalpage/2026-11-04/1200000001.PDF',edition:'plain_report_title',
+  matchBasis:'issuer_period_disclosure_day',bodyChecked:false,numericMatchChecked:false};
+ original.financial.reports[0].officialFiling=reviewed;
+ original.financial.reports[0].officialFilingState='matched';
+ const older=select({record:r,latest:bundle()});
+ assert.equal(older.bundle.financial.reports[0].officialFiling,undefined);
+ assert.equal(older.excluded.officialFilings,1);
+ assert.equal(older.bundle.financial.reports[0].metrics.netProfit,-50);
+ assert.equal(original.financial.reports[0].officialFiling.url,reviewed.url);
+});

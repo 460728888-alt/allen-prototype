@@ -38,7 +38,7 @@ function reportLookup(symbol, orgId, report, clock) {
 export async function collectOfficialFilings(bundles, symbols, options) {
   const { deadline, clock = Date.now, fetchImpl = globalThis.fetch } = options;
   const scope = { provider: '巨潮资讯', selectedSymbols: 0, withMatched: 0, requestedReports: 0,
-    states: {}, errors: [], reportLimitPerSymbol: 2, checkedBody: false };
+    states: {}, errors: [], matchedReports: [], reportLimitPerSymbol: 2, checkedBody: false };
   const selected = [...new Set(symbols)].filter(symbol => officialFilingSymbol(symbol)
     && bundles[symbol]?.symbol === symbol && bundles[symbol].financial?.reports?.length).slice(0, 16);
   scope.selectedSymbols = selected.length;
@@ -46,7 +46,10 @@ export async function collectOfficialFilings(bundles, symbols, options) {
   const counts = (symbol, report, result, error = null) => {
     const state = supported(result.state) ? result.state : 'failed';
     report.officialFilingState = state;
-    if (state === 'matched') report.officialFiling = result.filing;
+    if (state === 'matched') {
+      report.officialFiling = result.filing;
+      scope.matchedReports.push({symbol, reportDate: report.reportDate, id: result.filing.id});
+    }
     scope.states[state] = (scope.states[state] || 0) + 1;
     if (error) scope.errors.push({ symbol, reportDate: report.reportDate, code: String(error.message).slice(0, 120) });
   };
@@ -85,5 +88,6 @@ export async function collectOfficialFilings(bundles, symbols, options) {
     }
   }
   await Promise.all(Array.from({ length: Math.min(3, selected.length) }, worker));
+  scope.matchedReports.sort((a,b)=>a.symbol.localeCompare(b.symbol)||b.reportDate.localeCompare(a.reportDate));
   return scope;
 }

@@ -27,9 +27,12 @@ function reportTitle(title, reportDate) {
   const display = title.normalize('NFKC').replace(/<\/?em(?:\s+class=["'][A-Za-z0-9 _-]{1,60}["'])?>/gi, '').trim();
   if (/[<>]/.test(display)) return null;
   const text = display.replace(/\s+/g, '');
-  const suffix = reportDate.slice(0, 4) + '年' + kind.words;
-  if (text.endsWith(suffix)) {
-    const prefix = text.slice(0, -suffix.length);
+  const canonical = text.replace(/\(A股\)$/i, '');
+  const names = [kind.words, ...(kind.words.startsWith('第') ? [kind.words.slice(1)] : [])];
+  for (const name of names) {
+    const suffix = reportDate.slice(0, 4) + '年' + name;
+    if (!canonical.endsWith(suffix)) continue;
+    const prefix = canonical.slice(0, -suffix.length);
     // Allow a company name or ticker prefix. Block titles referring to other years, summaries, revisions or notices.
     if (!/[0-9]{4}年|摘要|英文|更正|修订|意见|提示|披露|公告|取消|撤回|审议|报告的|关于/.test(prefix)) return display;
   }

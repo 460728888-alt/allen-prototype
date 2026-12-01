@@ -1,7 +1,8 @@
+import {cleanOfficialFiling} from '../official-filing.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 const base='https://460728888-alt.github.io/allen-prototype/';
-const files=['index.html','personal-app.js','personal-domain.js','personal-store.js','study-compare.js','study-panel.js','study-audit.json','training-review.js','training-review.json','long-training-review.js','long-training-review.json','research-domain.js','research-ui.js','research-review.js','data-health.js','horizon-score.js','opportunity-index.js','horizon-ui.js','personal.css'];
+const files=['index.html','personal-app.js','personal-domain.js','personal-store.js','study-compare.js','study-panel.js','study-audit.json','training-review.js','training-review.json','long-training-review.js','long-training-review.json','research-domain.js','official-filing.js','research-ui.js','research-review.js','data-health.js','horizon-score.js','opportunity-index.js','horizon-ui.js','personal.css'];
 const hash=text=>crypto.createHash('sha256').update(text).digest('hex');
 const root=new URL('..',import.meta.url);
 let finalError;
@@ -36,7 +37,19 @@ for(let attempt=0;attempt<18;attempt++){
    const detail=await load(entry.path);if(detail.symbol!==symbol||detail.bundleId!==entry.bundleId)throw Error('Published research bundle version differs');
    researchSample={symbol,bundleId:detail.bundleId,company:detail.company?.state,financial:detail.financial?.state,announcements:detail.announcements?.state};
   }
-  console.log('PAGES_LIVE_STATUS='+JSON.stringify({page:base,checkedAt:new Date().toISOString(),sourceCommit:process.env.GITHUB_SHA||null,assets:files,status:status.state,dataThrough:market.dataThrough,coverage:status.coverage,horizons:{state:opportunities.state,coverage:opportunities.coverage},sample:sample?.symbol||null,research:{state:researchStatus.state,counts:researchStatus.storedCounts,sample:researchSample}}));
+  const official=researchStatus.coverage?.officialFilings;
+  let filing=null;
+  if(official?.states?.matched>0){
+   const evidence=official.matchedReports?.[0],entry=researchIndex.symbols[evidence?.symbol];
+   if(!evidence||!/^\d{6}\.(SS|SZ)$/.test(evidence.symbol)||entry?.path!=='data/research/'+evidence.symbol+'.json')
+    throw Error('Published official filing index not verified');
+   const publishedBundle=await load(entry.path);
+   const report=publishedBundle.financial?.reports?.find(r=>r.reportDate===evidence.reportDate);
+   const checked=cleanOfficialFiling(report?.officialFiling,{report,symbol:evidence.symbol,cutoff:Date.parse(publishedBundle.asOf)});
+   if(publishedBundle.bundleId!==entry.bundleId||!checked||checked.id!==evidence.id)throw Error('Published official filing evidence mismatch');
+   filing={symbol:evidence.symbol,period:evidence.reportDate,url:checked.url};
+  }
+  console.log('PAGES_LIVE_STATUS='+JSON.stringify({page:base,checkedAt:new Date().toISOString(),sourceCommit:process.env.GITHUB_SHA||null,assets:files,status:status.state,dataThrough:market.dataThrough,coverage:status.coverage,horizons:{state:opportunities.state,coverage:opportunities.coverage},sample:sample?.symbol||null,research:{state:researchStatus.state,counts:researchStatus.storedCounts,sample:researchSample,officialFilings:official?.states||null,filing}}));
   process.exit(0);
  }catch(error){finalError=error;console.log('Waiting for published files, attempt '+(attempt+1)+': '+error.message);if(attempt<17)await new Promise(resolve=>setTimeout(resolve,10000))}
 }

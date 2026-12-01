@@ -1,4 +1,5 @@
 import {FALLBACK} from './market-build.js';
+import {collectOfficialFilings} from './official-filing-source.js';
 const validSymbol=v=>typeof v==='string'&&/^\d{6}\.(SS|SZ)$/.test(v);
 const stamp=v=>typeof v==='string'&&Number.isFinite(Date.parse(v));
 const iso=v=>new Date(v).toISOString();
@@ -47,7 +48,7 @@ export function normalizeAnnouncement(raw,{today,beginDate,observedAt,byCode}={}
  }
  return {items,mismatches};
 }
-export async function buildResearch({market,now=new Date(),fetchImpl=globalThis.fetch,clock=Date.now,maxDurationMs=180000,previousBundles={},codeSourceCommit=null}={}){
+export async function buildResearch({market,now=new Date(),fetchImpl=globalThis.fetch,clock=Date.now,maxDurationMs=180000,previousBundles={},codeSourceCommit=null,includeOfficialFilings=false}={}){
  if(!(now instanceof Date)||!Number.isFinite(now.getTime()))throw Error('研究构建时间无效');
  if(!Array.isArray(market?.stocks))throw Error('缺少公开股票池');
  if(typeof maxDurationMs!=='number'||!Number.isFinite(maxDurationMs)||maxDurationMs<0)throw Error('研究请求预算无效');
@@ -157,6 +158,14 @@ export async function buildResearch({market,now=new Date(),fetchImpl=globalThis.
   }
  }
  await Promise.all([finance(),companies(),announcements()]);
+ let officialFilings=null;
+ if(includeOfficialFilings){
+  // Read only a bounded sample. This collection never changes the financial values or their dates.
+  const preferred=[...FALLBACK.map(s=>s.symbol),...stocks.filter(s=>s.observation===true).map(s=>s.symbol)];
+  const eligible=[...new Set(preferred)].filter(symbol=>bundles[symbol]?.financial.reports.length);
+  const scope=eligible.filter(symbol=>symbol.endsWith('.SS')).slice(0,8).concat(eligible.filter(symbol=>symbol.endsWith('.SZ')).slice(0,8));
+  officialFilings=await collectOfficialFilings(bundles,scope,{fetchImpl,clock,deadline:Math.min(deadline,clock()+28000)});
+ }
  const endedAt=iso(clock()),symbols={},eventItems=[];
  for(const s of stocks){
   const b=bundles[s.symbol];b.bundleId=s.symbol+':'+endedAt;b.fetchedAt=endedAt;b.asOf=endedAt;b.requestedAt=startedAt;b.codeSourceCommit=codeSourceCommit;
@@ -164,7 +173,7 @@ export async function buildResearch({market,now=new Date(),fetchImpl=globalThis.
   eventItems.push(...b.announcements.items.map(item=>({...item,bundleId:b.bundleId})));
  }
  eventItems.sort((a,b)=>b.noticeDate.localeCompare(a.noticeDate)||b.id.localeCompare(a.id)||a.symbol.localeCompare(b.symbol));
- const coverage={poolSize:stocks.length,company:{...companyMeta,usable:companyMeta.ok+companyMeta.cached,priority:'original_public_sample_then_symbol_not_recommendation'},financial:{withReports:Object.values(bundles).filter(b=>b.financial.reports.length).length,withoutReports:Object.values(bundles).filter(b=>!b.financial.reports.length).length,...financeMeta},announcements:{withItems:Object.values(bundles).filter(b=>b.announcements.items.length).length,withoutItems:Object.values(bundles).filter(b=>!b.announcements.items.length).length,...newsMeta}};
+ const coverage={poolSize:stocks.length,...(officialFilings?{officialFilings}:{}),company:{...companyMeta,usable:companyMeta.ok+companyMeta.cached,priority:'original_public_sample_then_symbol_not_recommendation'},financial:{withReports:Object.values(bundles).filter(b=>b.financial.reports.length).length,withoutReports:Object.values(bundles).filter(b=>!b.financial.reports.length).length,...financeMeta},announcements:{withItems:Object.values(bundles).filter(b=>b.announcements.items.length).length,withoutItems:Object.values(bundles).filter(b=>!b.announcements.items.length).length,...newsMeta}};
  const partial=!financeMeta.complete||!newsMeta.complete||companyMeta.ok+companyMeta.cached!==stocks.length||Object.values(bundles).some(b=>b.financial.state!=='ok');
  const usable=companyMeta.ok+companyMeta.cached>0||coverage.financial.withReports>0||newsMeta.returnedPages>0;
  const state=!stocks.length?'unavailable':!usable?'failed':partial?'partial':'ok',source={financial:'东方财富公开业绩报表',company:'东方财富公司资料',announcements:'东方财富公告索引',notice:'公开来源可能修订或缺失；首次观察时间来自本次实际获取，不回溯为披露日。'};

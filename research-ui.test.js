@@ -19,3 +19,20 @@ test('only an eligible later-view snapshot exposes append action and a finance v
  assert.match(renderResearchPanel(view,{symbol,recordId:'r'}),/data-attach-research/);assert.ok(!renderResearchPanel({...view,sourceKind:'current_saved'},{symbol,recordId:'r'}).includes('data-attach-research'));assert.ok(!renderResearchPanel({...view,canAttach:false},{symbol,recordId:'r'}).includes('data-attach-research'));
  const finance=renderResearchPanel(view,{symbol,mode:'financial'});assert.ok(!finance.includes('announcement-item'));assert.match(finance,/年初至报告期末累计/);
 });
+
+
+test('valid official PDF and reported numbers stay visually separate; failure keeps figures and lookup',()=>{
+ const b=bundle(),report=b.financial.reports[0];
+ report.officialFilingState='matched';
+ report.officialFiling={provider:'巨潮资讯',symbol,reportDate:report.reportDate,publishedDay:report.noticeDate,observedAt:b.asOf,id:'1200000001',
+  title:'某银行2026年第三季度报告',url:'https://static.cninfo.com.cn/finalpage/2026-10-30/1200000001.PDF',edition:'plain_report_title',
+  matchBasis:'issuer_period_disclosure_day',bodyChecked:false,numericMatchChecked:false};
+ const valid=renderResearchPanel({bundle:b,sourceKind:'current'},{symbol});
+ assert.match(valid,/data-filing-pdf/);assert.match(valid,/尚未逐项对照原文/);assert.match(valid,/查看东方财富指标来源/);
+ report.officialFiling.url='https://static.cninfo.com.cn.evil.test/finalpage/2026-10-30/1200000001.PDF';
+ const unsafe=renderResearchPanel({bundle:b,sourceKind:'current'},{symbol});
+ assert.doesNotMatch(unsafe,/data-filing-pdf|evil.test/);assert.match(unsafe,/去巨潮搜索这期/);assert.match(unsafe,/-1\.23 亿/);
+ delete report.officialFiling;delete report.officialFilingState;
+ const historical=renderResearchPanel({bundle:b,sourceKind:'original'},{symbol});
+ assert.match(historical,/当时未保存可核对的原文链接/);assert.doesNotMatch(historical,/去巨潮搜索这期/);
+});
