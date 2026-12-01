@@ -1,0 +1,19 @@
+name: Compare open source A-share data examples
+on:
+  push:
+    branches: [research/five-session-precision-v1]
+    paths: ['scripts/precision-source-probe.mjs', '.github/workflows/precision-source-probe.yml']
+permissions:
+  contents: read
+jobs:
+  source-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node scripts/precision-source-probe.mjs
