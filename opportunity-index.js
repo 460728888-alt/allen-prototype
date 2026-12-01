@@ -81,8 +81,8 @@ export function selectHorizonView(index,{market,assessment,now=new Date(),horizo
   candidates[id]=rows;
   const ranked=rows.filter(x=>x.research.reviewCandidate),top=ranked[0];
   base.overview.push({id,...HORIZONS[id],candidateCount:rows.length?ranked.length:null,scored:rows.length,total:base.coverage.poolSize,
-   top:top?{symbol:top.stock.symbol,name:top.stock.name,score:top.research.score}:null,
-   reason:rows.length?'研究关注分，不是收益概率':'本周期所需历史或财报不足'});
+   top:top?{symbol:top.stock.symbol,name:top.stock.name,score:top.research.score,confirmation:top.research.confirmation,invalidation:top.research.invalidation}:null,
+   reason:top?(top.research.support?.[0]||top.research.reason):rows.length?'本周期暂无达到研究条件的候选':'本周期所需历史或财报不足'});
  }
  if(malformed&&!candidates[h].length)return unavailable('评分数据格式无法核验，暂停展示结果。');
  const all=candidates[h],watch=new Set(watchlist),q=filters.query.trim().toLowerCase();

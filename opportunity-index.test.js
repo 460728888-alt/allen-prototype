@@ -60,3 +60,8 @@ test('long financial expiry closes ranking across deadline even when prices stay
  assert.equal(selectHorizonView(i,{market:m,assessment,now:new Date('2026-11-01T04:00:00Z'),horizon:'long'}).state,'insufficient');
  assert.equal(selectHorizonView(i,{market:m,assessment,now:new Date('2026-11-01T04:00:00Z'),horizon:'short'}).state,'ready');
 });
+
+test('overview presents the selected stock evidence, confirmation and invalidation from its own period',()=>{
+ const i=index();for(const x of i.items)Object.assign(x.research.periods.short,{support:['当期可核对证据'],confirmation:'本周期确认条件',invalidation:'本周期放弃条件'});
+ const v=view(i),tile=v.overview.find(x=>x.id==='short');assert.equal(tile.reason,'当期可核对证据');assert.equal(tile.top.confirmation,'本周期确认条件');assert.equal(tile.top.invalidation,'本周期放弃条件');assert.equal(tile.top.symbol,v.rows[0].stock.symbol);
+});
