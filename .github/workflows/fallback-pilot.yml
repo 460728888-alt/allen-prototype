@@ -1,0 +1,29 @@
+name: Private-site A-share fallback source pilot
+on:
+  push:
+    branches: [research/ashare-fallback-pilot-v1]
+    paths: ['scripts/fallback-pilot*.mjs', '.github/workflows/fallback-pilot.yml']
+permissions:
+  contents: read
+jobs:
+  source-pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    env:
+      DATABASE_URL: ''
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test scripts/fallback-pilot.test.mjs market-build.test.js horizon-score.test.js
+      - name: Compare full source windows across four A-share boards
+        run: node scripts/fallback-pilot.mjs fallback-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ashare-fallback-source-evidence
+          path: fallback-evidence/
+          retention-days: 90
