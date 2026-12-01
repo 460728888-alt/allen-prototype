@@ -1,0 +1,26 @@
+name: Check independent public A-share historical source
+on:
+  push:
+    branches: [research/ashare-fallback-pilot-v1]
+    paths: ['scripts/baostock-pilot.py', '.github/workflows/baostock-pilot.yml']
+permissions:
+  contents: read
+jobs:
+  source-probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install baostock==0.9.3
+      - run: timeout 120s python -u scripts/baostock-pilot.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ashare-independent-backup-evidence
+          path: baostock-evidence/
+          retention-days: 90
