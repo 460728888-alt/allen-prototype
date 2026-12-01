@@ -2,7 +2,7 @@ name: Test intraday watch and the frozen replay
 on:
   push:
     branches: [research/intraday-watch-v1]
-    paths: ['intraday-*.js', 'intraday-*.css', 'intraday-*.html', 'personal-app.js', 'scripts/*minute*.mjs', '.github/workflows/intraday-research.yml']
+    paths: ['intraday-*.js', 'intraday-*.css', 'intraday-*.html', 'personal-app.js', 'scripts/*minute*.mjs', 'scripts/verify-published.mjs', '.github/workflows/intraday-research.yml']
 permissions:
   contents: read
 jobs:
@@ -16,11 +16,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          persist-credentials: false
+          persist-credentials: true
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - run: node --test intraday-engine.test.js
+      - name: Validate source and compatibility
+        run: |
+          node --check personal-app.js
+          node --check scripts/verify-published.mjs
+          node --test *.test.js
       - name: Fetch and evaluate completed public minute candles
         run: node scripts/minute-source-probe.mjs
       - name: Create a historical-only public replay sample
@@ -50,5 +54,7 @@ jobs:
         if: always()
         with:
           name: ashare-intraday-replay-evidence
-          path: minute-evidence/
+          path: |
+            minute-evidence/
+            data/intraday-replay.json
           retention-days: 30

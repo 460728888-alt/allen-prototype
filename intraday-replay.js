@@ -157,7 +157,11 @@ async function refreshLive(force=false){
     live.bars=newest?available.filter(bar=>bar.date===newest.date&&terminalMinute(bar.minute)===terminalMinute(newest.minute)).slice(-21):[];
     drawLive(minuteFeedStatus({now:receipt,calendar:live.calendar,latest:live.bars.at(-1)}));
   }catch(error){
-    if(seq===live.seq)drawLive(minuteFeedStatus({now:Date.now(),calendar:live.calendar,latest,failed:true}));
+    if(seq===live.seq){
+      const phase=minuteFeedStatus({now:Date.now(),calendar:live.calendar,latest,failed:true});
+      drawLive(phase);
+      if(phase.state==='outside_session')byId('liveMessage').textContent+=' 本次未取得最新分钟样本。';
+    }
   }finally{clearTimeout(timeout);if(live.controller===controller)live.controller=null}
 }
 byId('liveForm').addEventListener('submit',async e=>{
