@@ -40,12 +40,12 @@ const hash = input => createHash('sha256').update(sampleSeed + '|' + input).dige
 function cohort(market, status) {
   const clean = market.stocks.filter(s => s.data?.state === 'ok' && s.dataThrough === market.dataThrough).map(s => s.symbol);
   const flagged = status.failures.filter(f => f.message === '日线价格关系异常').map(f => f.symbol);
-  const pick = (list, segment) => list.filter(s => allowedSymbol.test(s) && board(s) === segment && !overrides.includes(s))
-    .sort((a, b) => hash(a).localeCompare(hash(b))).slice(0, 4);
+  const pick = (list, segment, limit) => list.filter(s => allowedSymbol.test(s) && board(s) === segment && !overrides.includes(s))
+    .sort((a, b) => hash(a).localeCompare(hash(b))).slice(0, limit);
   const chosen = [];
   for (const segment of ['sh-main', 'sz-main', 'chinext', 'star']) {
-    for (const symbol of pick(flagged, segment)) chosen.push({ symbol, cohort: 'prior_ohlc_issue', board: segment });
-    for (const symbol of pick(clean, segment)) chosen.push({ symbol, cohort: 'prior_clean', board: segment });
+    for (const symbol of pick(flagged, segment, 8)) chosen.push({ symbol, cohort: 'prior_ohlc_issue', board: segment });
+    for (const symbol of pick(clean, segment, 4)) chosen.push({ symbol, cohort: 'prior_clean', board: segment });
   }
   for (const symbol of overrides) {
     if (!flagged.includes(symbol)) throw Error('Known diagnostic case absent from frozen snapshot');
@@ -278,9 +278,11 @@ async function main() {
   if (!schedule.verified || schedule.expected !== through) throw Error('Missing reviewed trading-day boundary');
   const context = { from, through, now, dates: schedule.sessions.filter(date => date >= from && date <= through) };
   const selected = cohort(market, status), rows = [];
-  if (selected.length !== 34) throw Error('Frozen cohort must contain 4 boards × 8 stocks plus 2 known examples');
+  const flaggedByMarket = Object.fromEntries(['.SS', '.SZ'].map(suffix => [suffix, status.failures.filter(f =>
+    f.message === '日线价格关系异常' && f.symbol.endsWith(suffix)).length]));
+  if (selected.filter(r => r.cohort === 'prior_ohlc_issue').length !== 16) throw Error('Expected sixteen frozen abnormal cases');
   fs.mkdirSync(out, { recursive: false });
-  fs.writeFileSync(out + '/frozen-sample.json', JSON.stringify({ sampleSeed, from, through, selected }, null, 2) + '\n', { flag: 'wx' });
+  fs.writeFileSync(out + '/frozen-sample.json', JSON.stringify({ sampleSeed, from, through, flaggedByMarket, selected }, null, 2) + '\n', { flag: 'wx' });
   let next = 0;
   await Promise.all(Array.from({ length: 4 }, async () => {
     while (next < selected.length) {
@@ -289,7 +291,7 @@ async function main() {
     }
   }));
   rows.sort((a, b) => a.symbol.localeCompare(b.symbol));
-  const result = { through, expectedDates: context.dates.length, summary: summarize(rows), rows,
+  const result = { through, expectedDates: context.dates.length, flaggedByMarket, summary: summarize(rows), rows,
     completeCorporateActionVerification: false, productionFallbackEnabled: false };
   fs.writeFileSync(out + '/report.json', JSON.stringify(result, null, 2) + '\n', { flag: 'wx' });
   console.log('SOURCE_FALLBACK_PILOT ' + JSON.stringify(result));
