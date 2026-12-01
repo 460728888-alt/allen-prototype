@@ -37,3 +37,15 @@ test('anchors inverse Sina factor and blocks unexplained factor jumps; cannot fi
   eastmoney.delete(days[1]);
   assert.equal(compareWindows({ context, tencent, eastmoney, yahoo, sina }).rawSessions, 1);
 });
+
+
+test('provider surplus dates are discarded explicitly before any requested-window calculation', () => {
+  const identity = [8, 9, 10, 7, 100, 90000];
+  const rows = [['2026-11-26', ...identity], [days[0], ...identity], ['2026-12-02', ...identity]];
+  const tx = parseRawRows(rows, { ...context, lotsToShares: 100 }, 'tencent');
+  assert.deepEqual([...tx.keys()], [days[0]]);
+  assert.deepEqual(tx.excludedProviderRows, { before: 1, after: 1 });
+  assert.throws(() => parseRawRows(rows, { ...context, lotsToShares: 100 }, 'eastmoney'), /requested_daily_window/);
+  assert.throws(() => parseRawRows([[days[0], ...identity], ['2026-11-29', ...identity]],
+    { ...context, lotsToShares: 100 }, 'tencent'), /unexpected_or_duplicate_daily_date/);
+});

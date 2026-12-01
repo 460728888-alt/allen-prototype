@@ -66,17 +66,24 @@ async function fetchText(url, referer) {
 
 export function parseRawRows(rows, { from, through, dates, lotsToShares }, provider) {
   if (!Array.isArray(rows) || !rows.length) throw Error('explicit_raw_daily_rows_missing');
-  const map = new Map(), dateSet = new Set(dates);
+  const map = new Map(), dateSet = new Set(dates), excluded = { before: 0, after: 0 };
   for (const values of rows) {
     if (!Array.isArray(values) || !isoDay(values[0])) throw Error('invalid_daily_date');
     const [date, o, c, h, l, volume, amount] = values;
-    if (date < from || date > through || !dateSet.has(date) || map.has(date)) throw Error('unexpected_or_duplicate_daily_date');
+    if (date < from || date > through) {
+      if (provider !== 'tencent') throw Error('out_of_requested_daily_window:' + date);
+      excluded[date < from ? 'before' : 'after']++;
+      continue;
+    }
+    if (!dateSet.has(date) || map.has(date)) throw Error('unexpected_or_duplicate_daily_date:' + date);
     const row = { date, open: positive(o), close: positive(c), high: positive(h), low: positive(l),
       volume: positive(volume) === null ? null : Number(volume) * lotsToShares,
       amount: provider === 'eastmoney' ? positive(amount) : null };
     // Preserve malformed rows so one missing bar cannot silently make dates adjacent.
     map.set(date, row);
   }
+  if (!map.size) throw Error('no_daily_rows_in_requested_window');
+  map.excludedProviderRows = excluded;
   return map;
 }
 
@@ -239,7 +246,7 @@ async function sampleStock(item, context, calendar) {
     const source = names[i];
     if (result.status === 'fulfilled') {
       data[source] = result.value;
-      sources[source] = { state: 'received' };
+      sources[source] = { state: 'received', outsideWindow: result.value?.excludedProviderRows ?? null };
     } else sources[source] = { state: 'not_verified', reason: String(result.reason?.message || result.reason).slice(0, 160) };
   }
   let yahoo = null, original = null;
