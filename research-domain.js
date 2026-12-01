@@ -1,3 +1,4 @@
+import {cleanOfficialFiling} from './official-filing.js';
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 const plain=v=>v&&typeof v==='object'&&!Array.isArray(v)&&[Object.prototype,null].includes(Object.getPrototypeOf(v));
 const symbolOK=v=>typeof v==='string'&&/^\d{6}\.(SS|SZ)$/.test(v);
@@ -10,7 +11,7 @@ function stamp(v){
  const n=Date.parse(v);return finite(n)?n:null;
 }
 const chinaDay=n=>new Date(n+8*3600000).toISOString().slice(0,10);
-const zero=()=>({bundles:0,company:0,reports:0,announcements:0});
+const zero=()=>({bundles:0,company:0,reports:0,announcements:0,officialFilings:0});
 function clone(v,depth=0,seen=new Set()){
  if(depth>40)throw Error('资料嵌套过深');
  if(v===null||typeof v==='string'||typeof v==='boolean')return v;
@@ -72,8 +73,14 @@ function clean(raw,symbol,cutoff){
  for(const report of reports){
   const known=plain(report)?available(report,itemCutoff):null;
   if(!known||report.symbol&&report.symbol!==symbol||!day(report.reportDate)||report.reportDate>chinaDay(itemCutoff)||report.reportDate>report.noticeDate.slice(0,10)){excluded.reports++;continue}
+  if(report.officialFiling!==undefined||report.officialFilingState==='matched'){
+   const checked=cleanOfficialFiling(report.officialFiling,{report,symbol,cutoff:itemCutoff});
+   if(checked){report.officialFiling=checked;report.officialFilingState='matched'}
+   else{delete report.officialFiling;report.officialFilingState='invalid';excluded.officialFilings++}
+  }
   financial.reports.push({...report,...known});
  }
+ if(excluded.officialFilings)reasons.push('部分原文因报告身份或观察时间未通过核验，当前视图已隐藏链接。');
  if(excluded.reports){reasons.push('已排除披露或抓取时刻不能核验的财报');if(financial.state==='ok')financial.state=financial.reports.length?'partial':'insufficient'}
  if(financial.state==='ok'&&!financial.reports.length){financial.state='insufficient';reasons.push('未取得可核验财报')}
  bundle.financial=financial;

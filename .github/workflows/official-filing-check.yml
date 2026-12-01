@@ -1,0 +1,63 @@
+name: Official filing archive and browser checks
+on:
+  push:
+    branches: [upgrade/official-filing-evidence-v1]
+    paths: ['research-*.js', 'official-filing*.js', 'personal-app.js', 'personal.css', 'scripts/*research*.mjs', 'scripts/browser-check.mjs', 'scripts/verify-published.mjs', '.github/workflows/official-filing-check.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    permissions:
+      contents: write
+    env:
+      DATABASE_URL: ''
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Node checks
+        run: |
+          set -euo pipefail
+          mkdir -p test-logs
+          node --check personal-app.js
+          node --test *.test.js 2>&1 | tee test-logs/node.log
+      - name: Refresh public research and filings on isolated branch
+        run: |
+          set -euo pipefail
+          node scripts/refresh-research.mjs | tee test-logs/research.log
+          node -e "const f=require('./data/research-status.json').coverage?.officialFilings;if(!(f?.states?.matched>0))throw Error('No matching official report from real source'); console.log('OFFICIAL_FILINGS '+JSON.stringify(f));"
+          node scripts/build-opportunities.mjs | tee test-logs/opportunities.log
+      - name: Install Chromium
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Check report links and snapshots in real browser
+        run: |
+          set -euo pipefail
+          node scripts/browser-check.mjs 2>&1 | tee test-logs/browser.log
+      - name: Save verified public research snapshots on isolated branch
+        if: github.ref == 'refs/heads/upgrade/official-filing-evidence-v1'
+        run: |
+          set -euo pipefail
+          branch_tip="$(git ls-remote origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)"
+          test "$branch_tip" = "$GITHUB_SHA"
+          git diff --exit-code -- . ':!data'
+          git add -- data/research/ data/research-index.json data/research-status.json data/opportunities.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Save verified official filing links with current public report snapshots"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: official-filing-browser-evidence
+          path: |
+            test-logs/
+            test-results/
+            data/research-status.json
+          retention-days: 30

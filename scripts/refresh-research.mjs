@@ -11,7 +11,7 @@ try{
   if(!/^\d{6}\.(SS|SZ)$/.test(s?.symbol||''))continue;
   try{const b=read('research/'+s.symbol+'.json');if(b?.symbol===s.symbol)previousBundles[s.symbol]=b}catch{}
  }
- result=await buildResearch({market,previousBundles,codeSourceCommit:process.env.GITHUB_SHA||null});
+ result=await buildResearch({market,previousBundles,includeOfficialFilings:true,codeSourceCommit:process.env.GITHUB_SHA||null});
 }catch(error){
  const generatedAt=new Date().toISOString();
  result={status:{schema:1,state:'failed',generatedAt,codeSourceCommit:process.env.GITHUB_SHA||null,coverage:null,failures:[{code:'build_failed',message:String(error.message).slice(0,240)}],message:'资料获取未完成；保留旧成功包，不表示没有财报或公告'},index:null,bundles:{}};

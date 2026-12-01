@@ -34,6 +34,7 @@ function researchCoverage(newsOnly=false){
  for(const v of Array.isArray(status.failures)?status.failures:[]){const key=(v.source||'资料')+' · '+(v.code||'未核验')+' · '+(v.message||'原因未保存');groups.set(key,(groups.get(key)||0)+1)}
  return '<details class="research-coverage"><summary>本批资料覆盖范围与失败原因</summary><p class="muted">生成 '+esc(status.generatedAt||status.fetchedAt||'未知')+'；资料池 '+n(c.poolSize)+' 只，不代表全市场。公司请求优先原网站已有公开样本，属于资料获取顺序，不是机会排名。</p>'+
  (!newsOnly?'<p class="muted">公司：新取得 '+n(company.ok)+' · 7日内缓存 '+n(company.cached)+' · 获取或校验失败 '+n(company.failed)+' · 不足 '+n(company.insufficient)+' · 过期 '+n(company.stale)+' · 未请求 '+n(company.notRequested)+'</p><p class="muted">财报：至少一期 '+n(f.withReports)+' 只 · 未取得 '+n(f.withoutReports)+' 只；读取 '+n(f.returnedPages)+' / 请求 '+n(f.requestedPages)+' 页，每报告期最多16页。</p>':'')+
+ (!newsOnly&&c.officialFilings?'<p class="muted">巨潮原文：核对 '+n(c.officialFilings.selectedSymbols)+' 只 · 定位 '+n(c.officialFilings.withMatched)+' 只、'+n(c.officialFilings.states?.matched??0)+' 期 · 查询失败 '+n(c.officialFilings.states?.failed??0)+' 期。限定样本，不等于财报正文已复核。</p>':'')+
  '<p class="muted">公告：'+esc(a.beginDate||'范围未知')+' 至 '+esc(a.endDate||'范围未知')+' · 已读 '+n(a.returnedPages)+' / 来源总页数 '+n(a.totalPages)+'，上限20页；'+esc(a.complete===true?'来源返回范围已读，仍未核验正文。':'范围未完整覆盖，未匹配不代表没有公告。')+'本批列表最多展示60条匹配记录。</p>'+
  [...groups].slice(0,15).map(([text,count])=>'<p class="muted">'+esc(text)+' · '+n(count)+' 条诊断记录</p>').join('')+'</details>';
 }

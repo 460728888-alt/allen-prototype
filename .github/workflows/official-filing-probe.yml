@@ -1,0 +1,26 @@
+name: Check official A-share filing source
+on:
+  push:
+    branches: [upgrade/official-filing-evidence-v1]
+    paths: ['official-filing*.js', 'scripts/official-filing-probe.mjs', '.github/workflows/official-filing-probe.yml']
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test official-filing.test.js
+      - run: node scripts/official-filing-probe.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: official-filing-probe
+          path: official-filing-evidence/
+          retention-days: 30
