@@ -2,10 +2,18 @@ import {calendarExpectation,originalScaleComparable} from './lib/data-contract.j
 const finite=n=>typeof n==='number'&&Number.isFinite(n),positive=n=>finite(n)&&n>0;
 const validDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
 const through=s=>s?.dataThrough||s?.data?.dataThrough;
-const complete=s=>s?.data?.complete===true||s?.data?.lastBarComplete===true||(s?.history?.at(-1)?.complete===true&&s.history.at(-1).date===through(s));
+const complete=s=>s?.data?.complete===true||s?.data?.lastBarComplete===true||(Array.isArray(s?.history)&&s.history.at(-1)?.complete===true&&s.history.at(-1).date===through(s));
 const labels={ok:'数据正常',partial:'部分覆盖',failed:'请求失败',stale:'数据过期',insufficient:'数据不足',unverified:'时效待核验'};
 const rawOK=s=>!!s&&s.data?.state==='ok'&&complete(s)&&positive(s.price)&&validDate(through(s));
 const comparable=(o,s)=>validDate(o?.dataThrough)&&validDate(s?.data?.historyStart)&&Array.isArray(s?.data?.corporateActions)&&s.data.corporateActions.every(e=>validDate(e?.date))&&through(s)>=o.dataThrough&&originalScaleComparable(o,{...s,dataThrough:through(s)});
+const readableState=state=>['ok','partial'].includes(state);
+const sameBuild=(status,snapshot)=>typeof status?.generatedAt==='string'&&Number.isFinite(Date.parse(status.generatedAt))&&status.generatedAt===snapshot?.generatedAt;
+
+export function isCurrentResearchBatch(status,index){
+ return readableState(status?.state)&&status.preservedPrevious!==true&&sameBuild(status,index)
+  &&(status.priceDataThrough===null||validDate(status.priceDataThrough))&&status.priceDataThrough===index.priceDataThrough;
+}
+
 export function assessData(status,market,calendar,now=new Date()){
  const coverage=status?.coverage||{},items=market?.stocks;let expected=null,dataThrough=market?.dataThrough||status?.dataThrough||null;
  const result=(state,title,message,canJudge=false)=>({state,title,message,canJudge,expectedThrough:expected,dataThrough,coverage,failures:status?.failures||[]});
@@ -15,13 +23,16 @@ export function assessData(status,market,calendar,now=new Date()){
  expected=cal.expected;
  if(!cal.verified)return result('unverified','日历无法核验',cal.reason);
  if(!Array.isArray(items))return result('failed','无法完成判断','股票文件格式异常。');
+ if(readableState(status.state)&&(!sameBuild(status,market)||!validDate(status.dataThrough)||status.dataThrough!==market.dataThrough)){
+  return {...result('unverified','数据版本不一致','行情与覆盖统计未来自同一批发布，暂停新判断。请稍后重新读取。'),batchMismatch:true,coverage:{},failures:[]};
+ }
  if(dataThrough&&!validDate(dataThrough))return result('unverified','数据日期未核验','缺少有效数据截止日期。');
  if(dataThrough>expected)return result('unverified','数据日期未核验','文件日期晚于应有完整日线，暂停判断。');
  if(!dataThrough)dataThrough=items.map(through).filter(validDate).sort().at(-1)||null;
  if(dataThrough>expected)return result('unverified','数据日期未核验','个股日期晚于应有完整日线。');
  const readable=items.filter(s=>rawOK(s)&&through(s)===expected);
  if(!readable.length){const stale=dataThrough&&dataThrough<expected;return result(stale?'stale':'insufficient',stale?'数据过期':'无法完成判断',stale?'旧快照落后于应有完整交易日；暂停新判断。':'缺少可判断的完整日线或有效价格；不能解释为没有机会。')}
- if(!['ok','partial'].includes(status.state))return result('unverified','数据状态待核验','生成任务未返回可靠状态。');
+ if(!readableState(status.state))return result('unverified','数据状态待核验','生成任务未返回可靠状态。');
  const partial=status.state==='partial'||coverage.fallback===true||readable.length!==items.length||['failed','stale','insufficient','notRequested'].some(k=>finite(coverage[k])&&coverage[k]>0);
  return result(partial?'partial':'ok',partial?'部分覆盖':'数据正常',partial?'仅在本次有效范围内判断；未覆盖或失败部分仍未知。':'只使用应有交易日的完整日线，不代表存在机会。',true);
 }
@@ -49,7 +60,7 @@ export function stageOf(s,a,record=null){
   if(s.price>=breakout)return stage('trigger','价格触及原突破参考','仅表示原价格条件触及，原量能及随后守位仍待核验，不代表买点。');
   return stage('follow','原结构继续跟踪','完整收盘仍高于原失效参考，等待原确认条件；当前滚动窗口不替换旧判断。');
  }
- const raw=s.structure?.stage||'';
+ const raw=typeof s.structure?.stage==='string'?s.structure.stage:'';
  if(raw==='结构失效')return stage('invalid','结构破位','仅描述当前窗口；未保存的旧判断不能事后冒认。');
  if(raw==='向上突破待确认')return stage('trigger','价格量能触发·待确认','触发不等于买点，仍需随后守住原突破位。');
  if(raw==='突破后回踩')return stage('pullback','回踩线索·待核验','原突破位置与先后顺序还需核实，不能直接认定有效回踩。');
@@ -58,8 +69,11 @@ export function stageOf(s,a,record=null){
  return stage('trend','前置趋势待核验','均线线索不能代替先后核验。');
 }
 export function explain(s,a,record=null){
- const p=s?.profile||{},v=s?.structure?.volume||{},range=s?.structure?.range||{},l=record?.original?.levels||s?.levels||{},at=through(s)||'截止未知',rows=s?.history||s?.miniHistory||[],fmt=n=>finite(n)?n.toFixed(2):'未核验';
- const dates=(from,to)=>rows.length>=Math.abs(from)?rows.at(from)?.date+' 至 '+rows.at(to)?.date:'完整日期待核验';
+ const p=s?.profile||{},v=s?.structure?.volume||{},range=s?.structure?.range||{},l=record?.original?.levels||s?.levels||{},at=through(s)||'截止未知',rows=Array.isArray(s?.history)?s.history:Array.isArray(s?.miniHistory)?s.miniHistory:[],fmt=n=>finite(n)?n.toFixed(2):'未核验';
+ const dates=(from,to)=>{
+  const begin=rows.at(from)?.date,end=rows.at(to)?.date;
+  return validDate(begin)&&validDate(end)?begin+' 至 '+end:'完整日期待核验';
+ };
  const source=typeof s?.source==='string'?s.source:s?.source?.provider||'公开日线提供方，未经独立核验',stop=l.invalidation??l.stop,q=stockQuality(s,a),scale=record?.original?comparable(record.original,s):true;
  return {reason:stageOf(s,a,record).reason,support:[
  {title:'回调线索',text:'原观察回撤 '+fmt(p.pullbackPct)+'%；尚未证明此前有明确上涨趋势。',date:dates(-60,-1),formula:'此前40根最高价，对比最近20根最低价：(近期低点/前段高点−1)×100；原观察范围−30%至−5%。',source},

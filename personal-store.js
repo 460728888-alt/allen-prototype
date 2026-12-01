@@ -72,10 +72,15 @@ export function createPersonalStore({storage,now=()=>new Date().toISOString(),uu
    });
   },
   reconcile(market,{expectedThrough=market?.expectedThrough}={}){
-   return change(s=>{const result={updated:0,invalidated:0,skipped:0},map=new Map((Array.isArray(market?.stocks)?market.stocks:[]).filter(x=>x&&symbol(x.symbol)).map(x=>[x.symbol,x]));
+    return change(s=>{const result={updated:0,invalidated:0,skipped:0},map=new Map(),duplicates=new Set();
+     for(const row of Array.isArray(market?.stocks)?market.stocks:[]){
+      if(!symbol(row?.symbol))continue;
+      if(map.has(row.symbol))duplicates.add(row.symbol);
+      else map.set(row.symbol,row);
+     }
     for(const r of s.research){const current=map.get(r.symbol),d=current?.dataThrough||current?.data?.dataThrough,data=current?.data,stop=r.original.levels?.invalidation??r.original.levels?.stop,actions=data?.corporateActions;
      const comparable=day(data?.historyStart)&&data.historyStart<=r.dataThrough&&Array.isArray(actions)&&actions.every(a=>plain(a)&&day(a.date))&&!actions.some(a=>a.date>r.dataThrough&&a.date<=d);
-     if(r.status!=='observing'||!day(expectedThrough)||d!==expectedThrough||d<r.dataThrough||data?.state!=='ok'||data.complete!==true||!finite(current?.price)||current.price<=0||!finite(stop)||stop<=0||!comparable||r.events.some(e=>['observation','invalidated'].includes(e.type)&&e.dataThrough===d)){result.skipped++;continue}
+     if(r.status!=='observing'||duplicates.has(r.symbol)||!day(expectedThrough)||d!==expectedThrough||d<r.dataThrough||data?.state!=='ok'||data.complete!==true||!finite(current?.price)||current.price<=0||!finite(stop)||stop<=0||!comparable||r.events.some(e=>['observation','invalidated'].includes(e.type)&&e.dataThrough===d)){result.skipped++;continue}
      const invalid=current.price<=stop;eventFor(s,r,{type:invalid?'invalidated':'observation',dataThrough:d,snapshot:copy({...current,dataThrough:d}),reason:invalid?'完整日线收盘触及原始失效价，原结构假设结束':'追加当前有效完整日线观察；原始条件不改'});result.updated++;if(invalid)result.invalidated++;
     }return result;
    });

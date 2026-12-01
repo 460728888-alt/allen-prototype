@@ -26,6 +26,18 @@ test('long missing history or financials pauses only long horizon',()=>{
  assert.equal(view(index(),{horizon:'long'}).state,'insufficient');assert.equal(view().state,'ready');
  assert.equal(view().overview.find(x=>x.id==='long').candidateCount,null);
 });
+test('unmatched financial batches suppress long rankings without hiding short or medium candidates',()=>{
+ const i=index();
+ for(const row of i.items)row.research.periods.long={...p(80,'long'),reportDate:'2026-09-30'};
+ assert.equal(view(i,{horizon:'long'}).state,'ready');
+ const blocked=view(i,{horizon:'long',longDataCurrent:false});
+ assert.equal(blocked.state,'insufficient');
+ assert.equal(blocked.rows.length,0);
+ assert.match(blocked.message,/财报/);
+ assert.equal(blocked.overview.find(x=>x.id==='long').candidateCount,null);
+ assert.equal(view(i,{longDataCurrent:false}).state,'ready');
+ assert.equal(view(i,{horizon:'medium',longDataCurrent:false}).state,'ready');
+});
 test('changed market snapshot, future scores and malformed fixed denominator cannot rank',()=>{
  assert.equal(view({...index(),marketGeneratedAt:'old'}).state,'unavailable');
  assert.equal(view({...index(),generatedAt:'2026-12-01T10:00:00Z'}).state,'unavailable');

@@ -3,8 +3,9 @@ import {cleanOfficialFiling} from '../official-filing.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 const base='https://460728888-alt.github.io/allen-prototype/';
-const files=['index.html','personal-app.js','personal-domain.js','personal-store.js','study-compare.js','study-panel.js','study-audit.json','training-review.js','training-review.json','long-training-review.js','long-training-review.json','research-domain.js','official-filing.js','research-ui.js','research-review.js','data-health.js','horizon-score.js','opportunity-index.js','horizon-ui.js','personal.css','intraday-replay.html','intraday-replay.css','intraday-replay.js','intraday-engine.js','intraday-source.js'];
-const hash=text=>crypto.createHash('sha256').update(text).digest('hex');
+const files=['index.html','personal-app.js','personal-domain.js','personal-store.js','archive-state.js','study-compare.js','study-panel.js','study-audit.json','training-review.js','training-review.json','long-training-review.js','long-training-review.json','research-domain.js','official-filing.js','research-ui.js','research-review.js','data-health.js','horizon-score.js','opportunity-index.js','horizon-ui.js','personal.css','intraday-replay.html','intraday-replay.css','intraday-replay.js','intraday-engine.js','intraday-source.js','chart-inspector.js','chart-inspector.css'];
+const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
+const utf8=new TextDecoder('utf-8',{fatal:true});
 const root=new URL('..',import.meta.url);
 let finalError;
 for(let attempt=0;attempt<18;attempt++){
@@ -12,13 +13,14 @@ for(let attempt=0;attempt<18;attempt++){
   for(const file of files){
    const response=await fetch(base+file+'?verify='+Date.now(),{signal:AbortSignal.timeout(15000)});
    if(!response.ok)throw Error(file+' HTTP '+response.status);
-   const published=await response.text(),expected=fs.readFileSync(new URL(file,root),'utf8');
+   const published=Buffer.from(await response.arrayBuffer()),expected=fs.readFileSync(new URL(file,root));
    if(hash(published)!==hash(expected))throw Error(file+' still differs from published source');
+   if(utf8.decode(published).includes('\uFFFD'))throw Error(file+' contains an invalid display character');
   }
   const load=async file=>{const r=await fetch(base+file+'?verify='+Date.now(),{signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error(file+' HTTP '+r.status);return r.json()};
   const status=await load('data/status.json'),market=await load('data/market.json'),calendar=await load('data/calendar.json');
   if(status.schema!==1||!['ok','partial','failed','unavailable'].includes(status.state)||market.schema!==1||!Array.isArray(market.stocks)||!Array.isArray(calendar.sessions))throw Error('Published data format unavailable');
-  if(['ok','partial'].includes(status.state)&&status.generatedAt!==market.generatedAt)throw Error('Published market and status versions differ');
+  if(['ok','partial'].includes(status.state)&&(status.generatedAt!==market.generatedAt||status.dataThrough!==market.dataThrough))throw Error('Published market and status versions differ');
   const sample=market.stocks.find(s=>s.data?.state==='ok');
   if(sample){
    if(!/^data\/stocks\/\d{6}\.(SS|SZ)\.json$/.test(sample.detailPath))throw Error('Unsafe detail path');
@@ -30,7 +32,7 @@ for(let attempt=0;attempt<18;attempt++){
   if(['ok','partial'].includes(opportunities.state)&&opportunities.marketGeneratedAt!==market.generatedAt)throw Error('Published score and price versions differ');
   const researchStatus=await load('data/research-status.json'),researchIndex=await load('data/research-index.json');
   if(researchStatus.schema!==1||researchIndex.schema!==1||!researchIndex.symbols)throw Error('Published research context unavailable');
-  if(['ok','partial'].includes(researchStatus.state)&&!researchStatus.preservedPrevious&&researchStatus.generatedAt!==researchIndex.generatedAt)throw Error('Published research status and index versions differ');
+  if(['ok','partial'].includes(researchStatus.state)&&!researchStatus.preservedPrevious&&(researchStatus.generatedAt!==researchIndex.generatedAt||researchStatus.priceDataThrough!==researchIndex.priceDataThrough))throw Error('Published research status and index versions differ');
   const researchEntry=Object.entries(researchIndex.symbols)[0];let researchSample=null;
   if(researchEntry){
    const [symbol,entry]=researchEntry;
