@@ -1,0 +1,48 @@
+name: Full personal Pages debug checks
+on:
+  push:
+    branches: ['fix/full-debug-*']
+    paths: ['**/*.js', '**/*.mjs', '**/*.html', '**/*.css', 'data/**', '.github/workflows/full-debug.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: full-debug-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  debug:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify JavaScript and public snapshot consistency
+        run: |
+          set -euo pipefail
+          mkdir -p test-logs minute-evidence
+          git ls-files -z -- '*.js' '*.mjs' | xargs -0 -n1 node --check
+          node --test *.test.js 2>&1 | tee test-logs/unit.log
+          node scripts/debug-public-data.mjs | tee test-logs/public-snapshot.log
+      - name: Install Chromium and Simplified Chinese fonts
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Check the research site and intraday chart
+        run: |
+          set -euo pipefail
+          node scripts/browser-check.mjs | awk '!/^PERSONAL_PREVIEW_IMAGE /' | tee test-logs/browser.log
+          node scripts/minute-page-check.mjs | tee test-logs/minute.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-debug-evidence
+          path: |
+            test-logs/
+            test-results/
+            minute-evidence/
+          retention-days: 7
