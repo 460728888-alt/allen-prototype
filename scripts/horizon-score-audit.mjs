@@ -72,7 +72,9 @@ export function asOfStock(asset, sessions, index) {
   });
   const last60 = history.slice(-60);
   if (last60.length !== 60 || !last60.every(row => complete(row))) return null;
-  return { symbol: asset.symbol, history, levels: priceLevels(history), data, dataThrough: through };
+  const levels = priceLevels(history);
+  if (levels.state !== 'ok') return null;
+  return { symbol: asset.symbol, history, levels, data, dataThrough: through };
 }
 
 function onePrice(row) { return Math.abs(row.high - row.low) < .005; }
@@ -327,11 +329,19 @@ function main() {
   console.log('SCORE_TUNING_LOCK ' + JSON.stringify(tuning));
   console.log('SCORE_FROZEN_COVERAGE ' + JSON.stringify({ requested: protocol.universe.length, received: assets.size - 1, benchmark: protocol.benchmark }));
   const later = runSegment(assets, sessions, protocol, decisions[2]);
+  const evidenceForChange = Object.fromEntries(horizons.map(({id}) => {
+    const name = tuning[id], trial = name ? later[id].methods[name] : null;
+    return [id, Boolean(trial && trial.completed >= 45 && trial.signalDays >= 20
+      && trial.unresolved / trial.selected <= .05 && trial.fixedSlotMean > 0 && trial.vsCurrent.low > 0
+      && Number.isFinite(trial.nonoverlap.blockBoundaryDrawdown)
+      && Number.isFinite(later[id].methods.current.nonoverlap.blockBoundaryDrawdown)
+      && trial.nonoverlap.blockBoundaryDrawdown >= later[id].methods.current.nonoverlap.blockBoundaryDrawdown)];
+  }));
   const report = { version: 1, scoreVersion: HORIZON_SCORE_VERSION, sampleStocks: protocol.universe.length,
     receivedStocks: assets.size - 1, sourceRun: 42733142406, sourceArtifact: 13726081098, sourceCommit: process.env.GITHUB_SHA ?? null,
     cuts: decisions, horizons, permanent2026HoldoutOpened: false, forwardSignalEvidence: false,
     current: { researchFloor: 70, homepageSlots: slots, tieBreak: 'symbol' },
-    costsBps: [30, 60], retryExitSessions: retry, tuning, development, selection, later2025: later,
+    costsBps: [30, 60], retryExitSessions: retry, tuning, evidenceForChange, development, selection, later2025: later,
     long: { state: 'insufficient', reason: 'no_as_of_report_archive_and_live_signals_immature', evaluated: 0, accuracy: null },
   };
   fs.writeFileSync(output + '/report.json', JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
@@ -339,11 +349,29 @@ function main() {
     grossUp: m.grossUpRate, netUp30: m.netUpRate30bps, netUp60: m.netUpRate60bps, meanNet: m.meanNet30bps,
     beatsIndex: m.beatIndexRate, meanExcess: m.meanExcessVsIndex, meanSlots: m.fixedSlotMean,
     dd: m.nonoverlap.blockBoundaryDrawdown, blocks: m.nonoverlap.blocks, pairedPool: m.vsPool, pairedCurrent: m.vsCurrent });
+  const pct = n => Number.isFinite(n) ? (100 * n).toFixed(2) + '%' : '未核验';
+  const lines = ['## 网站现行评分的历史自测（2025 年）', '',
+    '冻结样本取得行情 ' + (assets.size - 1) + '／' + protocol.universe.length + ' 只。每日取网站评分前六只。使用次日开盘和计划退出日收盘估算。', '',
+    '| 计划持有 | 模拟完成／入选 | 上涨比例 | 扣 0.30% 后盈利比例 | 扣费平均收益 | 每笔较同期间沪指 |',
+    '|---|---:|---:|---:|---:|---:|'];
+  for (const {id,days} of horizons) {
+    const m = later[id].methods.current;
+    lines.push('| ' + days + ' 个交易日 | ' + m.completed + '／' + m.selected + ' | ' + pct(m.grossUpRate) + ' | ' + pct(m.netUpRate30bps) + ' | ' + pct(m.meanNet30bps) + ' | ' + pct(m.meanExcessVsIndex) + ' |');
+  }
+  lines.push('', '候选规则按 2021–2023 年和 2024 年的表现锁定后检查 2025 年。超过原版的要求包含净收益、日期区间、样本量和模拟回撤。',
+    '', '| 持有期 | 用早期资料锁定的候选 | 2025 年通过调整门槛 |', '|---|---|---|');
+  const labels = { refinedTies: '同分按证据排序', strictEvidence: '提高证据门槛', confirmed: '等放量确认' };
+  for (const {id,days} of horizons) lines.push('| ' + days + ' 日 | ' + (labels[tuning[id]] || '无') + ' | ' + (evidenceForChange[id] ? '通过' : '未通过') + ' |');
+  lines.push('', '完整统计包含失败、延期、未决退出、分季表现、60 基点成本、基准及回撤。固定股票样本不代表历史全市场。日线不能核实实际成交。',
+    '', '长期评分缺历史当期财报，线上首批记录尚未到期。2026 封存历史未读取。');
+  const markdown = lines.join('\n') + '\n';
+  fs.writeFileSync(output + '/summary.md', markdown, { flag: 'wx' });
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);
   for (const id of Object.keys(later)) {
     const x = later[id], summaries = Object.fromEntries(Object.entries(x.methods).map(([k, m]) => [k, take(m)]));
     console.log('SCORE_AUDIT_RESULT ' + JSON.stringify({ id, dates: x.dates, scoreableStockDays: x.scoreableStockDays,
       selection: Object.fromEntries(Object.entries(selection[id].methods).map(([k, m]) => [k, { n: m.completed, meanSlots: m.fixedSlotMean, pairedCurrent: m.vsCurrent }])),
-      later: summaries, tuning: tuning[id] }));
+      later: summaries, tuning: tuning[id], evidenceForChange: evidenceForChange[id] }));
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
