@@ -86,7 +86,7 @@ function limitLikeClose(row, previous, changedScale) {
   return !changedScale && complete(previous, false) && row.close - row.low < .005
     && assetReturn(previous.close, row.close) <= -.049;
 }
-export function outcome(asset, index, hold, benchmark) {
+export function outcome(asset, index, hold, benchmark, { recordAdverse = false } = {}) {
   const entryIndex = index + 1, entry = asset.bars[entryIndex], start = adjusted(entry, 'open');
   if (!complete(entry) || !positive(start)) return { state: 'notEntered', reason: 'entry_bar_unavailable' };
   const changedAtEntry = asset.actions.some(action => action.date === entry.date);
@@ -107,7 +107,11 @@ export function outcome(asset, index, hold, benchmark) {
     const benchmarkOpen = benchmark?.bars[entryIndex], benchmarkClose = benchmark?.bars[k];
     const benchmarkEntry = complete(benchmarkOpen, false) ? benchmarkOpen.open : null;
     const benchmarkExit = complete(benchmarkClose, false) ? benchmarkClose.close : null;
+    const trackedLows = recordAdverse ? asset.bars.slice(entryIndex, k + 1).map(bar =>
+      complete(bar) ? adjusted(bar, 'low') : null) : [];
+    const adverse = trackedLows.length && trackedLows.every(positive) ? Math.min(...trackedLows) / start - 1 : null;
     return {
+      ...(recordAdverse ? { adverse } : {}),
       state: 'completed', gross: assetReturn(start, end), delayed: k > exitIndex,
       indexGross: positive(benchmarkEntry) && positive(benchmarkExit) ? assetReturn(benchmarkEntry, benchmarkExit) : null,
     };

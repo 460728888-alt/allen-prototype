@@ -1,0 +1,42 @@
+name: Prepare five-session precision research sample
+on:
+  push:
+    branches: [research/five-session-precision-v1]
+    paths: ['scripts/precision-rows*.mjs', 'scripts/horizon-score-audit.mjs', '.github/workflows/precision-prepare.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      DATABASE_URL: ''
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test scripts/precision-rows.test.mjs scripts/horizon-score-audit.test.mjs horizon-score.test.js
+      - uses: actions/download-artifact@v4
+        with:
+          name: Allen-long-history-development-42733142406-1
+          run-id: 42733142406
+          path: frozen
+          github-token: ${{ github.token }}
+      - name: Verify the original frozen research inputs
+        working-directory: frozen/experiment-out
+        run: sha256sum --check SHA256SUMS --quiet
+      - name: Build time-ordered feature and execution rows
+        run: node scripts/precision-rows.mjs frozen/experiment-out precision-data
+      - name: Hash the derived sample
+        working-directory: precision-data
+        run: sha256sum signals.csv meta.json > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: five-session-precision-data-v1
+          path: precision-data/
+          if-no-files-found: error
+          retention-days: 90
