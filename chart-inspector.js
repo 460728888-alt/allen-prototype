@@ -117,6 +117,18 @@ function svgCoordinates(svg, event) {
   } catch { return null; }
 }
 
+function selectAt(figure, event, axis) {
+  const svg = figure.querySelector('svg'), at = svgCoordinates(svg, event);
+  if (!at || (!axis && (at.x < Number(figure.dataset.left) || at.x > Number(figure.dataset.right)
+    || at.y < Number(figure.dataset.top) || at.y > Number(figure.dataset.bottom)))) return;
+  let nearest = null, distance = Infinity;
+  for (const point of pointsIn(figure)) {
+    const delta = Math.abs(Number(point.dataset.x) - at.x);
+    if (delta < distance) { nearest = point; distance = delta; }
+  }
+  if (nearest && selections.get(figure.dataset.key) !== nearest.dataset.key) rememberPoint(figure, nearest);
+}
+
 let bound = false;
 export function bindCandleInspector() {
   if (bound) return;
@@ -127,19 +139,30 @@ export function bindCandleInspector() {
     if (!figure || target.closest('[data-marker]')) return;
     const step = target.closest('[data-candle-step]');
     if (step) { move(figure, Number(step.dataset.candleStep)); return; }
-    const svg = figure.querySelector('svg'), axis = target.closest('[data-candle-axis]');
-    if (!axis && target.closest('svg') !== svg) return;
-    const at = svgCoordinates(svg, event);
-    if (!at || (!axis && (at.x < Number(figure.dataset.left) || at.x > Number(figure.dataset.right)
-      || at.y < Number(figure.dataset.top) || at.y > Number(figure.dataset.bottom)))) return;
-
-    let nearest = null, distance = Infinity;
-    for (const point of pointsIn(figure)) {
-      const delta = Math.abs(Number(point.dataset.x) - at.x);
-      if (delta < distance) { nearest = point; distance = delta; }
-    }
-    if (nearest) rememberPoint(figure, nearest);
+    const axis = target.closest('[data-candle-axis]');
+    if (axis || target.closest('svg') === figure.querySelector('svg')) selectAt(figure, event, axis);
   });
+
+  // Some WebKit devices deliver the touch events without a click on the horizontal axis.
+  let axisTouch = null;
+  const withinTap = (start, touch) => touch.identifier === start.identifier &&
+    Math.hypot(touch.clientX - start.x, touch.clientY - start.y) <= 10;
+  document.addEventListener('touchstart', event => {
+    const axis = event.target instanceof Element && event.target.closest('[data-candle-axis]');
+    const touch = event.touches.length === 1 ? event.touches[0] : null;
+    axisTouch = axis && touch ? {axis, identifier: touch.identifier, x: touch.clientX, y: touch.clientY} : null;
+  }, {passive: true});
+  document.addEventListener('touchmove', event => {
+    if (axisTouch && (event.touches.length !== 1 || !withinTap(axisTouch, event.touches[0]))) axisTouch = null;
+  }, {passive: true});
+  document.addEventListener('touchcancel', () => { axisTouch = null; }, {passive: true});
+  document.addEventListener('touchend', event => {
+    const start = axisTouch;
+    axisTouch = null;
+    if (!start || event.touches.length || event.changedTouches.length !== 1 || !start.axis.isConnected) return;
+    const touch = event.changedTouches[0], figure = start.axis.closest('[data-candle-inspector]');
+    if (figure && withinTap(start, touch)) selectAt(figure, touch, start.axis);
+  }, {passive: true});
 
   document.addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || !(event.target instanceof Element) ||
