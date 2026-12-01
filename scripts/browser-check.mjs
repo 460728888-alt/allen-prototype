@@ -104,6 +104,13 @@ try{
      assert.match(await page.locator('#evidenceDialog').innerText(),/固定满分|计算依据/);assert.match(await page.locator('#evidenceDialog').innerText(),/不是上涨概率/);await page.keyboard.press('Escape');
      await geometry(page);await screenshot(page,'horizon-'+period+'-'+width);
     }
+    await page.evaluate(()=>{
+     const node=document.getElementById('horizonQuery');
+     node.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+     node.value='招';node.dispatchEvent(new InputEvent('input',{bubbles:true,data:'招',isComposing:true,inputType:'insertCompositionText'}));
+     if(document.getElementById('horizonQuery')!==node)throw Error('Chinese composition input was replaced');
+     node.value='招商';node.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'招商'}));
+    });assert.equal(await page.locator('#horizonQuery').inputValue(),'招商');await page.locator('[data-horizon-reset]').click();
     await page.locator('#horizonQuery').fill('不存在');assert.match(await page.locator('#horizonResults').innerText(),/当前筛选没有匹配/);
     await page.locator('[data-horizon-reset]').click();assert.equal(await page.locator('[data-horizon="long"]').getAttribute('aria-pressed'),'true');
     await page.locator('#horizonWatch').check();assert.match(await page.locator('#horizonResults').innerText(),/当前筛选没有匹配/);

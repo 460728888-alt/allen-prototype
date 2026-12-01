@@ -1,5 +1,5 @@
 import {assessData,stockQuality,stageOf} from './personal-domain.js';
-import {buildHorizonResearch} from './horizon-score.js';
+import {buildHorizonResearch,requiredFinancialPeriod} from './horizon-score.js';
 export const OPPORTUNITY_VERSION='horizon-opportunities-1';
 export const HORIZONS={short:{label:'短期',window:'5—10个交易日',bars:61},medium:{label:'中期',window:'20—60个交易日',bars:120},long:{label:'长期',window:'120—250个交易日',bars:251}};
 const finite=x=>typeof x==='number'&&Number.isFinite(x),integer=x=>Number.isSafeInteger(x)&&x>=0;
@@ -10,6 +10,9 @@ export function validPeriod(p,h){
   &&typeof p.reviewCandidate==='boolean'&&p.requiredBars===HORIZONS[h].bars&&integer(p.availableBars)&&p.availableBars>=p.requiredBars
   &&Array.isArray(p.components)&&p.components.length>0&&p.components.every(c=>finite(c?.points)&&finite(c?.max)&&c.max>0&&c.points>=0&&c.points<=c.max)
   &&p.components.reduce((s,c)=>s+c.max,0)===100&&p.components.reduce((s,c)=>s+c.points,0)===p.score;
+}
+export function periodCurrent(p,h,now=new Date()){
+ return validPeriod(p,h)&&(h!=='long'||typeof p.reportDate==='string'&&p.reportDate>=requiredFinancialPeriod(new Date(now.getTime()+8*3600000).toISOString().slice(0,10)));
 }
 export function buildOpportunityIndex({market,status,calendar,details={},researchBundles={},researchIndex=null,asOf}){
  if(!stamp(asOf))throw Error('Explicit opportunity build time required');
@@ -72,7 +75,7 @@ export function selectHorizonView(index,{market,assessment,now=new Date(),horizo
    const stock=bySymbol.get(x.symbol),p=x.research?.periods?.[id];
    if(!stock||!stockQuality(stock,assessment).canJudge)continue;
    if(p?.state==='ok'&&!validPeriod(p,id)){malformed=true;continue;}
-   if(validPeriod(p,id))rows.push({stock,research:p,stage:x.stage||{id:'trend',label:'阶段待核验'}});
+   if(periodCurrent(p,id,now))rows.push({stock,research:p,stage:x.stage||{id:'trend',label:'阶段待核验'}});
   }
   rows.sort((a,b)=>b.research.score-a.research.score||a.stock.symbol.localeCompare(b.stock.symbol));
   candidates[id]=rows;

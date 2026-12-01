@@ -19,3 +19,10 @@ test('score details preserve missing and zero values and escape all user/source 
  const h=renderScoreDetails({stock:{...stock,name:'<img src=x onerror=bad()>'},research:{...period,components:[...period.components,{id:'missing',label:'缺项',points:null,max:10,value:null,formula:'未取得'}]},horizon:'long',label:'长期',indexMeta:{version:'test',generatedAt:'2026-12-01'}});
  assert.ok(!h.includes('<img'));assert.match(h,/&lt;img/);assert.match(h,/缺失，未按0处理/);assert.match(h,/>0<\/td>/);assert.match(h,/多年质量、完整TTM/);
 });
+
+test('malformed archived parts do not crash or show an unverified total',()=>{
+ for(const components of [[],[null],['bad'],[{points:70,max:99}]]){
+  let h;assert.doesNotThrow(()=>{h=renderScoreDetails({stock,research:{state:'ok',score:70,components}})});
+  assert.match(h,/研究关注分 <b>待评<\/b>/);
+ }
+});

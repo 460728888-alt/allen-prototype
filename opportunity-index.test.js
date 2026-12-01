@@ -7,7 +7,7 @@ const a={canJudge:true,state:'partial',expectedThrough:'2026-11-30',dataThrough:
 const market={generatedAt:at,dataThrough:'2026-11-30',stocks:[stock('600002.SS','乙'),stock('600001.SS','甲')]};
 const p=(score,h,eligible=true)=>({state:'ok',score,reviewCandidate:eligible,requiredBars:HORIZONS[h].bars,availableBars:260,components:[{id:'synthetic_only',label:'合成排序测试',points:score,max:100}],reason:'合成测试，非真实评分'});
 function index(){
- return {schema:1,version:OPPORTUNITY_VERSION,scoreVersion:'horizon-research-1',kind:'unvalidated_research_score',generatedAt:at,marketGeneratedAt:at,priceDataThrough:'2026-11-30',
+ return {schema:1,state:'partial',version:OPPORTUNITY_VERSION,scoreVersion:'horizon-research-1',kind:'unvalidated_research_score',generatedAt:at,marketGeneratedAt:at,priceDataThrough:'2026-11-30',
  probabilitiesEnabled:false,qualified:null,formalStrategyChanged:false,coverage:{poolSize:2,priceUsable:2},
  items:market.stocks.map((s,i)=>({symbol:s.symbol,stage:{id:i?'pullback':'trend',label:'合成阶段'},research:{periods:{short:p(80,'short'),medium:p(i?90:70,'medium'),long:{state:'insufficient',score:null,reviewCandidate:null,requiredBars:251,availableBars:120,reason:'缺251根历史或财报'}}}}))};
 }
@@ -48,4 +48,15 @@ test('failed build exposes null opportunity counts and does not change originals
  const result=buildOpportunityIndex({market:m,status:{state:'failed',coverage:{}},calendar:null,details:{},researchBundles:{},asOf:at});
  assert.equal(result.state,'unavailable');assert.equal(result.coverage.periods.short.candidates,null);
  assert.equal(JSON.stringify(m),before);
+});
+
+test('long financial expiry closes ranking across deadline even when prices stay current for weekend',()=>{
+ const i=index(),m=structuredClone(market),price='2026-10-30',stamp='2026-10-30T16:30:00+08:00';
+ m.generatedAt=stamp;m.dataThrough=price;for(const s of m.stocks){s.generatedAt=stamp;s.dataThrough=price;s.data.dataThrough=price}
+ i.generatedAt=stamp;i.marketGeneratedAt=stamp;i.priceDataThrough=price;
+ for(const x of i.items)x.research.periods.long={...p(80,'long'),reportDate:'2026-06-30'};
+ const assessment={...a,expectedThrough:price,dataThrough:price};
+ assert.equal(selectHorizonView(i,{market:m,assessment,now:new Date(stamp),horizon:'long'}).state,'ready');
+ assert.equal(selectHorizonView(i,{market:m,assessment,now:new Date('2026-11-01T04:00:00Z'),horizon:'long'}).state,'insufficient');
+ assert.equal(selectHorizonView(i,{market:m,assessment,now:new Date('2026-11-01T04:00:00Z'),horizon:'short'}).state,'ready');
 });
