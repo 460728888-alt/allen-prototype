@@ -1,0 +1,60 @@
+name: Test intraday watch and the frozen replay
+on:
+  push:
+    branches: [research/intraday-watch-v1]
+    paths: ['intraday-*.js', 'intraday-*.css', 'intraday-*.html', 'personal-app.js', 'scripts/*minute*.mjs', 'scripts/verify-published.mjs', '.github/workflows/intraday-research.yml']
+permissions:
+  contents: read
+jobs:
+  minute:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      DATABASE_URL: ''
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Validate source and compatibility
+        run: |
+          node --check personal-app.js
+          node --check scripts/verify-published.mjs
+          node --test *.test.js
+      - name: Fetch and evaluate completed public minute candles
+        run: node scripts/minute-source-probe.mjs
+      - name: Create a historical-only public replay sample
+        run: node scripts/build-minute-replay.mjs
+      - name: Install Chromium for browser checks
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+          npx playwright install --with-deps chromium
+      - name: Verify providers from the published Pages origin
+        run: node scripts/minute-browser-probe.mjs
+      - name: Check the watch and replay pages in Chromium
+        run: node scripts/minute-page-check.mjs
+      - name: Save verified public replay data on isolated branch
+        if: github.ref == 'refs/heads/research/intraday-watch-v1'
+        run: |
+          set -euo pipefail
+          branch_tip="$(git ls-remote origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)"
+          test "$branch_tip" = "$GITHUB_SHA"
+          git diff --exit-code -- . ':!data'
+          git add -- data/intraday-replay.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Archive verified public minute bars for historical playback"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ashare-intraday-replay-evidence
+          path: |
+            minute-evidence/
+            data/intraday-replay.json
+          retention-days: 30

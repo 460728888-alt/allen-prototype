@@ -1,0 +1,62 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {timeAt} from '../intraday-engine.js';
+
+const root=process.cwd();
+const type={'.html':'text/html','.css':'text/css','.js':'text/javascript','.json':'application/json'};
+const server=http.createServer((req,res)=>{
+ const url=new URL(req.url,'http://127.0.0.1'),pathname=decodeURIComponent(url.pathname);
+ const file=path.resolve(root,'.'+pathname);
+ if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!type[path.extname(file)]){res.writeHead(404).end();return}
+ res.writeHead(200,{'Content-Type':type[path.extname(file)]});fs.createReadStream(file).pipe(res);
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const base='http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch();
+const evidence=[];
+const stamp=(date,m)=>date.replaceAll('-','')+String(Math.floor(m/60)).padStart(2,'0')+String(m%60).padStart(2,'0');
+const testDate='2026-12-01', now=timeAt(testDate,601)+5000;
+function mockRows(last){
+ return Array.from({length:last-570},(_,i)=>[stamp(testDate,571+i),10,10.01,10.03,9.98,1000]);
+}
+try{
+ for(const [width,height]of [[1194,834],[390,844],[1440,900]]){
+  const page=await browser.newPage({viewport:{width,height}});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  let responseMode='ok', extended=false;
+  await page.clock.install({time:new Date(now)});
+  await page.route('https://proxy.finance.qq.com/**',r=>{
+   if(responseMode==='network_failed')return r.abort('failed');
+   const data=responseMode==='wrong_code'?{sz000001:{m1:mockRows(601)}}:{sh600036:{m1:mockRows(extended?602:601)}};
+   return r.fulfill({status:200,json:{code:0,data},headers:{'Access-Control-Allow-Origin':'*'}});
+  });
+  await page.goto(base+'/intraday-replay.html');
+  await page.locator('#liveStart').click();
+  await page.locator('#liveTime').filter({hasText:/10:01/}).waitFor();await page.locator('#liveConditions').filter({hasText:/买入观察.*卖出复核/s}).waitFor();
+  assert.ok(await page.locator('#liveChart svg').count());
+  extended=true;
+  await page.clock.runFor(62000);
+  await page.locator('#liveTime').filter({hasText:/10:02/}).waitFor();
+  responseMode='network_failed';
+  await page.clock.runFor(5000);
+  await page.locator('#liveMessage').filter({hasText:/请求失败/}).waitFor();
+  assert.doesNotMatch(await page.locator('#liveConditions').innerText(),/买入观察|卖出复核/);
+  responseMode='wrong_code';await page.clock.runFor(5000);await page.locator('#liveMessage').filter({hasText:/请求失败/}).waitFor();
+  await page.locator('#replayTab').click();await page.locator('#replayStep').waitFor();
+  assert.match(await page.locator('h1:visible').innerText(),/盘中判断/);
+  for(let i=0;i<27;i++)await page.locator('#replayStep').click();
+  assert.match(await page.locator('#replayHistory').innerText(),/生成预判|到期已核验/);
+  assert.match(await page.locator('#replayMetrics').innerText(),/当作不变/);
+  await page.locator('#replayReset').click();
+  assert.match(await page.locator('#replayHistory').innerText(),/暂无判断记录/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.deepEqual(errors,[]);
+  await page.screenshot({path:'minute-evidence/minute-replay-'+width+'.png'});
+  evidence.push({width,height,liveMockDisconnection:true,actualPublicReplay:true,noOverflow:true});
+  await page.close();
+ }
+}finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
+console.log('MINUTE_PAGE_TESTS '+JSON.stringify(evidence));

@@ -1,8 +1,9 @@
+import {validMinute} from '../intraday-engine.js';
 import {cleanOfficialFiling} from '../official-filing.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 const base='https://460728888-alt.github.io/allen-prototype/';
-const files=['index.html','personal-app.js','personal-domain.js','personal-store.js','study-compare.js','study-panel.js','study-audit.json','training-review.js','training-review.json','long-training-review.js','long-training-review.json','research-domain.js','official-filing.js','research-ui.js','research-review.js','data-health.js','horizon-score.js','opportunity-index.js','horizon-ui.js','personal.css'];
+const files=['index.html','personal-app.js','personal-domain.js','personal-store.js','study-compare.js','study-panel.js','study-audit.json','training-review.js','training-review.json','long-training-review.js','long-training-review.json','research-domain.js','official-filing.js','research-ui.js','research-review.js','data-health.js','horizon-score.js','opportunity-index.js','horizon-ui.js','personal.css','intraday-replay.html','intraday-replay.css','intraday-replay.js','intraday-engine.js','intraday-source.js'];
 const hash=text=>crypto.createHash('sha256').update(text).digest('hex');
 const root=new URL('..',import.meta.url);
 let finalError;
@@ -49,7 +50,10 @@ for(let attempt=0;attempt<18;attempt++){
    if(publishedBundle.bundleId!==entry.bundleId||!checked||checked.id!==evidence.id)throw Error('Published official filing evidence mismatch');
    filing={symbol:evidence.symbol,period:evidence.reportDate,url:checked.url};
   }
-  console.log('PAGES_LIVE_STATUS='+JSON.stringify({page:base,checkedAt:new Date().toISOString(),sourceCommit:process.env.GITHUB_SHA||null,assets:files,status:status.state,dataThrough:market.dataThrough,coverage:status.coverage,horizons:{state:opportunities.state,coverage:opportunities.coverage},sample:sample?.symbol||null,research:{state:researchStatus.state,counts:researchStatus.storedCounts,sample:researchSample,officialFilings:official?.states||null,filing}}));
+  const minuteReplay=await load('data/intraday-replay.json');
+  if(minuteReplay.schema!==1||minuteReplay.mode!=='historical_replay'||!Array.isArray(minuteReplay.rows)||minuteReplay.rows.length<3
+   ||minuteReplay.rows.some(v=>!Array.isArray(v.bars)||v.bars.length<60||v.bars.some(b=>!validMinute(b))))throw Error('Published minute replay invalid');
+  console.log('PAGES_LIVE_STATUS='+JSON.stringify({page:base,checkedAt:new Date().toISOString(),sourceCommit:process.env.GITHUB_SHA||null,assets:files,minuteReplay:{stocks:minuteReplay.rows.length,collection:minuteReplay.collection},status:status.state,dataThrough:market.dataThrough,coverage:status.coverage,horizons:{state:opportunities.state,coverage:opportunities.coverage},sample:sample?.symbol||null,research:{state:researchStatus.state,counts:researchStatus.storedCounts,sample:researchSample,officialFilings:official?.states||null,filing}}));
   process.exit(0);
  }catch(error){finalError=error;console.log('Waiting for published files, attempt '+(attempt+1)+': '+error.message);if(attempt<17)await new Promise(resolve=>setTimeout(resolve,10000))}
 }

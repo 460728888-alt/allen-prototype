@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>盘中观察 · Allen 股票研究台</title>
+  <link rel="stylesheet" href="./intraday-replay.css">
+</head>
+<body>
+  <header class="top"><a href="./">Allen 股票研究台</a><a href="./">返回首页</a></header>
+  <main>
+    <div class="tabbar" aria-label="盘中工具">
+      <button id="liveTab" type="button" aria-pressed="true">盘中行情</button>
+      <button id="replayTab" type="button" aria-pressed="false">历史回放</button>
+    </div>
+    <section id="liveMode">
+      <div class="eyebrow">盘中观察</div>
+      <h1>盯真实分钟线，等条件确认</h1>
+      <p class="intro">开始后，页面可见时每 5 秒检查腾讯行情。新出现的完整分钟线才会更新参考价。</p>
+      <form class="controls" id="liveForm">
+        <label>沪深 A 股代码 <input id="liveCode" inputmode="numeric" pattern="[036][0-9]{5}" maxlength="6" value="600036" required></label>
+        <button type="submit" id="liveStart">开始观察</button>
+        <button type="button" id="liveStop" disabled>暂停</button>
+      </form>
+      <p id="liveMessage" class="message" role="status">请选择股票并开始。</p>
+      <div class="workspace">
+        <section class="panel">
+          <div class="panel-head"><h2>最近已完成分钟线</h2><b id="liveTime">待取得</b></div>
+          <div id="liveChart" aria-label="最近已完成的真实分钟K线"></div>
+        </section>
+        <section class="panel"><h2>价格条件</h2><div id="liveConditions"><p class="muted">等待有效数据。</p></div></section>
+      </div>
+      <p class="muted">行情按来源时间显示，连接失败、疑似延迟或断档时暂停条件判断。普通 A 股新买入的持仓适用交收前卖出限制。</p>
+    </section>
+    <section id="replayMode" hidden>
+    <div class="eyebrow">历史回放</div>
+    <h1>看盘中判断如何改变</h1>
+    <p class="intro">使用已结束交易时段的真实 1 分钟 K 线。预判按当时已出现的 K 线事后重建，每次观察接下来 5 分钟。</p>
+    <p id="replayMessage" class="message" role="status">正在读取分钟样本。</p>
+    <div id="replayControls" class="controls" hidden>
+      <label>选择股票 <select id="replaySymbol"></select></label>
+      <button id="replayToggle">播放</button>
+      <button id="replayStep">下一分钟</button>
+      <button id="replayReset">从头回放</button>
+    </div>
+    <div id="replayView" hidden>
+      <div class="workspace">
+        <section class="panel">
+          <div class="panel-head"><h2>分钟走势</h2><b id="replayTime"></b></div>
+          <div id="minuteChart" aria-label="历史分钟K线和当前预判价格区间"></div>
+          <p id="replaySource" class="muted"></p>
+        </section>
+        <section class="panel">
+          <h2>当前判断</h2>
+          <div id="replayJudgment"></div>
+        </section>
+      </div>
+      <div class="workspace lower">
+        <section class="panel"><h2>判断记录</h2><div id="replayHistory"></div></section>
+        <section class="panel"><h2>到期核验</h2><div id="replayMetrics"></div></section>
+      </div>
+      <p class="muted">买入观察和卖出复核只标价格条件。普通 A 股本日买入后适用交收前卖出限制。回放没有模拟成交或账户收益。</p>
+    </div>
+    </section>
+  </main>
+  <script type="module" src="./intraday-replay.js"></script>
+</body>
+</html>
