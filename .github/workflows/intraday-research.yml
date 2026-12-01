@@ -1,0 +1,35 @@
+name: Test real minute data and the frozen replay
+on:
+  push:
+    branches: [research/intraday-watch-v1]
+    paths: ['intraday-*.js', 'scripts/*minute*.mjs', '.github/workflows/intraday-research.yml']
+permissions:
+  contents: read
+jobs:
+  minute:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      DATABASE_URL: ''
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test intraday-engine.test.js
+      - name: Fetch and evaluate completed public minute candles
+        run: node scripts/minute-source-probe.mjs
+      - name: Install Chromium for same-origin browser tests
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+          npx playwright install --with-deps chromium
+      - name: Verify providers from the published Pages origin
+        run: node scripts/minute-browser-probe.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ashare-intraday-replay-evidence
+          path: minute-evidence/
+          retention-days: 30
