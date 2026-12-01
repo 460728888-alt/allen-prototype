@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 const base='https://460728888-alt.github.io/allen-prototype/';
-const files=['index.html','personal-app.js','personal-domain.js','personal-store.js','study-compare.js','study-panel.js','study-audit.json','training-review.js','training-review.json','long-training-review.js','long-training-review.json','research-domain.js','research-ui.js','research-review.js','data-health.js','personal.css'];
+const files=['index.html','personal-app.js','personal-domain.js','personal-store.js','study-compare.js','study-panel.js','study-audit.json','training-review.js','training-review.json','long-training-review.js','long-training-review.json','research-domain.js','research-ui.js','research-review.js','data-health.js','horizon-score.js','opportunity-index.js','horizon-ui.js','personal.css'];
 const hash=text=>crypto.createHash('sha256').update(text).digest('hex');
 const root=new URL('..',import.meta.url);
 let finalError;
@@ -23,6 +23,9 @@ for(let attempt=0;attempt<18;attempt++){
    const detail=await load(sample.detailPath);
    if(detail.symbol!==sample.symbol||detail.dataThrough!==sample.dataThrough||detail.generatedAt!==sample.generatedAt)throw Error('Published detail and market snapshots differ');
   }
+  const opportunities=await load('data/opportunities.json');
+  if(opportunities.schema!==1||opportunities.version!=='horizon-opportunities-1'||opportunities.probabilitiesEnabled!==false||opportunities.qualified!==null)throw Error('Published opportunity index unavailable');
+  if(['ok','partial'].includes(opportunities.state)&&opportunities.marketGeneratedAt!==market.generatedAt)throw Error('Published score and price versions differ');
   const researchStatus=await load('data/research-status.json'),researchIndex=await load('data/research-index.json');
   if(researchStatus.schema!==1||researchIndex.schema!==1||!researchIndex.symbols)throw Error('Published research context unavailable');
   if(['ok','partial'].includes(researchStatus.state)&&!researchStatus.preservedPrevious&&researchStatus.generatedAt!==researchIndex.generatedAt)throw Error('Published research status and index versions differ');
@@ -33,7 +36,7 @@ for(let attempt=0;attempt<18;attempt++){
    const detail=await load(entry.path);if(detail.symbol!==symbol||detail.bundleId!==entry.bundleId)throw Error('Published research bundle version differs');
    researchSample={symbol,bundleId:detail.bundleId,company:detail.company?.state,financial:detail.financial?.state,announcements:detail.announcements?.state};
   }
-  console.log('PAGES_LIVE_STATUS='+JSON.stringify({page:base,checkedAt:new Date().toISOString(),sourceCommit:process.env.GITHUB_SHA||null,assets:files,status:status.state,dataThrough:market.dataThrough,coverage:status.coverage,sample:sample?.symbol||null,research:{state:researchStatus.state,counts:researchStatus.storedCounts,sample:researchSample}}));
+  console.log('PAGES_LIVE_STATUS='+JSON.stringify({page:base,checkedAt:new Date().toISOString(),sourceCommit:process.env.GITHUB_SHA||null,assets:files,status:status.state,dataThrough:market.dataThrough,coverage:status.coverage,horizons:{state:opportunities.state,coverage:opportunities.coverage},sample:sample?.symbol||null,research:{state:researchStatus.state,counts:researchStatus.storedCounts,sample:researchSample}}));
   process.exit(0);
  }catch(error){finalError=error;console.log('Waiting for published files, attempt '+(attempt+1)+': '+error.message);if(attempt<17)await new Promise(resolve=>setTimeout(resolve,10000))}
 }

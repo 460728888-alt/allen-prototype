@@ -37,7 +37,7 @@ export async function fetchPool({fetchImpl=globalThis.fetch,clock=Date.now,deadl
 export function normalizeStock(item,result,{calendar,now,provider='Yahoo Finance public daily chart',fetchedAt=now.toISOString()}){
  if(!validSymbol(item.symbol)||result?.meta?.symbol!==item.symbol)throw Object.assign(Error('返回证券代码与请求不一致'),{state:'request_failed',code:'symbol_mismatch'});
  const normalized=normalizeDailyChart(result,{symbol:item.symbol,calendar,now,minimum:60});
- const history=normalized.rows.slice(-120),last=history.at(-1),previous=history.at(-2);
+ const history=normalized.rows.slice(-260),last=history.at(-1),previous=history.at(-2);
  const data={...normalized.data,judgmentAsOf:now.toISOString(),fetchedAt,complete:normalized.data.state==='ok'&&last?.complete===true&&!last?.missingSession};
  let levels=priceLevels(history),structure=null,profile=null;
  if(data.state==='ok')try{structure=analyzeVolumeStructure(history);levels=structure.levels;profile=buildVolumeScreenProfile(history,structure)}catch(error){data.state='insufficient';data.complete=false;data.reasons=[...new Set([...data.reasons,error.message])]}
@@ -49,7 +49,7 @@ export function normalizeStock(item,result,{calendar,now,provider='Yahoo Finance
  return {stock,detail};
 }
 async function history(item,{fetchImpl,clock,deadline,now,expected,calendar,acquisition}){
- const end=Date.parse(expected+'T00:00:00+08:00')+86400000,start=end-241*86400000;
+ const end=Date.parse(expected+'T00:00:00+08:00')+86400000,start=end-550*86400000;
  const attempts=[];let selected=null,selectedHost=null,lastError,retrySkipped=null;
  const hosts=['query1.finance.yahoo.com','query2.finance.yahoo.com'];
  for(let index=0;index<hosts.length;index++){
@@ -57,7 +57,7 @@ async function history(item,{fetchImpl,clock,deadline,now,expected,calendar,acqu
   if(clock()>=deadline){if(index>0){retrySkipped='time_budget';acquisition.skippedRetries++}break}
   let requested=false;
   try{
-   const query=new URLSearchParams({period1:String(Math.floor(start/1000)),period2:String(Math.floor(end/1000)),interval:'1d',events:'div,splits'});
+   const query=new URLSearchParams({period1:String(Math.floor(start/1000)),period2:String(Math.floor(end/1000)),interval:'1d',events:'div,splits',includeAdjustedClose:'true'});
    const body=await getJSON('https://'+host+'/v8/finance/chart/'+encodeURIComponent(item.symbol)+'?'+query,{fetchImpl,clock,deadline,onRequest(){requested=true;acquisition.httpRequests++;if(index>0)acquisition.secondaryRequests++}});
    const result=body?.chart?.result?.[0];
    if(!result)throw Object.assign(Error(String(body?.chart?.error?.description||'行情结果为空').slice(0,240)),{state:'request_failed',code:'empty_chart'});

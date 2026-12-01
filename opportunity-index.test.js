@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {selectHorizonView,buildOpportunityIndex,HORIZONS,OPPORTUNITY_VERSION} from './opportunity-index.js';
+const at='2026-11-30T16:30:00+08:00';
+const stock=(symbol,name)=>({symbol,name,price:10,generatedAt:at,dataThrough:'2026-11-30',data:{state:'ok',complete:true,dataThrough:'2026-11-30'}});
+const a={canJudge:true,state:'partial',expectedThrough:'2026-11-30',dataThrough:'2026-11-30'};
+const market={generatedAt:at,dataThrough:'2026-11-30',stocks:[stock('600002.SS','乙'),stock('600001.SS','甲')]};
+const p=(score,h,eligible=true)=>({state:'ok',score,reviewCandidate:eligible,requiredBars:HORIZONS[h].bars,availableBars:260,components:[{id:'synthetic_only',label:'合成排序测试',points:score,max:100}],reason:'合成测试，非真实评分'});
+function index(){
+ return {schema:1,version:OPPORTUNITY_VERSION,scoreVersion:'horizon-research-1',kind:'unvalidated_research_score',generatedAt:at,marketGeneratedAt:at,priceDataThrough:'2026-11-30',
+ probabilitiesEnabled:false,qualified:null,formalStrategyChanged:false,coverage:{poolSize:2,priceUsable:2},
+ items:market.stocks.map((s,i)=>({symbol:s.symbol,stage:{id:i?'pullback':'trend',label:'合成阶段'},research:{periods:{short:p(80,'short'),medium:p(i?90:70,'medium'),long:{state:'insufficient',score:null,reviewCandidate:null,requiredBars:251,availableBars:120,reason:'缺251根历史或财报'}}}}))};
+}
+const view=(i=index(),options={})=>selectHorizonView(i,{market,assessment:a,now:new Date(at),...options});
+test('same scores sort by code deterministically; other rows never change a stock score',()=>{
+ const i=index(),v=view(i);assert.deepEqual(v.rows.map(x=>x.stock.symbol),['600001.SS','600002.SS']);
+ i.items.reverse();assert.deepEqual(view(i).rows.map(x=>x.stock.symbol),v.rows.map(x=>x.stock.symbol));
+ assert.equal(view(i).rows[0].research.score,80);
+ assert.equal(view(i,{horizon:'medium'}).rows[0].stock.symbol,'600001.SS');
+});
+test('all data failures close recommendations rather than fabricate no opportunities',()=>{
+ const v=view(index(),{assessment:{canJudge:false,state:'failed',title:'无法完成判断'}});
+ assert.equal(v.state,'unavailable');assert.equal(v.rows.length,0);assert(v.overview.every(x=>x.candidateCount===null));assert.match(v.message,/无法完成判断/);
+});
+test('long missing history or financials pauses only long horizon',()=>{
+ assert.equal(view(index(),{horizon:'long'}).state,'insufficient');assert.equal(view().state,'ready');
+ assert.equal(view().overview.find(x=>x.id==='long').candidateCount,null);
+});
+test('changed market snapshot, future scores and malformed fixed denominator cannot rank',()=>{
+ assert.equal(view({...index(),marketGeneratedAt:'old'}).state,'unavailable');
+ assert.equal(view({...index(),generatedAt:'2026-12-01T10:00:00Z'}).state,'unavailable');
+ const i=index();i.items.forEach(x=>{x.research.periods.short.components[0].max=80});
+ assert.equal(view(i).state,'unavailable');
+});
+test('high score, watchlist, stage and text filters distinguish empty selection',()=>{
+ assert.equal(view(index(),{minimum:90}).state,'filtered_empty');
+ const w=view(index(),{watchOnly:true,watchlist:['600002.SS']});assert.equal(w.rows.length,1);assert.equal(w.rows[0].stock.symbol,'600002.SS');
+ assert.equal(view(index(),{query:'不存在'}).state,'filtered_empty');
+ assert.equal(view(index(),{stage:'pullback'}).rows[0].stock.symbol,'600001.SS');
+});
+test('unlimited scores may expose observations but cannot call them research candidates',()=>{
+ const i=index();i.items.forEach(x=>x.research.periods.short=p(60,'short',false));
+ assert.equal(view(i).state,'empty');const v=view(i,{minimum:0});assert.equal(v.rows.length,2);
+ assert(v.rows.every(x=>x.research.reviewCandidate===false));assert.equal(v.overview[0].candidateCount,0);
+});
+test('failed build exposes null opportunity counts and does not change originals',()=>{
+ const m=structuredClone(market),before=JSON.stringify(m);
+ const result=buildOpportunityIndex({market:m,status:{state:'failed',coverage:{}},calendar:null,details:{},researchBundles:{},asOf:at});
+ assert.equal(result.state,'unavailable');assert.equal(result.coverage.periods.short.candidates,null);
+ assert.equal(JSON.stringify(m),before);
+});
