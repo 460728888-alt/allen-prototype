@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {appendMinute,newMinuteTape,replayMinuteBars,tapeMetrics,minuteFeedStatus,timeAt} from './intraday-engine.js';
+import {appendMinute,newMinuteTape,replayMinuteBars,tapeMetrics,minuteFeedStatus,timeAt,observedLevels} from './intraday-engine.js';
 import {minuteEndpoints,parseMinutePayload} from './intraday-source.js';
 
 const date='2026-12-01',symbol='600036.SS';
@@ -59,4 +59,12 @@ test('strict Tencent series drops opening auction and unfinished bars and preser
  assert.deepEqual(parsed.excluded,{outsideContinuous:1,invalid:1,unfinished:1});assert.equal(parsed.bars[0].volume,200);
  assert.throws(()=>parseMinutePayload(payload,minuteEndpoints('000001.SZ'),'tencent',timeAt(date,573)+3000),/identity/);
  assert.throws(()=>parseMinutePayload({code:0,data:{sh600036:{m1:[rows[1],rows[1]]}}},e,'tencent',timeAt(date,573)+3000),/duplicate/);
+});
+
+
+test('live price conditions require twenty prior continuous candles, and use only their highs and lows',()=>{
+ const rows=Array.from({length:21},(_,i)=>bar(571+i));
+ rows[20]=bar(591,10.15);
+ assert.deepEqual(observedLevels(rows),{confirmAbove:10.01,reviewBelow:9.99,confirmTouched:true,reviewTouched:false});
+ rows[7]=bar(579);assert.equal(observedLevels(rows),null);
 });

@@ -201,12 +201,13 @@ function validation(){
  return '<section class="hero"><div><div class="eyebrow">VALIDATION / FAIR COMPARISON</div><h1>用同条件结果检验上涨机会。</h1><p>补齐已有五日研究的成本、同日对照和季度检验。事后重建不代表当时预测，高正比例不代表稳定赚钱。</p></div><div class="conditions"><p>对标 Zacks Rank 的公开验证方式；市场、周期和成本不同，当前不能声称预测超过它。</p><p>模型与正式策略仍待验证，不生成未经支持的概率。</p></div></section>'+
  renderLongReview(state.longReview)+renderTrainingReview(state.trainingReview)+renderStudyPanel(state.study,{costBps:state.studyCostBps,groupId:state.studyGroup,audit:state.studyAudit})+renderBenchmarkCard()+banner();
 }
-const toolsList=[['health','数据复核','原因、覆盖与备用过程'],['company','公司研究','公开概况与来源'],['financial','财报关键值','报告期与披露可核对'],['industry','行业分析','同业数据待接入'],['events','事件雷达','公告索引·正文待核验'],['trend','趋势与量价','结构研究可用'],['risk','风险分析','条件复核可用'],['ai','AI研究对话','安全AI服务未接入'],['plans','投资逻辑与计划','本地留档可用'],['portfolio','持仓组合','本地记录可用'],['fees','费用计算','明确费率后可计算'],['brief','研究简报','本地生成可用']];
+const toolsList=[['health','数据复核','原因、覆盖与备用过程'],['company','公司研究','公开概况与来源'],['financial','财报关键值','报告期与披露可核对'],['industry','行业分析','同业数据待接入'],['events','事件雷达','公告索引·正文待核验'],['trend','趋势与量价','结构研究可用'],['risk','风险分析','条件复核可用'],['intraday','盘中观察','分钟线与历史回放'],['ai','AI研究对话','安全AI服务未接入'],['plans','投资逻辑与计划','本地留档可用'],['portfolio','持仓组合','本地记录可用'],['fees','费用计算','明确费率后可计算'],['brief','研究简报','本地生成可用']];
 function brief(){return 'Allen 个人研究简报\n生成 '+new Date().toISOString()+'\n数据截止 '+(state.assessment?.dataThrough||'未知')+'\n数据状态 '+state.assessment?.title+'\n风险预算待设置，不生成仓位建议。\n\n股票池：'+state.saved.watchlist.join('、')+'\n\n独立研究：\n'+state.saved.research.map(r=>(r.name||r.symbol)+' '+r.id+' '+r.status+' 截止'+r.dataThrough).join('\n')+'\n\n笔记：\n'+state.saved.notes.slice(-10).map(x=>x.symbol+' '+x.createdAt+'\n'+x.text).join('\n\n')+'\n仅为本地研究整理；价格变化不等于实际收益。'}
 function toolContent(){
  const t=state.tool,s=state.detail||bySymbol(state.stock);
  if(t==='all')return '';
  if(t==='health')return healthPanel();
+ if(t==='intraday')return '<article class="card"><h2>盘中观察</h2><p>核对已完成的分钟线、条件和过期状态。历史回放可查看每次预判的实际结果。</p><a class="primary" href="./intraday-replay.html">打开盘中观察 ↗</a></article>';
  if(t==='fees')return '<article class="card"><h2>A股费用计算</h2><p class="muted">填写实际费率，缺失不当成0；不预设个人费率。</p><form id="feeForm"><div class="fields">'+[['buy','买入价'],['sell','卖出价'],['qty','股数'],['commission','佣金（万分之几）'],['minimum','最低单边佣金'],['stamp','卖出印花税（万分之几）'],['transfer','单边过户费（万分之几）']].map(([k,l])=>'<label>'+l+'<input name="'+k+'" type="number" min="0" step="any" required></label>').join('')+'</div><button class="primary">计算费用和估算净变化</button></form><div id="feeResult"></div></article>';
  if(t==='brief')return '<article class="card"><h2>本地研究简报</h2><pre class="brief">'+esc(brief())+'</pre>'+button('下载本地简报','data-download-brief')+'</article>';
  if(['portfolio','plans'].includes(t))return '<article class="card"><h2>投资逻辑、计划与持仓</h2><p>只记录你填写的条件和实际持仓，不生成个人仓位建议。</p>'+button('打开股票池与跟踪','data-page="library"','primary')+'</article>';

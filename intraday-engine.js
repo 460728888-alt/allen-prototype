@@ -118,3 +118,12 @@ export function tapeMetrics(tape) {
     meanAbsoluteError:mean('absoluteError'),flatMeanAbsoluteError:mean('flatAbsoluteError'),
     meanForecastBand:tape.forecasts.length?avg(tape.forecasts.map(x=>x.range[1]-x.range[0])):null};
 }
+
+export function observedLevels(rows) {
+  const window=Array.isArray(rows)?rows.slice(-21):[],latest=window.at(-1);
+  if(window.length!==21||!window.every(validMinute)||window.some((bar,i)=>!sameSession(bar,latest)||
+    (i>0&&bar.end-window[i-1].end!==60000)))return null;
+  const previous=window.slice(0,-1);
+  const confirmAbove=Math.max(...previous.map(r=>r.high)),reviewBelow=Math.min(...previous.map(r=>r.low));
+  return {confirmAbove,reviewBelow,confirmTouched:latest.close>confirmAbove,reviewTouched:latest.close<reviewBelow};
+}
