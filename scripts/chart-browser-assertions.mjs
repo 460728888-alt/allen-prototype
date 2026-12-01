@@ -23,7 +23,7 @@ export async function inspectCandle(page, selector, index, {axis=false, touch=fa
 export async function assertCandle(page,selector,expected) {
  const figure=page.locator(selector+' [data-candle-inspector]');
  const date=figure.locator('[data-candle-date]'), summary=figure.locator('[data-candle-summary]');
- await date.waitFor({state:'visible'});
+ await date.filter({hasText:expected}).waitFor({state:'visible',timeout:4000});
  assert.equal(await date.innerText(),expected);
  assert.equal(await figure.locator('[data-candle-cursor]').getAttribute('visibility'),'visible');
  const labels=await summary.locator('dt').allTextContents();
