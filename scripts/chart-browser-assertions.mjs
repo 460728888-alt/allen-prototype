@@ -5,6 +5,16 @@ export async function inspectCandle(page, selector, index, {axis=false, touch=fa
  const usd=figure.locator(axis?'[data-candle-axis]':'svg');
  await usd.scrollIntoViewIfNeeded();
  const location=await figure.evaluate((element,{index,axis})=>{
+  if(!window.candleTapLog){
+   window.candleTapLog=[];
+   for(const type of ['touchstart','touchend','click'])
+    document.addEventListener(type,event=>{
+     const target=event.target,point=event.changedTouches?.[0]??event;
+     window.candleTapLog.push({type,x:point.clientX,y:point.clientY,target:target.tagName,
+      chart:Boolean(target.closest?.('svg[data-candle-focus]')),axis:Boolean(target.closest?.('[data-candle-axis]'))});
+    },{capture:true,passive:true});
+  }
+  window.candleTapLog.length=0;
   const svg=element.querySelector('svg'), railway=element.querySelector('[data-candle-axis]');
   const bar=[...element.querySelectorAll('[data-candle-point]')].at(index);
   const p=svg.createSVGPoint();
@@ -16,14 +26,15 @@ export async function inspectCandle(page, selector, index, {axis=false, touch=fa
  },{index,axis});
  if(touch)await page.touchscreen.tap(location.x,location.y);
  else await page.mouse.click(location.x,location.y);
- await assertCandle(page,selector,location.expected);
+ try { await assertCandle(page,selector,location.expected); }
+ catch(error){console.error('CANDLE_TAP_DIAGNOSTIC',JSON.stringify({location,events:await page.evaluate(()=>window.candleTapLog)}));throw error;}
  return location.expected;
 }
 
 export async function assertCandle(page,selector,expected) {
  const figure=page.locator(selector+' [data-candle-inspector]');
  const date=figure.locator('[data-candle-date]'), summary=figure.locator('[data-candle-summary]');
- await date.waitFor({state:'visible'});
+ await date.filter({hasText:expected}).waitFor({state:'visible',timeout:4000});
  assert.equal(await date.innerText(),expected);
  assert.equal(await figure.locator('[data-candle-cursor]').getAttribute('visibility'),'visible');
  const labels=await summary.locator('dt').allTextContents();
