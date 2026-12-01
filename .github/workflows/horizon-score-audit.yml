@@ -1,0 +1,40 @@
+name: Horizon score historical audit
+on:
+  push:
+    branches: [research/horizon-score-audit-v1]
+    paths: ['scripts/horizon-score-audit*.mjs', '.github/workflows/horizon-score-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      DATABASE_URL: ''
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Run existing scoring tests and replay checks
+        run: node --test horizon-score.test.js opportunity-index.test.js scripts/horizon-score-audit.test.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: Allen-long-history-development-42733142406-1
+          run-id: 42733142406
+          path: frozen
+          github-token: ${{ github.token }}
+      - name: Verify the archived inputs
+        working-directory: frozen/experiment-out
+        run: sha256sum --check SHA256SUMS --quiet
+      - name: Replay current rules and compare fixed tuning alternatives
+        run: node scripts/horizon-score-audit.mjs frozen/experiment-out score-audit-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: horizon-score-audit-evidence
+          path: score-audit-out/
+          retention-days: 90
