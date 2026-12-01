@@ -103,13 +103,15 @@ let replayStarted=false;
 
 
 const statusText={calendar_unknown:'交易日历未核验，已暂停盘中判断。',outside_session:'当前不在连续竞价时段，已暂停盘中判断。',
-  request_failed:'行情请求失败，已暂停条件判断。',insufficient:'等待当日完整分钟线，暂时无法判断。',delayed:'最新分钟线可能延迟，已暂停条件判断。',
+  request_failed:'行情请求失败，已暂停条件判断。',insufficient:'未取得可用的当日完整分钟线，已暂停条件判断。',delayed:'最新分钟线可能延迟，已暂停条件判断。',
+  source_regression:'行情时间倒退，已保留上一份行情并暂停条件判断。',
   discontinuous:'本时段连续分钟不足，暂时无法判断。',revision:'来源修订了已见分钟，先暂停价格条件。',observed:'行情已核验，等待新的完整分钟线。'};
 const emptyConditions='<p class="muted">当前无可核验的观察条件。</p>';
 const live={timer:null, controller:null, seq:0, calendar:null, symbol:null, bars:[], seen:new Map(), corrected:new Set()};
 function drawLive(mkt){
   const latest=live.bars.at(-1);
-  byId('liveTime').textContent=latest?latest.date+' '+minute(latest.end)+' 北京时间 · '+money(latest.close)+' 元':'待取得';
+  const code=live.symbol?.slice(0,6);
+  byId('liveTime').textContent=(code?code+' · ':'')+(latest?latest.date+' '+minute(latest.end)+' 北京时间 · '+money(latest.close)+' 元':'待取得');
   byId('liveChart').innerHTML=chart(live.bars,null);
   let state=mkt.state, levels=null;
   if(mkt.canJudge){
@@ -117,7 +119,7 @@ function drawLive(mkt){
     if(live.bars.some(bar=>live.corrected.has(bar.end))){levels=null;state='revision'}
     else if(!levels)state='discontinuous';
   }
-  byId('liveMessage').textContent=statusText[state]+(latest?' 行情时间 '+minute(latest.end)+'。':'');
+  byId('liveMessage').textContent=statusText[state]+(latest?(mkt.canJudge?' 行情时间 ':' 最后保留的行情时间 ')+minute(latest.end)+'。':'');
   byId('liveConditions').innerHTML=levels?'<dl class="conditions"><dt>买入观察</dt><dd>'+
     (levels.confirmTouched?'本次完整收盘已站上 '+money(levels.confirmAbove):'等待完整收盘站上 '+money(levels.confirmAbove))+
     '</dd><dt>卖出复核</dt><dd>'+(levels.reviewTouched?'本次完整收盘已跌破 '+money(levels.reviewBelow):'完整收盘跌破 '+money(levels.reviewBelow)+' 时复核')+
@@ -146,6 +148,9 @@ async function refreshLive(force=false){
     if(seq!==live.seq)return;
     const available=result.bars.filter(bar=>live.calendar?.sessions?.includes(bar.date));
     const newest=available.at(-1);
+    const status=minuteFeedStatus({now:receipt,calendar:live.calendar,latest:newest});
+    if(!newest){drawLive(status);return}
+    if(latest&&newest.end<latest.end){drawLive({state:'source_regression',canJudge:false});return}
     // Keep an immutable comparison copy within the observation session. Corrections can invalidate level display.
     for(const bar of available){
       const previous=live.seen.get(bar.end);
@@ -154,8 +159,8 @@ async function refreshLive(force=false){
     }
     const last=available.slice(-260)[0]?.end??0;
     for(const end of live.seen.keys())if(end<last){live.seen.delete(end);live.corrected.delete(end)}
-    live.bars=newest?available.filter(bar=>bar.date===newest.date&&terminalMinute(bar.minute)===terminalMinute(newest.minute)).slice(-21):[];
-    drawLive(minuteFeedStatus({now:receipt,calendar:live.calendar,latest:live.bars.at(-1)}));
+    live.bars=available.filter(bar=>bar.date===newest.date&&terminalMinute(bar.minute)===terminalMinute(newest.minute)).slice(-21);
+    drawLive(status);
   }catch(error){
     if(seq===live.seq){
       const phase=minuteFeedStatus({now:Date.now(),calendar:live.calendar,latest,failed:true});
@@ -172,7 +177,8 @@ byId('liveForm').addEventListener('submit',async e=>{
   const seq=live.seq;
   live.symbol=code+(code.startsWith('6')?'.SS':'.SZ');live.bars=[];live.seen=new Map();live.corrected=new Set();
   byId('liveStart').disabled=true;byId('liveStop').disabled=false;
-  byId('liveMessage').textContent='正在读取交易日历与分钟行情。';byId('liveConditions').innerHTML=emptyConditions;
+  drawLive({state:'insufficient',canJudge:false});
+  byId('liveMessage').textContent='正在读取 '+code+' 的交易日历与分钟行情。';
   try{
     const r=await fetch('./data/calendar.json',{cache:'no-store',signal:AbortSignal.timeout(6000)});
     if(!r.ok)throw Error('calendar');
