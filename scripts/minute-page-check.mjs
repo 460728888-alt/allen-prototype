@@ -3,6 +3,7 @@ import path from 'node:path';
 import http from 'node:http';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {assertCandle,inspectCandle} from './chart-browser-assertions.mjs';
 import {timeAt} from '../intraday-engine.js';
 
 const root=process.cwd();
@@ -11,7 +12,7 @@ const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://127.0.0.1'),pathname=decodeURIComponent(url.pathname);
  const file=path.resolve(root,'.'+pathname);
  if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!type[path.extname(file)]){res.writeHead(404).end();return}
- res.writeHead(200,{'Content-Type':type[path.extname(file)]});fs.createReadStream(file).pipe(res);
+ res.writeHead(200,{'Content-Type':type[path.extname(file)]+'; charset=utf-8'});fs.createReadStream(file).pipe(res);
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base='http://127.0.0.1:'+server.address().port;
@@ -24,38 +25,87 @@ function mockRows(last){
 }
 try{
  for(const [width,height]of [[1194,834],[390,844],[1440,900]]){
-  const page=await browser.newPage({viewport:{width,height}});
+  const touch=width<=1194;
+  const page=await browser.newPage({viewport:{width,height},hasTouch:touch});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  let responseMode='ok', extended=false;
+  let responseMode='ok', lastMinute=601;
   await page.clock.install({time:new Date(now)});
   await page.route('https://proxy.finance.qq.com/**',r=>{
    if(responseMode==='network_failed')return r.abort('failed');
-   const data=responseMode==='wrong_code'?{sz000001:{m1:mockRows(601)}}:{sh600036:{m1:mockRows(extended?602:601)}};
+   const param=new URL(r.request().url()).searchParams.get('param');
+   const symbol=responseMode==='wrong_code'?'sz000001':param.split(',')[0];
+   const rows=responseMode==='empty'?[]:mockRows(responseMode==='regression'?lastMinute-1:lastMinute);
+   const data={[symbol]:{m1:rows}};
    return r.fulfill({status:200,json:{code:0,data},headers:{'Access-Control-Allow-Origin':'*'}});
   });
   await page.goto(base+'/intraday-replay.html');
   await page.locator('#liveStart').click();
   await page.locator('#liveTime').filter({hasText:/10:01/}).waitFor();await page.locator('#liveConditions').filter({hasText:/买入观察.*卖出复核/s}).waitFor();
   assert.ok(await page.locator('#liveChart svg').count());
-  extended=true;
+  const selected=await inspectCandle(page,'#liveChart',10,{touch});
+  assert.equal(selected,testDate+' 09:51');
+  lastMinute=602;
   await page.clock.runFor(62000);
   await page.locator('#liveTime').filter({hasText:/10:02/}).waitFor();
+  await assertCandle(page,'#liveChart',selected);
+  assert.equal(await inspectCandle(page,'#liveChart',0,{axis:true,touch}),testDate+' 09:42');
+  responseMode='empty';
+  await page.clock.runFor(5000);
+  await page.locator('#liveMessage').filter({hasText:/未取得可用/}).waitFor();
+  assert.match(await page.locator('#liveTime').innerText(),/10:02/);
+  assert.ok(await page.locator('#liveChart svg').count());
+  assert.doesNotMatch(await page.locator('#liveConditions').innerText(),/买入观察|卖出复核/);
+  responseMode='regression';
+  await page.clock.runFor(5000);
+  await page.locator('#liveMessage').filter({hasText:/行情时间倒退/}).waitFor();
+  assert.match(await page.locator('#liveTime').innerText(),/10:02/);
+  assert.doesNotMatch(await page.locator('#liveConditions').innerText(),/买入观察|卖出复核/);
+  responseMode='ok';
+  await page.clock.runFor(5000);
+  await page.locator('#liveConditions').filter({hasText:/买入观察.*卖出复核/s}).waitFor();
+  lastMinute=603;
+  await page.clock.runFor(60000);
+  await page.locator('#liveTime').filter({hasText:/10:03/}).waitFor();
+  const gone=page.locator('#liveChart [data-candle-date]');
+  assert.equal(await gone.isVisible(),false);
   responseMode='network_failed';
   await page.clock.runFor(5000);
   await page.locator('#liveMessage').filter({hasText:/请求失败/}).waitFor();
   assert.doesNotMatch(await page.locator('#liveConditions').innerText(),/买入观察|卖出复核/);
-  responseMode='wrong_code';await page.clock.runFor(5000);await page.locator('#liveMessage').filter({hasText:/请求失败/}).waitFor();
+  responseMode='wrong_code';
+  await Promise.all([page.waitForResponse('https://proxy.finance.qq.com/**'),page.clock.runFor(5000)]);
+  await page.locator('#liveMessage').filter({hasText:/请求失败/}).waitFor();
+
+  let releaseCalendar;
+  const pendingCalendar=new Promise(resolve=>{releaseCalendar=resolve});
+  await page.route('**/data/calendar.json',async route=>{
+   await pendingCalendar;
+   await route.continue();
+  },{times:1});
+  await page.locator('#liveStop').click();
+  await page.locator('#liveCode').fill('000002');
+  responseMode='ok';
+  await page.locator('#liveStart').click();
+  try{
+   await page.locator('#liveMessage').filter({hasText:/正在读取 000002/}).waitFor();
+   assert.equal(await page.locator('#liveChart svg').count(),0);
+   assert.match(await page.locator('#liveTime').innerText(),/000002.*待取得/);
+  }finally{releaseCalendar()}
+  await page.locator('#liveTime').filter({hasText:/000002.*10:03/}).waitFor();
   await page.locator('#replayTab').click();await page.locator('#replayStep').waitFor();
   assert.match(await page.locator('h1:visible').innerText(),/盘中判断/);
   for(let i=0;i<27;i++)await page.locator('#replayStep').click();
   assert.match(await page.locator('#replayHistory').innerText(),/生成预判|到期已核验/);
   assert.match(await page.locator('#replayMetrics').innerText(),/当作不变/);
+  const historical=await inspectCandle(page,'#minuteChart',8,{axis:true,touch});
+  assert.match(historical,/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+  await page.locator('#replayStep').click();await assertCandle(page,'#minuteChart',historical);
   await page.locator('#replayReset').click();
   assert.match(await page.locator('#replayHistory').innerText(),/暂无判断记录/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
   await page.screenshot({path:'minute-evidence/minute-replay-'+width+'.png'});
-  evidence.push({width,height,liveMockDisconnection:true,actualPublicReplay:true,noOverflow:true});
+  evidence.push({width,height,liveMockDisconnection:true,liveEmptyFeed:true,liveFeedRegression:true,liveSymbolSwitch:true,actualPublicReplay:true,candleAxis:true,selectionSurvivesAndExpires:true,utf8:true,noOverflow:true});
   await page.close();
  }
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}

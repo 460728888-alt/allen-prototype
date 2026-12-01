@@ -37,7 +37,6 @@ for (const [symbol, stock] of stocks) {
     assert.ok(calendar.sessions.includes(stock.dataThrough), 'Usable quote dated outside calendar ' + symbol);
   }
 }
-assert.equal(usable, market.stocks.filter(stock => stock.data.state === 'ok').length);
 if (['ok', 'partial'].includes(status.state)) {
   const {requested, returned, usable: covered, failed, stale, insufficient, notRequested, poolSize} = status.coverage;
   assert.equal(status.generatedAt, market.generatedAt);

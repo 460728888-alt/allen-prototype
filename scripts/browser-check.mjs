@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
+import {assertCandle,inspectCandle} from './chart-browser-assertions.mjs';
 import {analyzeVolumeStructure} from '../lib/volume-structure.js';
 import {buildVolumeScreenProfile} from '../lib/volume-screen.js';
 const root=path.resolve(fileURLToPath(new URL('..',import.meta.url))),prefix='/allen-prototype/',output=path.join(root,'test-results');
@@ -47,8 +48,10 @@ function fixture(mode='active'){
  }
  if(mode==='stale'){const previous=dates.at(-2);status.dataThrough=previous;coverage.stale=2;coverage.usable=0;for(const item of list){item.dataThrough=previous;item.data.dataThrough=previous;item.data.state='stale';item.history.pop();item.price=item.history.at(-1).close}}
  const researchBundles=Object.fromEntries(list.map(item=>[item.symbol,companyFixture(item.symbol,item.name)]));
- const researchIndex={schema:1,generatedAt,symbols:Object.fromEntries(Object.entries(researchBundles).map(([symbol,b])=>[symbol,{path:'data/research/'+symbol+'.json',bundleId:b.bundleId}])),eventItems:Object.values(researchBundles).flatMap(b=>b.announcements.items)};
- const researchStatus={schema:1,state:mode==='research-failed'?'failed':'partial',generatedAt,preservedPrevious:mode==='research-failed',message:'合成研究资料状态，不是实盘信息'};
+ const researchIndex={schema:1,generatedAt,priceDataThrough:through,symbols:Object.fromEntries(Object.entries(researchBundles).map(([symbol,b])=>[symbol,{path:'data/research/'+symbol+'.json',bundleId:b.bundleId}])),eventItems:Object.values(researchBundles).flatMap(b=>b.announcements.items)};
+ const researchStatus={schema:1,state:mode==='research-failed'?'failed':'partial',generatedAt,priceDataThrough:through,preservedPrevious:mode==='research-failed',message:'合成研究资料状态，不是实盘信息'};
+ if(mode==='market-batch-mismatch')status.generatedAt=new Date(Date.parse(generatedAt)-60000).toISOString();
+ if(mode==='research-batch-mismatch')researchStatus.generatedAt=new Date(Date.parse(generatedAt)-60000).toISOString();
  return {status,market:{schema:1,dataKind:'synthetic',generatedAt,dataThrough:status.dataThrough,expectedThrough:through,stocks:list},list,researchBundles,researchIndex,researchStatus,delayResearch:null,delayPrice:null};
 }
 const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml'};
@@ -57,12 +60,12 @@ const server=http.createServer((req,res)=>{try{
  const url=new URL(req.url,'http://localhost');if(!url.pathname.startsWith(prefix)){res.writeHead(404).end();return}
  const relative=decodeURIComponent(url.pathname.slice(prefix.length))||'index.html',file=path.resolve(root,relative),outside=path.relative(root,file);
  if(outside==='..'||outside.startsWith('..'+path.sep)||path.isAbsolute(outside)){res.writeHead(403).end();return}
- const content=fs.readFileSync(file);res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});res.end(req.method==='HEAD'?undefined:content);
+ const content=fs.readFileSync(file);res.writeHead(200,{'Content-Type':(mime[path.extname(file)]||'application/octet-stream')+'; charset=utf-8','Cache-Control':'no-store'});res.end(req.method==='HEAD'?undefined:content);
 }catch{res.writeHead(404).end()}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base='http://127.0.0.1:'+server.address().port,browser=await chromium.launch({headless:true}),results=[];
 async function open(width,height,mode='active'){
- const context=await browser.newContext({viewport:{width,height},acceptDownloads:true});
+ const context=await browser.newContext({viewport:{width,height},acceptDownloads:true,hasTouch:width<=1194});
  await context.addInitScript(({instant})=>{const NativeDate=Date;globalThis.Date=class extends NativeDate{constructor(...args){super(...(args.length?args:[instant]))}static now(){return instant}}},{instant});
  const page=await context.newPage(),errors=[],remote=[];page.on('pageerror',error=>errors.push(error.message));
  page.on('request',request=>{const url=new URL(request.url());if(url.origin!==base||url.pathname.startsWith(prefix+'api/'))remote.push(request.url())});
@@ -119,7 +122,16 @@ try{
     await page.locator('[data-horizon-reset]').click();assert.equal(await page.locator('[data-horizon="long"]').getAttribute('aria-pressed'),'true');
     await page.locator('#horizonWatch').check();assert.match(await page.locator('#horizonResults').innerText(),/当前筛选没有匹配/);
     await page.locator('[data-horizon-reset]').click();await page.locator('[data-horizon="short"]').click();
-    await navigate(page,'map');await geometry(page);await screenshot(page,'map-'+width);await navigate(page,'home');await choose(page);await page.locator('svg.price-chart').waitFor();await page.locator('.source-audit summary').click();assert.match(await page.locator('.source-audit').innerText(),/synthetic-primary/);assert.match(await page.locator('.source-audit').innerText(),/不是第二份独立证实/);
+    await navigate(page,'map');await geometry(page);await screenshot(page,'map-'+width);await navigate(page,'home');await choose(page);await page.locator('svg.price-chart').waitFor();
+    const touch=width<=1194;
+    assert.equal(await inspectCandle(page,'#researchArchive',-1,{touch}),through);
+    assert.equal(await inspectCandle(page,'#researchArchive',0,{axis:true,touch}),dates.at(-60));
+    await page.locator('svg.price-chart').focus();
+    await page.keyboard.press('ArrowRight');await assertCandle(page,'#researchArchive',dates.at(-59));
+    await page.locator('#researchArchive svg [data-marker="breakout"] circle').click();
+    await page.locator('#evidenceDialog').filter({hasText:/支持证据/}).waitFor({state:'visible'});
+    await page.keyboard.press('Escape');await assertCandle(page,'#researchArchive',dates.at(-59));
+    await page.locator('.source-audit summary').click();assert.match(await page.locator('.source-audit').innerText(),/synthetic-primary/);assert.match(await page.locator('.source-audit').innerText(),/不是第二份独立证实/);
     for(const marker of ['pullback','compression','breakout']){await page.locator('button[data-marker="'+marker+'"]').click();const d=page.locator('#evidenceDialog');await d.waitFor({state:'visible'});const text=await d.innerText();assert.match(text,/支持证据/);assert.match(text,/疑点/);assert.match(text,/日期|截止/);assert.match(text,/计算|公式/);await page.keyboard.press('Escape')}
     const originalStage=await page.locator('#researchArchive .archive-grid > section > article:first-child > .pill').innerText();
     await page.locator('[data-save-research]').click();await page.locator('#notice').filter({hasText:/已保存/}).waitFor();
@@ -239,6 +251,23 @@ try{
    await geometry(sample.page);assert.deepEqual(sample.errors,[]);assert.deepEqual(sample.remote,[]);
    results.push({case:mode,width,height,passed:true});
   }finally{await sample.context.close()}
+ }
+ for(const mode of ['market-batch-mismatch','research-batch-mismatch']){
+  const {context,page,errors}=await open(1194,834,mode);
+  try{
+   if(mode==='market-batch-mismatch'){
+    assert.match(await page.locator('.data-banner').innerText(),/数据版本不一致/);
+    assert.equal(await page.locator('[data-horizon-card]').count(),0);
+   }else{
+    assert.match(await page.locator('.event-radar').innerText(),/同一批发布/);
+    assert.equal(await page.locator('.event-radar article.event').count(),0);
+    assert.ok(await page.locator('[data-horizon-card]').count()>0);
+    await page.locator('[data-horizon="long"]').click();
+    assert.equal(await page.locator('[data-horizon-card]').count(),0);
+   }
+   assert.deepEqual(errors,[]);
+   results.push({case:mode,passed:true});
+  }finally{await context.close()}
  }
  const actual=await browser.newContext({viewport:{width:1194,height:834}});try{
   const page=await actual.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));await page.goto(base+prefix,{waitUntil:'networkidle'});await page.locator('#searchInput').waitFor();await geometry(page);
