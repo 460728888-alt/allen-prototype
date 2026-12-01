@@ -3,6 +3,7 @@ import {renderHorizonHome,renderScoreDetails} from './horizon-ui.js';
 import {renderLongReview} from './long-training-review.js';
 import {renderTrainingReview} from './training-review.js';
 import {createPersonalStore} from './personal-store.js';
+import {createStockDetailReader, latestResearchSnapshot} from './archive-state.js';
 import {assessData,stockQuality,isObservation,stageOf,explain,selectFocus} from './personal-domain.js';
 import {buildReviewQueue} from './research-review.js';
 import {buildDataHealth} from './data-health.js';
@@ -12,8 +13,9 @@ import {buildStudyView} from './study-compare.js';
 import {renderStudyPanel,renderBenchmarkCard} from './study-panel.js';
 const $=s=>document.querySelector(s),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const finite=x=>typeof x==='number'&&Number.isFinite(x),fmt=x=>finite(x)?x.toFixed(2):'未核验',pct=x=>finite(x)?(x*100).toFixed(2)+'%':'未核验',n=x=>Number.isInteger(x)?String(x):'未核验';
-const state={page:'home',stock:null,recordId:null,later:false,detail:null,cache:new Map(),researchCache:new Map(),researchCurrent:null,researchIndex:null,researchStatus:null,researchLoading:false,researchError:null,market:{stocks:[]},status:null,calendar:null,assessment:null,study:null,studyAudit:null,trainingReview:null,longReview:null,opportunityIndex:null,horizon:'short',horizonMinimum:70,horizonStage:'all',horizonWatch:false,horizonQuery:'',horizonLimit:6,horizonDue:null,studyCostBps:30,studyGroup:'legacy_observation',search:'',healthQuery:'',healthReason:'',healthPage:1,tool:'all',epoch:0,selection:0,saved:{watchlist:[],research:[],notes:[],portfolio:[],riskBudget:null},storeError:null};
+const state={page:'home',stock:null,recordId:null,later:false,detail:null,researchCache:new Map(),researchCurrent:null,researchIndex:null,researchStatus:null,researchLoading:false,researchError:null,market:{stocks:[]},status:null,calendar:null,assessment:null,study:null,studyAudit:null,trainingReview:null,longReview:null,opportunityIndex:null,horizon:'short',horizonMinimum:70,horizonStage:'all',horizonWatch:false,horizonQuery:'',horizonLimit:6,horizonDue:null,studyCostBps:30,studyGroup:'legacy_observation',search:'',healthQuery:'',healthReason:'',healthPage:1,tool:'all',epoch:0,selection:0,saved:{watchlist:[],research:[],notes:[],portfolio:[],riskBudget:null},storeError:null};
 let local,horizonComposing=false;
+const detailReader=createStockDetailReader(readJSON);
 const button=(text,attrs='',cls='')=>'<button class="'+cls+'" '+attrs+'>'+esc(text)+'</button>';
 const bySymbol=symbol=>state.market.stocks.find(s=>s.symbol===symbol)||null;
 const record=()=>state.saved.research.find(r=>r.id===state.recordId)||null;
@@ -183,7 +185,7 @@ function chart(s){
 }
 function archiveView(){
  const r=record(),current=state.detail||bySymbol(state.stock),later=r&&state.later;
- const view=norm(r?(later?r.events.filter(e=>e.snapshot).at(-1)?.snapshot||r.original:r.original):current);
+ const view=norm(r?(later?latestResearchSnapshot(r):r.original):current);
  const visible=r&&!later?null:r;
  const a=r&&!later?{...state.assessment,state:'ok',canJudge:view?.data?.state==='ok',expectedThrough:r.dataThrough,dataThrough:r.dataThrough}:state.assessment;
  return {r,current,view,later,visible,a,e:view?explain(view,a,visible):null};
@@ -222,11 +224,14 @@ function render(){
  document.querySelectorAll('nav [data-page]').forEach(b=>b.classList.toggle('selected',b.dataset.page===state.page));
  $('#app').innerHTML=(state.market.dataKind==='synthetic'?'<p class="test-label">合成测试数据 · 非真实行情或模型成绩</p>':'')+(state.storeError?'<p class="warning">本地记录暂不可读取：'+esc(state.storeError)+'；原数据未清空。</p>':'')+({home,map,dossier,library,validation,tools}[state.page]||home)();
 }
-async function detail(s){if(state.cache.has(s.symbol))return state.cache.get(s.symbol);if(!/^data\/stocks\/[0-9]{6}\.(SS|SZ)\.json$/.test(s.detailPath||''))return s;const d=norm(await readJSON(s.detailPath));if(d.symbol!==s.symbol||d.dataThrough!==(s.dataThrough||s.data?.dataThrough)||(s.generatedAt&&d.generatedAt!==s.generatedAt))throw Error('个股与列表快照不一致，暂停混合判断');const enriched=s.horizonResearch?{...d,horizonResearch:JSON.parse(JSON.stringify(currentHorizonResearch(s.horizonResearch)))}:d;state.cache.set(s.symbol,enriched);return enriched}
+async function detail(s){
+ const d=await detailReader.read(s);
+ return s.horizonResearch?{...d,horizonResearch:currentHorizonResearch(s.horizonResearch)}:d;
+}
 async function open(symbol,id=null){
- const selection=++state.selection,epoch=state.epoch;
+ const selection=++state.selection,epoch=state.epoch,market=state.market;
  state.stock=symbol;state.recordId=id;state.later=false;state.page='dossier';state.detail=null;state.researchCurrent=null;state.researchLoading=true;state.researchError=null;render();
- const s=bySymbol(symbol),active=()=>selection===state.selection&&epoch===state.epoch&&state.stock===symbol;
+ const s=bySymbol(symbol),active=()=>selection===state.selection&&epoch===state.epoch&&state.market===market&&state.stock===symbol;
  if(!s){state.researchLoading=false;render();if(!id)notice('不在当前覆盖范围，不编造行情。',true);return}
  await Promise.allSettled([
   detail(s).then(d=>{if(active()){state.detail=d;renderKeepingNote()}}).catch(error=>{if(active())notice('图表数据未能读取：'+error.message,true)}),
@@ -240,7 +245,7 @@ async function refresh(announce=true){
  if(r[1].status==='rejected')state.status={...state.status,state:'failed',message:'股票文件无法读取，无法完成判断'};
  state.calendar=r[2].status==='fulfilled'?r[2].value:null;state.study=r[3].status==='fulfilled'?r[3].value:null;state.studyAudit=r[6].status==='fulfilled'&&r[6].value?.schema===1?r[6].value:null;state.trainingReview=r[7].status==='fulfilled'?r[7].value:null;state.longReview=r[8].status==='fulfilled'?r[8].value:null;state.opportunityIndex=r[9].status==='fulfilled'?r[9].value:null;
  state.researchIndex=r[4].status==='fulfilled'&&r[4].value?.schema===1?r[4].value:null;state.researchStatus=r[5].status==='fulfilled'&&r[5].value?.schema===1?r[5].value:null;state.researchCache.clear();state.researchCurrent=null;state.researchError=null;state.researchLoading=false;
- state.assessment=assessData(state.status,state.market,state.calendar,new Date());state.horizonDue=new Date(Date.now()+8*3600000).toISOString().slice(0,10);attachHorizonResearch();state.cache.clear();state.detail=null;saved();
+ state.assessment=assessData(state.status,state.market,state.calendar,new Date());state.horizonDue=new Date(Date.now()+8*3600000).toISOString().slice(0,10);attachHorizonResearch();detailReader.clear();state.detail=null;saved();
  if(!state.storeError&&state.assessment.canJudge)try{local.reconcile({...state.market,expectedThrough:state.assessment.expectedThrough},{expectedThrough:state.assessment.expectedThrough});saved()}catch(error){state.storeError=error.message}
  if(state.stock){const symbol=state.stock,selection=state.selection,s=bySymbol(symbol);if(s){
   const [priceResult,researchResult]=await Promise.allSettled([detail(s),researchDetail(s)]);
@@ -249,7 +254,7 @@ async function refresh(announce=true){
  if(epoch!==state.epoch)return;renderKeepingNote();if(announce)notice(state.assessment.canJudge?'已读取最新发布文件；不是实时扫描。':'读取完成，但'+state.assessment.title+'；不能据此判断没有机会。',!state.assessment.canJudge);
 }
 function showEvidence(key){const {view:s,visible,a,e}=archiveView();if(!s)return;$('#evidenceContent').innerHTML='<div class="eyebrow">EXPLAIN / DATE · FORMULA · SOURCE</div><h2>'+esc({pullback:'回调依据',compression:'收窄依据',breakout:'突破为什么仍待确认'}[key])+'</h2><p>数据截止 '+esc(s.dataThrough)+'</p><h3>支持证据</h3>'+e.support.map(f=>'<p><b>'+esc(f.title)+'</b><br>'+esc(f.text)+'<br><small>日期 '+esc(f.date)+'<br>计算 '+esc(f.formula)+'<br>来源 '+esc(f.source||source(s))+'</small></p>').join('')+'<h3>疑点</h3><p class="warning">'+esc(e.doubt)+'</p><h3>确认条件</h3><p>'+esc(e.confirmation)+'</p><h3>失效条件</h3><p>'+esc(e.invalidation)+'</p><small>规则解释不是AI预测，也不是收益保证。</small>';if(!$('#evidenceDialog').open)$('#evidenceDialog').showModal()}
-function recheck(){if(!state.status)return;const next=assessData(state.status,state.market,state.calendar,new Date());const horizonDay=new Date(Date.now()+8*3600000).toISOString().slice(0,10),dueChanged=horizonDay!==state.horizonDue;state.horizonDue=horizonDay;const changed=dueChanged||JSON.stringify([next.state,next.expectedThrough,next.canJudge])!==JSON.stringify([state.assessment?.state,state.assessment?.expectedThrough,state.assessment?.canJudge]);state.assessment=next;if(dueChanged){attachHorizonResearch();state.cache.clear();if(state.detail?.horizonResearch)state.detail={...state.detail,horizonResearch:currentHorizonResearch(state.detail.horizonResearch)}}if(changed){const draft=$('#noteText')?.value;render();if(typeof draft==='string'&&$('#noteText'))$('#noteText').value=draft}}
+function recheck(){if(!state.status)return;const next=assessData(state.status,state.market,state.calendar,new Date());const horizonDay=new Date(Date.now()+8*3600000).toISOString().slice(0,10),dueChanged=horizonDay!==state.horizonDue;state.horizonDue=horizonDay;const changed=dueChanged||JSON.stringify([next.state,next.expectedThrough,next.canJudge])!==JSON.stringify([state.assessment?.state,state.assessment?.expectedThrough,state.assessment?.canJudge]);state.assessment=next;if(dueChanged){attachHorizonResearch();detailReader.clear();if(state.detail?.horizonResearch)state.detail={...state.detail,horizonResearch:currentHorizonResearch(state.detail.horizonResearch)}}if(changed){const draft=$('#noteText')?.value;render();if(typeof draft==='string'&&$('#noteText'))$('#noteText').value=draft}}
 window.addEventListener('focus',recheck);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')recheck()});setInterval(recheck,60000);
 function download(name,text,type='application/json'){const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 async function change(fn,text){try{if(state.storeError)throw Error(state.storeError);const result=await fn();saved();render();notice(typeof text==='function'?text(result):text);return result}catch(error){notice('保存失败：'+error.message+'；没有确认保存成功，原始记录不覆盖。',true);return null}}

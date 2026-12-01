@@ -17,3 +17,11 @@ test('missing stale and incomplete data cannot invalidate',()=>{for(const s of [
 test('completed close at original stop invalidates without volume or new levels',()=>{const {api}=setup(),r=api.addResearch(snapshot()),result=api.reconcile(market(current()));assert.equal(result.invalidated,1);assert.equal(result.updated,1);const s=api.read().research[0];assert.equal(s.status,'invalidated');assert.equal(s.events[0].snapshot.volume,null);assert.deepEqual(s.original,r.original);assert.equal(api.reconcile(market(current())).updated,0);assert.equal(api.read().research[0].events.length,1)});
 test('unknown quote scale and corporate actions pause price comparison',()=>{for(const data of [{state:'ok',complete:true,historyStart:'2026-10-30',corporateActions:[]},{state:'ok',complete:true,historyStart:'2026-07-01',corporateActions:[{date:'2026-10-30',type:'split'}]},{state:'ok',complete:true,historyStart:'2026-07-01'}]){const {api}=setup();api.addResearch(snapshot());assert.equal(api.reconcile(market(current({data}))).invalidated,0);assert.equal(api.read().research[0].events.length,0)}});
 test('normal observations append once and never roll original stop',()=>{const {api}=setup();api.addResearch(snapshot());const s=current({price:11,levels:{stop:8}});assert.equal(api.reconcile(market(s)).updated,1);assert.equal(api.reconcile(market(s)).updated,0);assert.equal(api.read().research[0].original.levels.stop,10);assert.equal(api.read().research[0].status,'observing')});
+test('duplicate securities never change an archived hypothesis in either order',()=>{
+ for(const stocks of [[current({price:11}),current({price:9})],[current({price:9}),current({price:11})]]){
+  const {api,storage}=setup();api.addResearch(snapshot());const before=storage.raw;
+  assert.deepEqual(api.reconcile({expectedThrough:'2026-10-30',stocks}),{updated:0,invalidated:0,skipped:1});
+  assert.equal(storage.raw,before);
+  assert.equal(api.read().research[0].status,'observing');
+ }
+});
