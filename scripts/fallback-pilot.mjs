@@ -93,7 +93,7 @@ export function parseRawRows(rows, { from, through, dates, lotsToShares }, provi
   return map;
 }
 
-async function fetchTencent(symbol, context) {
+export async function fetchTencent(symbol, context) {
   const id = sourceId(symbol), name = 'allen_raw_kline';
   const query = new URLSearchParams({ _var: name, param: [id.tencent, 'day', context.from, context.through, '640', ''].join(','),
     r: '0.8205512681390605' });
@@ -121,7 +121,7 @@ async function fetchEastmoney(symbol, context) {
     throw Error('eastmoney_symbol_or_status_not_verified');
   return parseRawRows(d.klines.map(x => x.split(',')), { ...context, lotsToShares: 100 }, 'eastmoney');
 }
-async function fetchYahoo(symbol, context) {
+export async function fetchYahoo(symbol, context) {
   const period1 = Date.parse(context.from + 'T00:00:00+08:00') / 1000;
   const period2 = Date.parse(context.through + 'T00:00:00+08:00') / 1000 + 86400;
   const query = new URLSearchParams({ period1, period2, interval: '1d', events: 'div,splits', includeAdjustedClose: 'true' });
@@ -147,7 +147,7 @@ export function parseSinaFactors(text, stockId) {
   }
   return [...out].sort((a, b) => a[0].localeCompare(b[0]));
 }
-async function fetchSinaFactors(symbol) {
+export async function fetchSinaFactors(symbol) {
   const id = sourceId(symbol).tencent;
   const body = await fetchText('https://finance.sina.com.cn/realstock/company/' + id + '/qfq.js', 'https://finance.sina.com.cn/');
   return parseSinaFactors(body, id);
@@ -168,7 +168,7 @@ export function pairRawBars(tencent, eastmoney) {
   return null;
 }
 
-function yahooInputs(chart, context) {
+export function yahooInputs(chart, context) {
   if (!chart) return null;
   const q = chart.indicators?.quote?.[0], adj = chart.indicators?.adjclose?.[0]?.adjclose;
   if (!q || !Array.isArray(adj)) return null;

@@ -79,7 +79,7 @@ def baostock(symbol, official_days):
         average_fill = amount / values[-1]
         if not values[2] * .995 <= average_fill <= values[1] * 1.005:
             raise ValueError("baostock_amount_volume_units_unverified")
-        result[date] = {"tradestatus": "1", "isST": row["isST"], "pricesAndShares": values}
+        result[date] = {"tradestatus": "1", "isST": row["isST"], "pricesAndShares": values, "amount": amount}
     return result
 
 
@@ -110,6 +110,7 @@ def main():
     result = {"through": THROUGH, "requested": list(SYMBOLS), "stocks": [], "confirmedLiveCoverage": False}
     out = Path("baostock-evidence")
     out.mkdir()
+    public_rows = {}
     try:
         login = bs.login()
         if login.error_code != "0":
@@ -118,6 +119,7 @@ def main():
         for symbol in SYMBOLS:
             try:
                 second = baostock(symbol, dates)
+                public_rows[symbol] = second
                 first = tencent(symbol, dates)
                 result["stocks"].append({"symbol": symbol, "state": "received", **compare(first, second, dates),
                                          "baostockLatest": second.get(THROUGH), "tencentLatest": first.get(THROUGH),
@@ -129,6 +131,7 @@ def main():
         result.update({"state": "failed", "reason": f"{type(error).__name__}: {error}"[:160]})
     finally:
         (out / "report.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        (out / "raw-proof.json").write_text(json.dumps(public_rows, allow_nan=False) + "\n", encoding="utf-8")
         print("BAOSTOCK_PILOT " + json.dumps(result, ensure_ascii=False))
         if result["state"] == "received":
             bs.logout()
