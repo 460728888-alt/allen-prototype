@@ -1,3 +1,4 @@
+import {buildOpportunityIndex} from '../opportunity-index.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -12,19 +13,19 @@ const frozenStudy=JSON.parse(fs.readFileSync(path.join(root,'data/history-study.
 const calendar=JSON.parse(fs.readFileSync(path.join(root,'data/calendar.json'),'utf8')),published=JSON.parse(fs.readFileSync(path.join(root,'data/market.json'),'utf8'));
 const completed=calendar.sessions.filter(d=>Date.parse(d+'T15:05:00+08:00')<=Date.now()),through=published.expectedThrough||completed.at(-1);
 assert.ok(through&&calendar.sessions.includes(through),'Reviewed current calendar required');
-const instant=Date.parse(through+'T16:30:00+08:00'),dates=calendar.sessions.filter(d=>d<=through).slice(-120),generatedAt=new Date(instant-1800000).toISOString();
-assert.equal(dates.length,120);
+const instant=Date.parse(through+'T16:30:00+08:00'),dates=calendar.sessions.filter(d=>d<=through).slice(-260),generatedAt=new Date(instant-1800000).toISOString();
+assert.equal(dates.length,260);
 function stock(symbol,name,flat=false){
- const history=dates.map((date,i)=>{const close=flat?100:i<100?100+i*.2:107.5;return {date,open:close,high:close+.2,low:close-.2,close,volume:i>=115?500:1000,complete:true}});
+ const history=dates.map((date,i)=>{const close=flat?100:symbol==='000001.SZ'?100+i*.2:i<240?100+i*.2:133;return {date,open:close,high:close+.2,low:close-.2,close,volume:symbol==='600036.SS'&&i>=255?500:1000,complete:true}});
  const structure=analyzeVolumeStructure(history),profile=buildVolumeScreenProfile(history,structure);
- return {symbol,code:symbol.slice(0,6),name,price:history.at(-1).close,changePct:0,currency:'CNY',exchange:symbol.endsWith('.SS')?'SHH':'SHZ',dataThrough:through,data:{state:'ok',dataThrough:through,complete:true,lastBarComplete:true,historyStart:dates[0],corporateActions:[],reasons:[]},levels:structure.levels,structure,profile,history,miniHistory:history.slice(-20),detailPath:'data/stocks/'+symbol+'.json',source:{provider:'synthetic-browser-test',attempts:[{host:'synthetic-primary',requested:true,checkedAt:generatedAt,state:'insufficient',dataThrough:through,reasons:['合成日线价格关系异常']},{host:'synthetic-secondary',requested:true,checkedAt:generatedAt,state:'ok',dataThrough:through,reasons:[]}],usedSecondary:true,independentConfirmation:false},company:{name},financial:{state:'unavailable'},news:{state:'unavailable',items:[]}};
+ return {symbol,generatedAt,code:symbol.slice(0,6),name,price:history.at(-1).close,changePct:0,currency:'CNY',exchange:symbol.endsWith('.SS')?'SHH':'SHZ',dataThrough:through,data:{state:'ok',dataThrough:through,complete:true,lastBarComplete:true,historyStart:dates[0],corporateActions:[],reasons:[]},levels:structure.levels,structure,profile,history,miniHistory:history.slice(-20),detailPath:'data/stocks/'+symbol+'.json',source:{provider:'synthetic-browser-test',attempts:[{host:'synthetic-primary',requested:true,checkedAt:generatedAt,state:'insufficient',dataThrough:through,reasons:['合成日线价格关系异常']},{host:'synthetic-secondary',requested:true,checkedAt:generatedAt,state:'ok',dataThrough:through,reasons:[]}],usedSecondary:true,independentConfirmation:false},company:{name},financial:{state:'unavailable'},news:{state:'unavailable',items:[]}};
 }
 
 function companyFixture(symbol,name,version=1){
  const observedAt=new Date(instant-1800000+version*1000).toISOString(),id='AN202611041234567890';
  return {schema:1,symbol,bundleId:'synthetic-'+symbol+'-'+version,fetchedAt:observedAt,asOf:observedAt,
   company:{state:'ok',symbol,name,fullName:name+'股份有限公司',industry:'合成行业',introduction:'合成公司介绍，非实际公司资料',fetchedAt:observedAt,observedAt,source:{provider:'synthetic-research-test',fetchedAt:observedAt}},
-  financial:{state:'ok',reports:[{symbol,reportDate:'2026-09-30',noticeDate:dates.at(-2),updateDate:dates.at(-2),observedAt,currency:null,amountUnit:'source_yuan',periodBasis:'year_to_date',metrics:{revenue:123456789,netProfit:version===1?-120:456,revenueGrowth:0,profitGrowth:-12.5,roe:3,grossMargin:null,eps:.12,bps:2,operatingCashPerShare:-.2},source:{provider:'synthetic-research-test',fetchedAt:observedAt,url:'https://data.eastmoney.com/bbsj/202609/yjbb.html'}}]},
+  financial:{state:'ok',reports:[{symbol,reportDate:'2026-09-30',noticeDate:dates.at(-2),updateDate:dates.at(-2),observedAt,currency:null,amountUnit:'source_yuan',periodBasis:'year_to_date',percentageUnit:'percent',metrics:{revenue:123456789,netProfit:symbol==='600036.SS'&&version===1?-120:456,revenueGrowth:0,profitGrowth:-12.5,roe:3,grossMargin:null,eps:.12,bps:2,operatingCashPerShare:-.2},source:{provider:'synthetic-research-test',fetchedAt:observedAt,url:'https://data.eastmoney.com/bbsj/202609/yjbb.html'}}]},
   announcements:{state:'partial',items:[{id,symbol,title:'合成公告版本'+version+' <img src=x onerror=bad()>',noticeDate:dates.at(-2),observedAt,url:'https://data.eastmoney.com/notices/detail/'+symbol.slice(0,6)+'/'+id+'.html',category:'合成测试',bodyRead:false,readState:'index_only'}],scope:{from:dates.at(-5),through,complete:false}}
  };
 }
@@ -66,6 +67,12 @@ async function open(width,height,mode='active'){
  const f=fixture(mode);await page.route('**/data/**',async route=>{
   const pathname=new URL(route.request().url()).pathname,key=pathname.slice(pathname.indexOf('/data/')+6);
   if(key==='history-study.json'&&mode==='study-missing')return route.fulfill({status:503,json:{error:'synthetic-study-outage'}});
+  if(key==='opportunities.json'){
+   if(mode==='opportunities-missing')return route.fulfill({status:503,json:{error:'synthetic-opportunity-index-outage'}});
+   const index=buildOpportunityIndex({market:f.market,status:f.status,calendar,details:Object.fromEntries(f.list.map(s=>[s.symbol,s])),researchBundles:f.researchBundles,researchIndex:f.researchIndex,asOf:new Date(instant).toISOString()});
+   if(mode==='opportunities-stale')index.marketGeneratedAt='old-version';
+   return route.fulfill({json:index});
+  }
   if(key==='status.json')return route.fulfill({json:f.status});if(key==='market.json')return route.fulfill({json:f.market});
   if(key==='research-index.json')return route.fulfill({json:f.researchIndex});if(key==='research-status.json')return route.fulfill({json:f.researchStatus});
   if(key.startsWith('research/')){const symbol=key.slice(9,-5);if(f.delayResearch===symbol)await new Promise(resolve=>setTimeout(resolve,1600));const b=f.researchBundles[symbol];return b?route.fulfill({json:b}):route.fulfill({status:404,json:{error:'missing research'}})}
@@ -86,16 +93,34 @@ try{
    const text=await page.locator('#app').innerText();
    if(mode==='failed'){assert.match(text,/无法完成判断/);assert.ok(!/暂无符合.*结构观察/.test(text))}
    if(mode==='stale')assert.match(text,/数据过期|过期/);
-   if(mode==='empty')assert.match(text,/暂无.*结构观察|没有.*候选|数据不足/);
+   if(mode==='empty')assert.match(text,/暂无.*研究条件|没有.*候选|数据不足/);
    if(mode==='partial'){assert.match(text,/部分|失败|覆盖/);await page.locator('summary').filter({hasText:/失败原因/}).first().click();assert.match(await page.locator('#app').innerText(),/合成请求超时/)}
    await geometry(page);await screenshot(page,'home-'+mode+'-'+width);
    if(mode==='active'){
+    assert.equal(await page.locator('.horizon-period').count(),3);
+    for(const period of ['short','medium','long']){
+     await page.locator('[data-horizon="'+period+'"]').click();assert.equal(await page.locator('[data-horizon="'+period+'"]').getAttribute('aria-pressed'),'true');
+     await page.locator('[data-horizon-score]').first().click();await page.locator('#evidenceDialog').waitFor({state:'visible'});
+     assert.match(await page.locator('#evidenceDialog').innerText(),/固定满分|计算依据/);assert.match(await page.locator('#evidenceDialog').innerText(),/不是上涨概率/);await page.keyboard.press('Escape');
+     await geometry(page);await screenshot(page,'horizon-'+period+'-'+width);
+    }
+    await page.evaluate(()=>{
+     const node=document.getElementById('horizonQuery');
+     node.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+     node.value='招';node.dispatchEvent(new InputEvent('input',{bubbles:true,data:'招',isComposing:true,inputType:'insertCompositionText'}));
+     if(document.getElementById('horizonQuery')!==node)throw Error('Chinese composition input was replaced');
+     node.value='招商';node.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'招商'}));
+    });assert.equal(await page.locator('#horizonQuery').inputValue(),'招商');await page.locator('[data-horizon-reset]').click();
+    await page.locator('#horizonQuery').fill('不存在');assert.match(await page.locator('#horizonResults').innerText(),/当前筛选没有匹配/);
+    await page.locator('[data-horizon-reset]').click();assert.equal(await page.locator('[data-horizon="long"]').getAttribute('aria-pressed'),'true');
+    await page.locator('#horizonWatch').check();assert.match(await page.locator('#horizonResults').innerText(),/当前筛选没有匹配/);
+    await page.locator('[data-horizon-reset]').click();await page.locator('[data-horizon="short"]').click();
     await navigate(page,'map');await geometry(page);await screenshot(page,'map-'+width);await navigate(page,'home');await choose(page);await page.locator('svg.price-chart').waitFor();await page.locator('.source-audit summary').click();assert.match(await page.locator('.source-audit').innerText(),/synthetic-primary/);assert.match(await page.locator('.source-audit').innerText(),/不是第二份独立证实/);
     for(const marker of ['pullback','compression','breakout']){await page.locator('button[data-marker="'+marker+'"]').click();const d=page.locator('#evidenceDialog');await d.waitFor({state:'visible'});const text=await d.innerText();assert.match(text,/支持证据/);assert.match(text,/疑点/);assert.match(text,/日期|截止/);assert.match(text,/计算|公式/);await page.keyboard.press('Escape')}
     const originalStage=await page.locator('#researchArchive .archive-grid > section > article:first-child > .pill').innerText();
     await page.locator('[data-save-research]').click();await page.locator('#notice').filter({hasText:/已保存/}).waitFor();
     assert.equal(await page.locator('#researchArchive .archive-grid > section > article:first-child > .pill').innerText(),originalStage);
-    const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('allen.personal.v1')));assert.equal(before.research.length,1);assert.equal(before.research[0].original.research.symbol,'600036.SS');assert.equal(before.research[0].original.history.length,120);
+    const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('allen.personal.v1')));assert.equal(before.research.length,1);assert.equal(before.research[0].original.research.symbol,'600036.SS');assert.equal(before.research[0].original.history.length,260);assert.equal(before.research[0].original.horizonResearch.version,'horizon-research-1');
     await page.locator('#noteText').fill('合成：后来追加的笔记');await page.locator('[data-save-note]').click();await page.locator('#notice').filter({hasText:/已追加/}).waitFor();
     const after=await page.evaluate(()=>JSON.parse(localStorage.getItem('allen.personal.v1')));assert.deepEqual(after.research[0].original,before.research[0].original);assert.ok(!await page.locator('#app').innerText().then(t=>t.includes('合成：后来追加的笔记')));
     await page.locator('[data-time="later"]').click();assert.match(await page.locator('#app').innerText(),/合成：后来追加的笔记/);
@@ -173,7 +198,7 @@ try{
  const incomplete=await open(1194,834);try{
   incomplete.f.delayPrice='600036.SS';await incomplete.page.locator('[data-stock="600036.SS"]').first().click();await incomplete.page.locator('#companyResearch[data-research-version]').waitFor();assert.equal(await incomplete.page.locator('[data-save-research]').isDisabled(),true);
   await incomplete.page.evaluate(()=>document.querySelector('[data-save-research]').dispatchEvent(new MouseEvent('click',{bubbles:true})));await incomplete.page.locator('#notice').filter({hasText:/未完整加载|不可判断/}).waitFor();assert.equal(await incomplete.page.evaluate(()=>JSON.parse(localStorage.getItem('allen.personal.v1')||'{"research":[]}').research.length),0);
-  await incomplete.page.locator('[data-save-research]').click();await incomplete.page.locator('#notice').filter({hasText:/已保存/}).waitFor();assert.equal(await incomplete.page.evaluate(()=>JSON.parse(localStorage.getItem('allen.personal.v1')).research[0].original.history.length),120);assert.deepEqual(incomplete.errors,[]);results.push({case:'complete-snapshot-before-save',passed:true});
+  await incomplete.page.locator('[data-save-research]').click();await incomplete.page.locator('#notice').filter({hasText:/已保存/}).waitFor();assert.equal(await incomplete.page.evaluate(()=>JSON.parse(localStorage.getItem('allen.personal.v1')).research[0].original.history.length),260);assert.deepEqual(incomplete.errors,[]);results.push({case:'complete-snapshot-before-save',passed:true});
  }finally{await incomplete.context.close()}
 
 
@@ -199,6 +224,15 @@ try{
    assert.equal(await sample.page.locator('[data-long-core]').count(),0);await sample.page.locator('#trainingReview[data-state="research-only"]').waitFor();
    await geometry(sample.page);assert.deepEqual(sample.errors,[]);assert.deepEqual(sample.remote,[]);
    results.push({case:'long-review-missing-no-false-zero',width,height,passed:true});
+  }finally{await sample.context.close()}
+ }
+ for(const [width,height]of [[1194,834],[390,844],[1440,900]])for(const mode of ['opportunities-missing','opportunities-stale']){
+  const sample=await open(width,height,mode);try{
+   assert.match(await sample.page.locator('#horizonHome').innerText(),/无法完成判断|暂停推荐/);
+   assert.equal(await sample.page.locator('[data-horizon-card]').count(),0);
+   assert.equal(await sample.page.locator('.horizon-top-stock').count(),0);
+   await geometry(sample.page);assert.deepEqual(sample.errors,[]);assert.deepEqual(sample.remote,[]);
+   results.push({case:mode,width,height,passed:true});
   }finally{await sample.context.close()}
  }
  const actual=await browser.newContext({viewport:{width:1194,height:834}});try{

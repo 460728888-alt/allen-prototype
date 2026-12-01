@@ -9,9 +9,9 @@ const response=body=>({ok:true,status:200,json:async()=>body}),fakeFetch=async u
 const run=changes=>buildMarket({calendar,now,clock:()=>now.getTime(),fetchImpl:fakeFetch,pool,...changes});
 test('shared canonical prices and unapproved strategy remain distinct from probability',()=>{
  const {stock,detail}=normalizeStock(pool.rows[0],chart(),{calendar,now});
- assert.equal(stock.data.state,'ok');assert.equal(detail.history.length,120);assert.equal(stock.strategy.state,'incompatible');assert.equal(stock.qualified,null);assert.equal(stock.probability,null);assert.equal(stock.strategy.t2Enabled,false);assert.deepEqual(stock.levels,stock.structure.levels);assert.deepEqual(stock.levels,stock.profile.levels);
+ assert.equal(stock.data.state,'ok');assert.equal(detail.history.length,125);assert.equal(stock.strategy.state,'incompatible');assert.equal(stock.qualified,null);assert.equal(stock.probability,null);assert.equal(stock.strategy.t2Enabled,false);assert.deepEqual(stock.levels,stock.structure.levels);assert.deepEqual(stock.levels,stock.profile.levels);
 });
-test('120 bars is a display target, 60 remains minimum',()=>{
+test('260 bars is the archive target, 60 remains the existing judgment minimum',()=>{
  assert.equal(normalizeStock(pool.rows[0],chart('600036.SS',75),{calendar,now}).stock.data.state,'ok');
  assert.equal(normalizeStock(pool.rows[0],chart('600036.SS',59),{calendar,now}).stock.data.state,'insufficient');
 });
@@ -87,4 +87,19 @@ test('time budget prevents an unmade secondary request without discarding an inv
  let clockValue=now.getTime(),calls=0;const r=await run({pool:singlePool,clock:()=>clockValue,maxDurationMs:1000,fetchImpl:async()=>{calls++;clockValue+=2000;return envelope(badOHLC())}});
  assert.equal(calls,1);assert.equal(r.status.coverage.returned,1);assert.equal(r.status.coverage.failed,0);assert.equal(r.status.acquisition.httpRequests,1);assert.equal(r.status.acquisition.secondaryRequests,0);assert.equal(r.status.acquisition.skippedRetries,1);
  assert.equal(r.market.stocks[0].source.retrySkipped,'time_budget');assert.equal(r.market.stocks[0].source.attempts.length,1);
+});
+
+test('long horizon archives up to 260 bars without changing shared 20-bar price levels',()=>{
+ const raw=chart('600036.SS',300),old=structuredClone(raw);
+ old.timestamp=old.timestamp.slice(-120);for(const key of Object.keys(old.indicators.quote[0]))old.indicators.quote[0][key]=old.indicators.quote[0][key].slice(-120);old.indicators.adjclose[0].adjclose=old.indicators.adjclose[0].adjclose.slice(-120);
+ const full=normalizeStock(pool.rows[0],raw,{calendar,now});
+ const short=normalizeStock(pool.rows[0],old,{calendar,now});
+ assert.equal(full.detail.history.length,260);assert.equal(full.stock.miniHistory.length,20);
+ assert.equal(full.stock.qualified,null);assert.equal(full.stock.probability,null);
+ assert.deepEqual(full.stock.levels,short.stock.levels);assert.equal(full.stock.strategy.t2Enabled,false);
+});
+test('history requests explicitly ask for adjusted close and sufficient long-window dates',async()=>{
+ const urls=[];await run({fetchImpl:async url=>{urls.push(new URL(url));return fakeFetch(url)}});
+ assert(urls.every(u=>u.searchParams.get('includeAdjustedClose')==='true'));
+ assert(urls.every(u=>Number(u.searchParams.get('period2'))-Number(u.searchParams.get('period1'))===550*86400));
 });
