@@ -100,6 +100,17 @@ try{
    await choose(page);
    assert.equal(await inspectCandle(page,'#researchArchive',-1,{touch:true}),through);
    assert.equal(await inspectCandle(page,'#researchArchive',0,{axis:true,touch:true}),dates.at(-60));
+   const swipeNotCancelled=await page.locator('#researchArchive [data-candle-axis]').evaluate(axis=>{
+    const rect=axis.getBoundingClientRect(), x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+    const touch=(type,delta,active)=>{
+     const sample={identifier:2,clientX:x,clientY:y+delta}, event=new Event(type,{bubbles:true,cancelable:true});
+     Object.defineProperties(event,{touches:{value:active?[sample]:[]},changedTouches:{value:[sample]}});
+     return axis.dispatchEvent(event);
+    };
+    return [touch('touchstart',0,true),touch('touchmove',24,true),touch('touchend',0,false)].every(Boolean);
+   });
+   assert.equal(swipeNotCancelled,true);
+   await assertCandle(page,'#researchArchive',dates.at(-60));
    await page.locator('#researchArchive svg [data-marker="breakout"] circle').click();
    await page.locator('#evidenceDialog').filter({hasText:/支持证据.*疑点/s}).waitFor({state:'visible'});
    await page.locator('#evidenceDialog [data-close]').click();
