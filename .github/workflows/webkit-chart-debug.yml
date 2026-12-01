@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   charts:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       BROWSER_ENGINE: webkit
@@ -16,7 +16,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-save playwright && npx playwright install --with-deps webkit
+      - run: npm install --no-save playwright
+        timeout-minutes: 2
+      - run: npx playwright install --with-deps webkit
+        timeout-minutes: 3
       - name: Daily chart touch
         run: node scripts/browser-check.mjs
       - name: Live and historical minute chart touch
