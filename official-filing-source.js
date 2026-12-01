@@ -7,8 +7,9 @@ const todayShanghai = ms => new Date(ms + 8 * 3600000).toISOString().slice(0, 10
 async function request(path, { fetchImpl, clock, deadline }, form = null) {
   const time = deadline - clock();
   if (!(time > 0)) throw Error('time_budget');
-  const response = await fetchImpl(base + path, {
-    method: form ? 'POST' : 'GET', signal: AbortSignal.timeout(Math.max(1, Math.min(time, 5500))),
+  let response;
+  try { response = await fetchImpl(base + path, {
+    method: form ? 'POST' : 'GET', signal: AbortSignal.timeout(Math.max(1, Math.min(time, form ? 6000 : 11000))),
     headers: {
       Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 AllenPublicResearch/1',
       Referer: 'https://www.cninfo.com.cn/new/commonUrl/pageOfSearch?url=disclosure/list/search',
@@ -16,6 +17,7 @@ async function request(path, { fetchImpl, clock, deadline }, form = null) {
         'X-Requested-With': 'XMLHttpRequest' } : {}),
     }, ...(form ? { body: new URLSearchParams(form) } : {}),
   });
+  } catch (error) { throw Error('network_' + (error.cause?.code || error.name || 'unknown')); }
   if (!response.ok) throw Error('http_' + response.status);
   const payload = await response.json();
   return { payload, observedAt: new Date(clock()).toISOString() };
