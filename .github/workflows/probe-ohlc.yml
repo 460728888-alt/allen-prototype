@@ -1,0 +1,21 @@
+name: Read-only OHLC diagnostics
+on:
+  push:
+    branches: [probe/ohlc-diagnostics-v1]
+    paths: ['scripts/probe-ohlc.mjs', '.github/workflows/probe-ohlc.yml']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      DATABASE_URL: ''
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node scripts/probe-ohlc.mjs
