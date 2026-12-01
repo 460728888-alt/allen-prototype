@@ -1,0 +1,17 @@
+name: Chart debug branch checks
+on:
+  push:
+    branches: [fix/chart-touch-debug-v1]
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run check && node --check chart-inspector.js && node --check intraday-replay.js && npm test
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: node scripts/minute-page-check.mjs
+      - run: npm run test:browser
