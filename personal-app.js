@@ -3,7 +3,7 @@ import {renderHorizonHome,renderScoreDetails} from './horizon-ui.js';
 import {renderLongReview} from './long-training-review.js';
 import {renderTrainingReview} from './training-review.js';
 import {createPersonalStore} from './personal-store.js';
-import {assessData,stockQuality,isObservation,stageOf,explain,selectFocus} from './personal-domain.js';
+import {assessData,isCurrentResearchBatch,stockQuality,isObservation,stageOf,explain,selectFocus} from './personal-domain.js';
 import {buildReviewQueue} from './research-review.js';
 import {buildDataHealth} from './data-health.js';
 import {selectResearchView,safeResearchUrl} from './research-domain.js';
@@ -29,6 +29,9 @@ async function readJSON(path){const url=new URL(path,document.baseURI);if(url.or
 
 function researchCoverage(newsOnly=false){
  const status=state.researchStatus,c=status?.coverage;
+ if(status?.preservedPrevious===true)return '<p class="muted">本次未取得可替换的公司与公告资料，旧快照仍保留。</p>';
+ if(['ok','partial'].includes(status?.state)&&!isCurrentResearchBatch(status,state.researchIndex))
+  return '<p class="warning">公司与公告索引和覆盖统计未来自同一批发布，暂停使用当前资料。</p>';
  if(!c)return '<p class="muted">本次公司与公告覆盖统计未取得，不能据此判断没有资料。</p>';
  const company=c.company||{},f=c.financial||{},a=c.announcements||{},groups=new Map();
  for(const v of Array.isArray(status.failures)?status.failures:[]){const key=(v.source||'资料')+' · '+(v.code||'未核验')+' · '+(v.message||'原因未保存');groups.set(key,(groups.get(key)||0)+1)}
@@ -41,7 +44,7 @@ function researchCoverage(newsOnly=false){
 
 function currentResearch(){
  const b=state.researchCurrent;
- if(!b||state.researchError||state.researchStatus?.preservedPrevious===true||!state.researchStatus||!['ok','partial'].includes(state.researchStatus.state))return null;
+ if(!b||state.researchError||!isCurrentResearchBatch(state.researchStatus,state.researchIndex))return null;
  const age=Date.now()-Date.parse(b.fetchedAt);
  return Number.isFinite(age)&&age>=0&&age<=7*86400000?b:null;
 }
@@ -56,7 +59,7 @@ function eventRadar(limit=5){
  const index=state.researchIndex,status=state.researchStatus,today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
  const items=(Array.isArray(index?.eventItems)?index.eventItems:[]).filter(i=>bySymbol(i.symbol)&&typeof i.noticeDate==='string'&&i.noticeDate<=today&&Number.isFinite(Date.parse(i.observedAt))&&Date.parse(i.observedAt)<=Date.now()&&safeResearchUrl(i.url||i.link,i.symbol)).slice(0,limit);
  const age=Date.now()-Date.parse(index?.generatedAt||'');
- const unavailable=!index||!Number.isFinite(age)||age<0||age>7*86400000||!status||!['ok','partial'].includes(status.state);
+ const unavailable=!isCurrentResearchBatch(status,index)||!Number.isFinite(age)||age<0||age>7*86400000;
  return '<section class="card event-radar"><div class="eyebrow">INDEPENDENT CHANNEL / ANNOUNCEMENT INDEX</div><h2>公告线索 · 先核验正文</h2><p class="muted">按公告日期展示，不是利好排名。事件不等于价格确认，标题不代替正文。</p>'+
  (unavailable?'<p class="warning">本次公告资料未能完成获取，不能解释为没有公告。行情研究独立保留。</p>':items.length?items.map(i=>{const s=bySymbol(i.symbol);return '<article class="event"><span class="pill">公告待核验</span><h3>'+esc(s?.name||i.symbol)+'</h3><p>'+esc(i.title)+'</p><small>公告日期 '+esc(i.noticeDate)+' · '+esc(i.category||'分类未提供')+'<br>价格阶段独立核查：'+esc(stageOf(s,state.assessment).label)+'</small><div class="row">'+button('连到价格与公司档案','data-stock="'+esc(i.symbol)+'"','link')+'<a href="'+esc(safeResearchUrl(i.url||i.link,i.symbol))+'" target="_blank" rel="noopener noreferrer">核对公告来源 ↗</a></div></article>'}).join(''):'<p class="muted">已读取范围暂未匹配可展示的公告，不表示这些公司没有公告。</p>')+
  '<p class="muted">本批生成 '+esc(index?.generatedAt||'未取得')+'，不是实时公告服务。只覆盖当前公开价格名单及本次有限分页范围；来源和抓取时间见个股资料。公告正文未自动解读。</p>'+button(limit<20?'查看本批公告线索列表':'查看全部研究工具','data-tool="'+(limit<20?'events':'all')+'"','link')+researchCoverage(true)+'</section>';
@@ -103,6 +106,7 @@ function healthRows(){
  '<div class="row">'+button('上一页','data-health-page="'+(h.page-1)+'" '+(h.page<=1?'disabled':''))+button('下一页','data-health-page="'+(h.page+1)+'" '+(h.page>=h.pages?'disabled':''))+'</div>';
 }
 function healthPanel(){
+ if(state.assessment?.batchMismatch)return empty('数据版本不一致',state.assessment.message);
  const h=buildDataHealth(state.status,state.market.stocks),a=state.status?.acquisition||{};
  if(state.healthReason&&!h.groups.some(g=>g.key===state.healthReason)){state.healthReason='';state.healthPage=1}
  return '<section class="card" id="dataHealth"><div class="eyebrow">DATA HEALTH / NO SILENT FAILURE</div><h2>哪些股票暂时不能判断</h2><p class="muted">股票覆盖数与HTTP请求次数分开。数据异常、过期或请求失败不等于没有机会；备用通道成功也不证明策略有效。</p>'+
@@ -114,7 +118,7 @@ function healthPanel(){
 }
 
 function banner(){
- const a=state.assessment||{},c=a.coverage||state.status?.coverage||{},fail=[...(Array.isArray(state.status?.sourceFailures)?state.status.sourceFailures:[]),...(Array.isArray(state.status?.failures)?state.status.failures:[])];
+ const a=state.assessment||{},c=a.coverage||state.status?.coverage||{},fail=a.batchMismatch?[]:[...(Array.isArray(state.status?.sourceFailures)?state.status.sourceFailures:[]),...(Array.isArray(state.status?.failures)?state.status.failures:[])];
  return '<section class="data-banner" role="status"><div class="row"><span class="pill '+esc(a.state)+'">'+esc(a.title||'数据待核验')+'</span><b>数据截止 '+esc(a.dataThrough||state.market.dataThrough||'未知')+'</b><span>应有完整日线 '+esc(a.expectedThrough||'未核验')+'</span></div><p>目标 '+n(c.targetRequested)+' · 股票池 '+n(c.poolSize)+' · 请求 '+n(c.requested)+' · 返回 '+n(c.returned)+' · 可判断 '+n(c.usable)+' · 请求失败 '+n(c.failed)+' · 过期 '+n(c.stale)+' · 不足 '+n(c.insufficient)+' · 未请求 '+n(c.notRequested)+' · 合格候选：未判定</p><p>'+esc(a.message||state.status?.message||'')+(c.fallback?' 当前为备用样本，不是全市场覆盖。':'')+'</p><details><summary>查看来源、更新时间和失败原因</summary><p>池来源 '+esc(c.poolSource||'未知')+'；本次尝试 '+esc(state.status?.attemptedAt||'尚未执行')+'；发布 '+esc(state.market.generatedAt||'尚未生成')+'</p>'+fail.slice(0,15).map(f=>'<p>'+esc(f.symbol||f.source||'数据源')+' · '+esc(f.code||'')+' · '+esc(f.message||f.reason||'未返回原因')+'</p>').join('')+'<p>GitHub工作日收盘后定时生成。“读取最新数据”只重新读取已发布文件，不是实时扫描。日历覆盖至 '+esc(state.calendar?.validThrough||'未核验')+'。</p></details>'+button('查看全部异常股票与获取过程','data-tool="health"','link')+'</section>';
 }
 function mini(s){const rows=s.miniHistory||s.history?.slice(-20)||[];if(rows.some(r=>!r||!finite(r.close)||r.close<=0||r.missingSession))return '<p class="muted">历史含缺口，暂停连线。</p>';const p=rows.map(r=>r.close);if(p.length<2)return '';const lo=Math.min(...p),span=Math.max(...p)-lo||1;return '<svg class="mini-chart" viewBox="0 0 280 36" aria-label="已发布历史收盘示意"><polyline points="'+p.map((v,i)=>(8+i*264/(p.length-1)).toFixed(1)+','+(31-(v-lo)*26/span).toFixed(1)).join(' ')+'"/></svg>'}
@@ -124,7 +128,8 @@ function card(s){
 }
 function searchResults(){if(!state.search.trim())return '';const q=state.search.trim().toLowerCase(),items=state.market.stocks.filter(s=>(s.name+' '+s.symbol+' '+s.code).toLowerCase().includes(q)).slice(0,18);return items.length?items.map(s=>'<button data-stock="'+esc(s.symbol)+'"><b>'+esc(s.name||s.symbol)+'</b><small>'+esc(s.symbol)+' · '+esc(quality(s).label)+'</small></button>').join(''):'<p class="muted">本次已发布股票池未找到；不代表股票不存在。</p>'}
 function search(){return '<div class="search"><label for="searchInput">搜索已发布股票</label><input id="searchInput" type="search" placeholder="名称或6位代码" value="'+esc(state.search)+'"><small class="muted">仅本次覆盖范围</small></div><div class="search-results" id="searchResults">'+searchResults()+'</div>'}
-function horizonView(){return selectHorizonView(state.opportunityIndex,{market:state.market,assessment:state.assessment,now:new Date(),horizon:state.horizon,minimum:state.horizonMinimum,stage:state.horizonStage,watchOnly:state.horizonWatch,watchlist:state.saved.watchlist,query:state.horizonQuery,limit:state.horizonLimit})}
+function longDataCurrent(){return isCurrentResearchBatch(state.researchStatus,state.researchIndex)&&state.opportunityIndex?.researchGeneratedAt===state.researchIndex.generatedAt}
+function horizonView(){return selectHorizonView(state.opportunityIndex,{market:state.market,assessment:state.assessment,now:new Date(),longDataCurrent:longDataCurrent(),horizon:state.horizon,minimum:state.horizonMinimum,stage:state.horizonStage,watchOnly:state.horizonWatch,watchlist:state.saved.watchlist,query:state.horizonQuery,limit:state.horizonLimit})}
 function renderHorizonArea(focusId=null){
  horizonComposing=false;
  const old=focusId?$('#'+focusId):null,start=old?.selectionStart,end=old?.selectionEnd,node=$('#horizonHome');
@@ -135,7 +140,11 @@ function renderHorizonArea(focusId=null){
 function currentHorizonResearch(r){
  if(!r)return r;
  const p=r.periods?.long;
- return p?.state==='ok'&&!periodCurrent(p,'long',new Date())?{...r,periods:{...r.periods,long:{...p,state:'stale',score:null,reviewCandidate:null,reason:'最新财报期限已变化，旧长期评分暂停，等待新资料。'}}}:r;
+ if(p?.state!=='ok')return r;
+ const current=longDataCurrent();
+ if(current&&periodCurrent(p,'long',new Date()))return r;
+ const reason=current?'最新财报期限已变化，旧长期评分暂停，等待新资料。':'长期评分与当前财报批次未核验，暂停显示。';
+ return {...r,periods:{...r.periods,long:{...p,state:'stale',score:null,reviewCandidate:null,reason}}};
 }
 function attachHorizonResearch(){
  const view=selectHorizonView(state.opportunityIndex,{market:state.market,assessment:state.assessment,now:new Date()});

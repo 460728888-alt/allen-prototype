@@ -1,12 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assessData,stockQuality,isObservation,stageOf,explain,selectFocus} from './personal-domain.js';
+import {assessData,isCurrentResearchBatch,stockQuality,isObservation,stageOf,explain,selectFocus} from './personal-domain.js';
 const calendar={source:'synthetic',validFrom:'2026-10-01',validThrough:'2026-12-31',sessions:['2026-10-26','2026-10-27','2026-10-28','2026-10-29','2026-10-30']},now=new Date('2026-10-29T16:00:00+08:00'),day='2026-10-29';
 const stock=()=>({symbol:'600036.SS',price:11,dataThrough:day,data:{state:'ok',complete:true,historyStart:'2026-01-01',corporateActions:[]},levels:{state:'ok',stop:10,invalidation:10,breakout:12},structure:{stage:'横盘蓄势',volume:{current:100,average20:150,ratio:.67},evidence:{compression:true},range:{widthPct:8}},profile:{usefulPullback:true,volumeDriedUp:true,priceTight:true,lowsStoppedFalling:true,volumeDryRatio:.8,pullbackPct:-10}});
-const status={state:'ok',coverage:{requested:1,usable:1,failed:0,stale:0,insufficient:0}},assess=(s=status,list=[stock()],c=calendar,t=now)=>assessData(s,{stocks:list,dataThrough:list[0]?.dataThrough},c,t);
+const generatedAt='2026-10-29T07:10:00Z';
+const status={state:'ok',generatedAt,coverage:{requested:1,usable:1,failed:0,stale:0,insufficient:0}};
+const assess=(s=status,list=[stock()],c=calendar,t=now)=>{
+ const date=list[0]?.dataThrough, pairDate=/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(date))?date:day;
+ return assessData({dataThrough:pairDate,...s},{stocks:list,dataThrough:date,generatedAt},c,t);
+};
 const record=()=>({status:'observing',original:{dataThrough:'2026-10-28',levels:{stop:10,invalidation:10,breakout:12}}});
 test('all failures never mean no opportunity',()=>{const a=assess({state:'failed',message:'HTTP 429',coverage:{failed:2}},[]);assert.equal(a.title,'无法完成判断');assert.equal(a.canJudge,false);assert.match(a.message,/429/)});
 test('partial coverage preserves known counts',()=>{const a=assess({...status,state:'partial',coverage:{requested:2,failed:1,usable:1}});assert.equal(a.state,'partial');assert.equal(a.canJudge,true);assert.equal(a.coverage.failed,1)});
+test('mixed market and status batches cannot publish coverage or trigger a judgment',()=>{
+ const market={stocks:[stock()],dataThrough:day,generatedAt};
+ for(const [dataThrough,timestamp] of [['2026-10-28',generatedAt],[day,'2026-10-29T07:20:00Z'],[day,undefined]]){
+  const a=assessData({...status,dataThrough,generatedAt:timestamp},market,calendar,now);
+  assert.equal(a.canJudge,false);
+  assert.equal(a.batchMismatch,true);
+  assert.deepEqual(a.coverage,{});
+  assert.match(a.title,/版本不一致/);
+ }
+ assert.equal(assessData({...status,dataThrough:day},market,calendar,now).canJudge,true);
+});
+test('current company material requires a shared build and rejects preserved snapshots',()=>{
+ const index={generatedAt,priceDataThrough:day};
+ const status={...index,state:'partial'};
+ assert.equal(isCurrentResearchBatch(status,index),true);
+ assert.equal(isCurrentResearchBatch({...status,generatedAt:'2026-10-29T07:20:00Z'},index),false);
+ assert.equal(isCurrentResearchBatch({...status,priceDataThrough:'2026-10-28'},index),false);
+ assert.equal(isCurrentResearchBatch({...status,preservedPrevious:true},index),false);
+ assert.equal(isCurrentResearchBatch({...status,state:'failed'},index),false);
+ assert.equal(isCurrentResearchBatch(status,null),false);
+});
 test('close boundary and weekends follow official sessions',()=>{
  assert.equal(assess(status,[{...stock(),dataThrough:'2026-10-28'}],calendar,new Date('2026-10-29T15:04:59+08:00')).expectedThrough,'2026-10-28');
  assert.equal(assess(status,[stock()],calendar,new Date('2026-10-29T15:05:00+08:00')).canJudge,true);

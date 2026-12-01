@@ -6,6 +6,14 @@ const complete=s=>s?.data?.complete===true||s?.data?.lastBarComplete===true||(s?
 const labels={ok:'数据正常',partial:'部分覆盖',failed:'请求失败',stale:'数据过期',insufficient:'数据不足',unverified:'时效待核验'};
 const rawOK=s=>!!s&&s.data?.state==='ok'&&complete(s)&&positive(s.price)&&validDate(through(s));
 const comparable=(o,s)=>validDate(o?.dataThrough)&&validDate(s?.data?.historyStart)&&Array.isArray(s?.data?.corporateActions)&&s.data.corporateActions.every(e=>validDate(e?.date))&&through(s)>=o.dataThrough&&originalScaleComparable(o,{...s,dataThrough:through(s)});
+const readableState=state=>['ok','partial'].includes(state);
+const sameBuild=(status,snapshot)=>typeof status?.generatedAt==='string'&&Number.isFinite(Date.parse(status.generatedAt))&&status.generatedAt===snapshot?.generatedAt;
+
+export function isCurrentResearchBatch(status,index){
+ return readableState(status?.state)&&status.preservedPrevious!==true&&sameBuild(status,index)
+  &&(status.priceDataThrough===null||validDate(status.priceDataThrough))&&status.priceDataThrough===index.priceDataThrough;
+}
+
 export function assessData(status,market,calendar,now=new Date()){
  const coverage=status?.coverage||{},items=market?.stocks;let expected=null,dataThrough=market?.dataThrough||status?.dataThrough||null;
  const result=(state,title,message,canJudge=false)=>({state,title,message,canJudge,expectedThrough:expected,dataThrough,coverage,failures:status?.failures||[]});
@@ -15,13 +23,16 @@ export function assessData(status,market,calendar,now=new Date()){
  expected=cal.expected;
  if(!cal.verified)return result('unverified','日历无法核验',cal.reason);
  if(!Array.isArray(items))return result('failed','无法完成判断','股票文件格式异常。');
+ if(readableState(status.state)&&(!sameBuild(status,market)||!validDate(status.dataThrough)||status.dataThrough!==market.dataThrough)){
+  return {...result('unverified','数据版本不一致','行情与覆盖统计未来自同一批发布，暂停新判断。请稍后重新读取。'),batchMismatch:true,coverage:{},failures:[]};
+ }
  if(dataThrough&&!validDate(dataThrough))return result('unverified','数据日期未核验','缺少有效数据截止日期。');
  if(dataThrough>expected)return result('unverified','数据日期未核验','文件日期晚于应有完整日线，暂停判断。');
  if(!dataThrough)dataThrough=items.map(through).filter(validDate).sort().at(-1)||null;
  if(dataThrough>expected)return result('unverified','数据日期未核验','个股日期晚于应有完整日线。');
  const readable=items.filter(s=>rawOK(s)&&through(s)===expected);
  if(!readable.length){const stale=dataThrough&&dataThrough<expected;return result(stale?'stale':'insufficient',stale?'数据过期':'无法完成判断',stale?'旧快照落后于应有完整交易日；暂停新判断。':'缺少可判断的完整日线或有效价格；不能解释为没有机会。')}
- if(!['ok','partial'].includes(status.state))return result('unverified','数据状态待核验','生成任务未返回可靠状态。');
+ if(!readableState(status.state))return result('unverified','数据状态待核验','生成任务未返回可靠状态。');
  const partial=status.state==='partial'||coverage.fallback===true||readable.length!==items.length||['failed','stale','insufficient','notRequested'].some(k=>finite(coverage[k])&&coverage[k]>0);
  return result(partial?'partial':'ok',partial?'部分覆盖':'数据正常',partial?'仅在本次有效范围内判断；未覆盖或失败部分仍未知。':'只使用应有交易日的完整日线，不代表存在机会。',true);
 }
