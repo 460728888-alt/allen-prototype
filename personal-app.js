@@ -186,8 +186,12 @@ function chart(s){
  const rows=history.slice(-60);
  if(rows.some(r=>!r||!finite(r.close)||r.close<=0||r.missingSession))return empty('图表存在缺失交易日','保留缺口，暂停连续绘制；不压缩日期或补成0。');
  if(rows.length<2)return empty('图表数据不足','不把缺失价格补成0。');
- const w=740,left=43,right=18,top=18,bottom=201,volumeLine=263;
  const hasPrice=value=>finite(value)&&value>0;
+ const conflictingPrices=rows.some(({open,high,low,close})=>
+  (hasPrice(high)&&[open,low,close].some(value=>hasPrice(value)&&value>high))||
+  (hasPrice(low)&&[open,high,close].some(value=>hasPrice(value)&&value<low)));
+ if(conflictingPrices)return empty('日线价格存在冲突，暂停绘制','行情来源给出的开盘价、最高价、最低价或收盘价相互矛盾。下方可查看本次获取过程。');
+ const w=740,left=43,right=18,top=18,bottom=201,volumeLine=263;
  const lo=Math.min(...rows.map(r=>hasPrice(r.low)?r.low:r.close))*.985;
  const hi=Math.max(...rows.map(r=>hasPrice(r.high)?r.high:r.close))*1.015;
  const x=i=>left+i*(w-left-right)/(rows.length-1),y=p=>bottom-(p-lo)/(hi-lo||1)*(bottom-top);

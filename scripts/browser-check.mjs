@@ -42,6 +42,7 @@ function fixture(mode='active'){
  if(mode==='partial'){status.state='partial';Object.assign(coverage,{returned:1,usable:1,failed:1,observations:1});status.failures=[{symbol:'SYNTHETIC',code:'timeout',message:'合成请求超时'}];list.pop()}
  if(mode==='quality'){
   status.state='partial';Object.assign(coverage,{targetRequested:32,poolSize:32,requested:32,returned:2,usable:1,failed:30,insufficient:1,observations:1});
+  const conflict=list[0].history.at(-1);conflict.open=conflict.low-1;
   Object.assign(list[0].data,{state:'insufficient',complete:false,reasons:['合成日线价格关系异常']});Object.assign(list[0].source.attempts[1],{state:'insufficient',reasons:['合成备用日线仍异常']});
   status.failures=[{symbol:list[0].symbol,state:'insufficient',code:'invalid_ohlc',message:'合成日线价格关系异常'},...Array.from({length:30},(_,i)=>({symbol:String(600100+i)+'.SS',state:'request_failed',code:'timeout',message:'合成请求超时 <img src=x onerror=alert(1)>'}))];
   status.acquisition={httpRequests:64,secondaryRequests:32,recovered:0,skippedRetries:0};
@@ -177,8 +178,11 @@ try{
    await page.locator('#healthReason').selectOption('合成日线价格关系异常');assert.equal(await page.locator('.health-item').count(),1);assert.match(await page.locator('#healthResults').innerText(),/600036.SS/);
    await page.locator('#healthReason').selectOption('');await page.locator('#healthSearch').fill('600100');assert.equal(await page.locator('.health-item').count(),1);assert.equal(await page.locator('.health-item [data-stock]').count(),0);assert.equal(await page.locator('#dataHealth img').count(),0);assert.match(await page.locator('.health-item').innerText(),/不能打开虚构档案/);
    await page.locator('#healthSearch').fill('合成样本甲');assert.equal(await page.locator('.health-item').count(),1);await page.locator('.health-item [data-stock]').click();await page.locator('#researchArchive').waitFor();assert.equal(await page.locator('[data-save-research]').isDisabled(),true);
+   await page.getByRole('heading',{name:'日线价格存在冲突，暂停绘制'}).waitFor();
+   assert.equal(await page.locator('#researchArchive svg.price-chart').count(),0);
    await page.locator('.source-audit summary').click();assert.match(await page.locator('.source-audit').innerText(),/获取过程|原数据校验|合成/);await geometry(page);await screenshot(page,'data-health-'+width);
    await navigate(page,'home');await page.locator('[data-tool="health"]').first().click();await page.locator('#healthSearch').fill('');await page.locator('#healthReason').selectOption('合成日线价格关系异常');
+   const restored=sample.f.list[0].history.at(-1);restored.open=restored.close;
    sample.f.status.failures=sample.f.status.failures.filter(f=>f.symbol!=='600036.SS');Object.assign(sample.f.list[0].data,{state:'ok',complete:true,reasons:[]});Object.assign(sample.f.status.coverage,{usable:2,insufficient:0});
    await navigate(page,'home');await page.locator('[data-refresh]').first().click();await page.locator('#notice').filter({hasText:/已读取/}).waitFor();await page.locator('[data-tool="health"]').first().click();assert.equal(await page.locator('#healthReason').inputValue(),'');assert.equal(await page.locator('.health-item').count(),25);
    assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);results.push({case:'data-health',width,height,passed:true});
