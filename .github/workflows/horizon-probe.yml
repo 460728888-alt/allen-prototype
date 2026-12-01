@@ -1,0 +1,25 @@
+name: Horizon source diagnostic
+on:
+  push:
+    branches: [upgrade/horizon-research-v1]
+    paths: ['scripts/horizon-probe.mjs', '.github/workflows/horizon-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node scripts/horizon-probe.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: horizon-source-diagnostic
+          path: test-results/horizon-probe/
+          retention-days: 30
