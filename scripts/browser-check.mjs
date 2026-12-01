@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {chromium} from 'playwright';
+import {chromium,webkit} from 'playwright';
 import {assertCandle,inspectCandle} from './chart-browser-assertions.mjs';
 import {analyzeVolumeStructure} from '../lib/volume-structure.js';
 import {buildVolumeScreenProfile} from '../lib/volume-screen.js';
@@ -63,7 +63,7 @@ const server=http.createServer((req,res)=>{try{
  const content=fs.readFileSync(file);res.writeHead(200,{'Content-Type':(mime[path.extname(file)]||'application/octet-stream')+'; charset=utf-8','Cache-Control':'no-store'});res.end(req.method==='HEAD'?undefined:content);
 }catch{res.writeHead(404).end()}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const base='http://127.0.0.1:'+server.address().port,browser=await chromium.launch({headless:true}),results=[];
+const base='http://127.0.0.1:'+server.address().port,browser=await (process.env.BROWSER_ENGINE==='webkit'?webkit:chromium).launch({headless:true}),results=[];
 async function open(width,height,mode='active'){
  const context=await browser.newContext({viewport:{width,height},acceptDownloads:true,hasTouch:width<=1194});
  await context.addInitScript(({instant})=>{const NativeDate=Date;globalThis.Date=class extends NativeDate{constructor(...args){super(...(args.length?args:[instant]))}static now(){return instant}}},{instant});
@@ -94,6 +94,23 @@ async function geometry(page){const size=await page.evaluate(()=>({width:innerWi
 async function screenshot(page,name){await page.screenshot({path:path.join(output,'screens',name+'.jpg'),type:'jpeg',quality:76,fullPage:true})}
 async function choose(page){if(!await page.locator('[data-stock="600036.SS"]').count())await page.locator('#searchInput').fill('600036');await page.locator('[data-stock="600036.SS"]').first().click();await page.locator('#researchArchive').waitFor();await page.locator('#companyResearch[data-research-version]').waitFor()}
 try{
+ if (process.env.CHART_SMOKE === '1') {
+  const width=1194,height=834,{context,page,errors,remote}=await open(width,height);
+  try {
+   await choose(page);
+   assert.equal(await inspectCandle(page,'#researchArchive',-1,{touch:true}),through);
+   assert.equal(await inspectCandle(page,'#researchArchive',0,{axis:true,touch:true}),dates.at(-60));
+   await page.locator('#researchArchive svg [data-marker="breakout"] circle').click();
+   await page.locator('#evidenceDialog').filter({hasText:/支持证据.*疑点/s}).waitFor({state:'visible'});
+   await page.locator('#evidenceDialog [data-close]').click();
+   await assertCandle(page,'#researchArchive',dates.at(-60));
+   await geometry(page);
+   assert.deepEqual(errors,[]);
+   assert.deepEqual(remote,[]);
+   await page.locator('#researchArchive .candle-inspector').screenshot({path:path.join(output,'screens','daily-touch-axis-webkit.png')});
+   results.push({engine:browser.browserType().name(),width,height,touchChart:true,touchAxis:true,utf8:true,marker:true,noOverflow:true,passed:true});
+  }finally{await context.close()}
+ }else {
  for(const [width,height]of [[1194,834],[390,844],[1440,900]])for(const mode of ['active','failed','partial','empty','stale']){
   const sample=await open(width,height,mode),{context,page,errors,remote}=sample;
   try{
@@ -273,5 +290,6 @@ try{
   const page=await actual.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));await page.goto(base+prefix,{waitUntil:'networkidle'});await page.locator('#searchInput').waitFor();await geometry(page);
   const file=path.join(output,'screens','real-published-home.jpg');await page.screenshot({path:file,type:'jpeg',quality:72,fullPage:true});assert.deepEqual(errors,[]);console.log('PERSONAL_PREVIEW_IMAGE home '+fs.readFileSync(file).toString('base64'));results.push({case:'real-data-smoke',passed:true});
  }finally{await actual.close()}
+ }
  console.log('PERSONAL_BROWSER_RESULTS '+JSON.stringify(results));
 }finally{fs.writeFileSync(path.join(output,'browser-results.json'),JSON.stringify(results,null,2));await browser.close();await new Promise(resolve=>server.close(resolve))}

@@ -1,0 +1,32 @@
+name: WebKit chart touch smoke
+on:
+  push:
+    branches: [fix/webkit-debug-2026-12-01]
+permissions:
+  contents: read
+jobs:
+  charts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BROWSER_ENGINE: webkit
+      CHART_SMOKE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright && npx playwright install --with-deps webkit
+      - name: Daily chart touch
+        run: node scripts/browser-check.mjs
+      - name: Live and historical minute chart touch
+        if: always()
+        run: node scripts/minute-page-check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webkit-1194x834-chart-evidence
+          path: |
+            test-results/screens/daily-touch-axis-webkit.png
+            test-results/browser-results.json
+            minute-evidence/selected-minute-axis-1194.png

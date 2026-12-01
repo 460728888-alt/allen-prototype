@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import assert from 'node:assert/strict';
-import {chromium} from 'playwright';
+import {chromium,webkit} from 'playwright';
 import {assertCandle,inspectCandle} from './chart-browser-assertions.mjs';
 import {timeAt} from '../intraday-engine.js';
 
@@ -16,7 +16,7 @@ const server=http.createServer((req,res)=>{
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base='http://127.0.0.1:'+server.address().port;
-const browser=await chromium.launch();
+const browser=await (process.env.BROWSER_ENGINE==='webkit'?webkit:chromium).launch();
 const evidence=[];
 const stamp=(date,m)=>date.replaceAll('-','')+String(Math.floor(m/60)).padStart(2,'0')+String(m%60).padStart(2,'0');
 const testDate='2026-12-01', now=timeAt(testDate,601)+5000;
@@ -24,7 +24,8 @@ function mockRows(last){
  return Array.from({length:last-570},(_,i)=>[stamp(testDate,571+i),10,10.01,10.03,9.98,1000]);
 }
 try{
- for(const [width,height]of [[1194,834],[390,844],[1440,900]]){
+ const sizes=process.env.CHART_SMOKE==='1'?[[1194,834]]:[[1194,834],[390,844],[1440,900]];
+ for(const [width,height]of sizes){
   const touch=width<=1194;
   const page=await browser.newPage({viewport:{width,height},hasTouch:touch});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -100,12 +101,13 @@ try{
   const historical=await inspectCandle(page,'#minuteChart',8,{axis:true,touch});
   assert.match(historical,/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   await page.locator('#replayStep').click();await assertCandle(page,'#minuteChart',historical);
+  await page.locator('#minuteChart .candle-inspector').screenshot({path:'minute-evidence/selected-minute-axis-'+width+'.png'});
   await page.locator('#replayReset').click();
   assert.match(await page.locator('#replayHistory').innerText(),/暂无判断记录/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
   await page.screenshot({path:'minute-evidence/minute-replay-'+width+'.png'});
-  evidence.push({width,height,liveMockDisconnection:true,liveEmptyFeed:true,liveFeedRegression:true,liveSymbolSwitch:true,actualPublicReplay:true,candleAxis:true,selectionSurvivesAndExpires:true,utf8:true,noOverflow:true});
+  evidence.push({engine:browser.browserType().name(),width,height,liveMockDisconnection:true,liveEmptyFeed:true,liveFeedRegression:true,liveSymbolSwitch:true,actualPublicReplay:true,candleAxis:true,selectionSurvivesAndExpires:true,utf8:true,noOverflow:true});
   await page.close();
  }
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
