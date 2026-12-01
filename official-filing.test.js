@@ -25,7 +25,7 @@ test('a next-year annual filing is matched by issuer, period and disclosure day'
   assert.equal(chooseOfficialFiling([official, {...official, announcementId:'1225114742', adjunctUrl:'finalpage/2026-04-17/1225114742.PDF'}], match).state, 'ambiguous');
 });
 test('a summary, English version, revised title or correction can never match the original full report', () => {
-  for (const title of ['贵州茅台：2025年年度报告摘要','2025年年度报告（修订版）','关于修订2025年年度报告','2025年年度报告（英文版）','2024年年度报告']) {
+  for (const title of ['贵州茅台：2025年年度报告摘要','2025年年度报告（修订版）','关于修订2025年年度报告','2025年年度报告（英文版）','2024年年度报告','港股2025年年度报告']) {
     assert.equal(chooseOfficialFiling([{...official, announcementTitle:title}], match).state, 'not_matched');
   }
 });
@@ -39,4 +39,11 @@ test('unsafe source and future evidence never appear in a saved historical view'
     assert.equal(safeOfficialPdf(url), null);
   }
   assert.equal(cleanOfficialFiling({...f, reportDate:'2025-09-30'}, {report, symbol:match.symbol, cutoff:Date.parse(asOf)}),null);
+});
+
+
+test('announcement ID agrees with the actual PDF path',()=>{
+ assert.equal(chooseOfficialFiling([{...official, announcementId:'1234567890'}],match).state,'not_matched');
+ const f=chooseOfficialFiling([official],match).filing;
+ assert.equal(cleanOfficialFiling({...f,id:'1234567890'}, {report:match,symbol:match.symbol,cutoff:Date.parse(asOf)}),null);
 });

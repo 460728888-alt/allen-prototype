@@ -24,7 +24,7 @@ test('only an eligible later-view snapshot exposes append action and a finance v
 test('valid official PDF and reported numbers stay visually separate; failure keeps figures and lookup',()=>{
  const b=bundle(),report=b.financial.reports[0];
  report.officialFilingState='matched';
- report.officialFiling={provider:'巨潮资讯',symbol,reportDate:report.reportDate,publishedDay:report.noticeDate,observedAt:b.asOf,id:'1200000001',
+ report.officialFiling={provider:'巨潮资讯',symbol,reportDate:report.reportDate,publishedDay:report.noticeDate,observedAt:new Date(b.asOf).toISOString(),id:'1200000001',
   title:'某银行2026年第三季度报告',url:'https://static.cninfo.com.cn/finalpage/2026-10-30/1200000001.PDF',edition:'plain_report_title',
   matchBasis:'issuer_period_disclosure_day',bodyChecked:false,numericMatchChecked:false};
  const valid=renderResearchPanel({bundle:b,sourceKind:'current'},{symbol});

@@ -34,7 +34,7 @@ function reportTitle(title, reportDate) {
     if (!canonical.endsWith(suffix)) continue;
     const prefix = canonical.slice(0, -suffix.length);
     // Allow a company name or ticker prefix. Block titles referring to other years, summaries, revisions or notices.
-    if (!/[0-9]{4}年|摘要|英文|更正|修订|意见|提示|披露|公告|取消|撤回|审议|报告的|关于/.test(prefix)) return display;
+    if (!/[0-9]{4}年|摘要|英文|港股|H股|更正|修订|意见|提示|披露|公告|取消|撤回|审议|报告的|关于/i.test(prefix)) return display;
   }
   return null;
 }
@@ -70,7 +70,7 @@ export function chooseOfficialFiling(rows, { symbol, orgId, reportDate, noticeDa
     const id = String(raw.announcementId ?? ''), title = reportTitle(raw.announcementTitle, reportDate), ms = sourceTime(raw.announcementTime);
     const path = raw.adjunctUrl;
     const pdf = typeof path === 'string' && path.startsWith('finalpage/') ? safeOfficialPdf('https://static.cninfo.com.cn/' + path) : null;
-    if (!idPattern.test(id) || !title || ms === null || ms > time || !pdf) continue;
+    if (!idPattern.test(id) || !title || ms === null || ms > time || pdf?.fileId !== id) continue;
     const publishedDay = cnDay(ms);
     if (publishedDay <= reportDate) continue;
     if (publishedDay !== noticeDate) { samePeriodButDifferentDay = true; continue; }
@@ -89,7 +89,7 @@ export function cleanOfficialFiling(filing, { report, symbol, cutoff } = {}) {
     || filing.publishedDay !== report.noticeDate || filing.publishedDay <= filing.reportDate
     || filing.provider !== '巨潮资讯' || filing.edition !== 'plain_report_title' || filing.matchBasis !== 'issuer_period_disclosure_day'
     || typeof filing.id !== 'string' || !idPattern.test(filing.id) || filing.bodyChecked !== false || filing.numericMatchChecked !== false
-    || !reportTitle(filing.title, filing.reportDate) || !safeOfficialPdf(filing.url)) return null;
+    || !reportTitle(filing.title, filing.reportDate) || safeOfficialPdf(filing.url)?.fileId !== filing.id) return null;
   const observed = versionTime(filing.observedAt);
   if (observed === null || typeof cutoff !== 'number' || !Number.isFinite(cutoff) || observed > cutoff
     || filing.publishedDay > cnDay(observed)) return null;
