@@ -30,7 +30,10 @@ try{
   await page.clock.install({time:new Date(now)});
   await page.route('https://proxy.finance.qq.com/**',r=>{
    if(responseMode==='network_failed')return r.abort('failed');
-   const data=responseMode==='wrong_code'?{sz000001:{m1:mockRows(601)}}:{sh600036:{m1:mockRows(extended?602:601)}};
+   const param=new URL(r.request().url()).searchParams.get('param');
+   const symbol=responseMode==='wrong_code'?'sz000001':param.split(',')[0];
+   const rows=responseMode==='empty'?[]:mockRows(extended&&responseMode!=='regression'?602:601);
+   const data={[symbol]:{m1:rows}};
    return r.fulfill({status:200,json:{code:0,data},headers:{'Access-Control-Allow-Origin':'*'}});
   });
   await page.goto(base+'/intraday-replay.html');
@@ -40,11 +43,44 @@ try{
   extended=true;
   await page.clock.runFor(62000);
   await page.locator('#liveTime').filter({hasText:/10:02/}).waitFor();
+  responseMode='empty';
+  await page.clock.runFor(5000);
+  await page.locator('#liveMessage').filter({hasText:/未取得可用/}).waitFor();
+  assert.match(await page.locator('#liveTime').innerText(),/10:02/);
+  assert.ok(await page.locator('#liveChart svg').count());
+  assert.doesNotMatch(await page.locator('#liveConditions').innerText(),/买入观察|卖出复核/);
+  responseMode='regression';
+  await page.clock.runFor(5000);
+  await page.locator('#liveMessage').filter({hasText:/行情时间倒退/}).waitFor();
+  assert.match(await page.locator('#liveTime').innerText(),/10:02/);
+  assert.doesNotMatch(await page.locator('#liveConditions').innerText(),/买入观察|卖出复核/);
+  responseMode='ok';
+  await page.clock.runFor(5000);
+  await page.locator('#liveConditions').filter({hasText:/买入观察.*卖出复核/s}).waitFor();
   responseMode='network_failed';
   await page.clock.runFor(5000);
   await page.locator('#liveMessage').filter({hasText:/请求失败/}).waitFor();
   assert.doesNotMatch(await page.locator('#liveConditions').innerText(),/买入观察|卖出复核/);
-  responseMode='wrong_code';await page.clock.runFor(5000);await page.locator('#liveMessage').filter({hasText:/请求失败/}).waitFor();
+  responseMode='wrong_code';
+  await Promise.all([page.waitForResponse('https://proxy.finance.qq.com/**'),page.clock.runFor(5000)]);
+  await page.locator('#liveMessage').filter({hasText:/请求失败/}).waitFor();
+
+  let releaseCalendar;
+  const pendingCalendar=new Promise(resolve=>{releaseCalendar=resolve});
+  await page.route('**/data/calendar.json',async route=>{
+   await pendingCalendar;
+   await route.continue();
+  },{times:1});
+  await page.locator('#liveStop').click();
+  await page.locator('#liveCode').fill('000002');
+  responseMode='ok';
+  await page.locator('#liveStart').click();
+  try{
+   await page.locator('#liveMessage').filter({hasText:/正在读取 000002/}).waitFor();
+   assert.equal(await page.locator('#liveChart svg').count(),0);
+   assert.match(await page.locator('#liveTime').innerText(),/000002.*待取得/);
+  }finally{releaseCalendar()}
+  await page.locator('#liveTime').filter({hasText:/000002.*10:02/}).waitFor();
   await page.locator('#replayTab').click();await page.locator('#replayStep').waitFor();
   assert.match(await page.locator('h1:visible').innerText(),/盘中判断/);
   for(let i=0;i<27;i++)await page.locator('#replayStep').click();
@@ -55,7 +91,7 @@ try{
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
   await page.screenshot({path:'minute-evidence/minute-replay-'+width+'.png'});
-  evidence.push({width,height,liveMockDisconnection:true,actualPublicReplay:true,noOverflow:true});
+  evidence.push({width,height,liveMockDisconnection:true,liveEmptyFeed:true,liveFeedRegression:true,liveSymbolSwitch:true,actualPublicReplay:true,noOverflow:true});
   await page.close();
  }
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
