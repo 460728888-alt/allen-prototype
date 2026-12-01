@@ -54,10 +54,16 @@ function cohort(market, status) {
   return chosen;
 }
 
-async function fetchText(url, referer) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(15000), headers: {
-    'User-Agent': 'Mozilla/5.0 AllenPublicResearch/1', Accept: '*/*', Referer: referer,
-  } });
+async function fetchText(url, referer, timeoutMs = 15000) {
+  let response;
+  try {
+    response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers: {
+      'User-Agent': 'Mozilla/5.0 AllenPublicResearch/1', Accept: '*/*', Referer: referer,
+    } });
+  } catch (error) {
+    const reason = error.cause?.code || error.name || 'unknown';
+    throw Object.assign(Error('network_' + reason), { transient: true, cause: error });
+  }
   if (!response.ok) throw Error('http_' + response.status);
   const body = await response.text();
   if (body.length > 2000000) throw Error('response_too_large');
@@ -101,7 +107,15 @@ async function fetchEastmoney(symbol, context) {
   const query = new URLSearchParams({ secid: id.secid, klt: '101', fqt: '0', beg: context.from.replaceAll('-', ''),
     end: context.through.replaceAll('-', ''), lmt: '640', fields1: 'f1,f2,f3,f4,f5,f6',
     fields2: 'f51,f52,f53,f54,f55,f56,f57', rtntype: '6' });
-  const json = JSON.parse(await fetchText(eastmoneyHost + '?' + query, 'https://quote.eastmoney.com/'));
+  const requested = () => fetchText(eastmoneyHost + '?' + query, 'https://quote.eastmoney.com/', 9000);
+  let text;
+  try { text = await requested(); }
+  catch (error) {
+    if (!error.transient) throw error;
+    await new Promise(resolve => setTimeout(resolve, 350));
+    text = await requested();
+  }
+  const json = JSON.parse(text);
   const d = json.data;
   if (json.rc !== 0 || d?.code !== id.code || Number(d.market) !== id.market || !Array.isArray(d.klines))
     throw Error('eastmoney_symbol_or_status_not_verified');
@@ -181,7 +195,7 @@ function yahooInputs(chart, context) {
 }
 
 export function compareWindows({ context, tencent, eastmoney, yahoo, sina }) {
-  const prices = [], raw = [], factors = [], actions = [], issues = {}, review = [];
+  const prices = [], raw = [], txOnly = [], factorEvidence = [], factors = [], actions = [], issues = {}, review = [];
   const days = context.dates.slice(-maxStored);
   const issue = name => { issues[name] = (issues[name] || 0) + 1; };
   const lastYahoo = yahoo?.values.get(context.through)?.factor;
@@ -191,14 +205,15 @@ export function compareWindows({ context, tencent, eastmoney, yahoo, sina }) {
   const anchorSina = entries.findLast(entry => entry[0] <= context.through)?.[1];
   for (const date of days) {
     const tx = tencent?.get(date), em = eastmoney?.get(date), y = yahoo?.values.get(date);
-    const rawIssue = pairRawBars(tx, em);
+    const rawIssue = pairRawBars(tx, em), txGood = validCandle(tx) && finitePositive(tx.volume);
+    txOnly.push(txGood);
     prices.push(validCandle(tx) && validCandle(em) && priceKeys.every(k => closeEnough(tx[k], em[k])));
     raw.push(!rawIssue);
     if (rawIssue) issue(rawIssue);
     while (nextFactor < entries.length && entries[nextFactor][0] <= date) currentSina = entries[nextFactor++][1];
     let factorGood = false, actionGood = false;
-    if (!rawIssue) {
-      if (!y || !closeEnough(y.close, tx.close) || !finitePositive(y.factor) || !finitePositive(lastYahoo)) issue('yahoo_raw_close_or_factor_unverified');
+    if (txGood) {
+      if (!y || !finitePositive(y.close) || !closeEnough(y.close, tx.close) || !finitePositive(y.factor) || !finitePositive(lastYahoo)) issue('yahoo_raw_close_or_factor_unverified');
       else if (!finitePositive(currentSina) || !finitePositive(anchorSina)) issue('sina_factor_missing_at_session');
       else {
         const yahooRatio = y.factor / lastYahoo, sinaRatio = anchorSina / currentSina;
@@ -214,8 +229,9 @@ export function compareWindows({ context, tencent, eastmoney, yahoo, sina }) {
         if (actionRequired) review.push({ date, yahooEventReported: yahoo.actionDays.has(date), factorChanged, sinaChanged });
       }
     }
-    factors.push(factorGood);
-    actions.push(actionGood);
+    factorEvidence.push(factorGood);
+    factors.push(factorGood && !rawIssue);
+    actions.push(actionGood && !rawIssue);
     previousYahoo = finitePositive(y?.factor) ? y.factor : null;
     previousSina = currentSina;
   }
@@ -224,8 +240,9 @@ export function compareWindows({ context, tencent, eastmoney, yahoo, sina }) {
     for (let i = values.length - 1; i >= 0 && values[i]; i--) count++;
     return count;
   };
-  return { priceSessions: consecutive(prices), rawSessions: consecutive(raw), factorSessions: consecutive(factors), matchingActionSessions: consecutive(actions),
-    maximumRelativeFactorDifference: factors.some(Boolean) ? maxAdjustmentDisagreement : null,
+  return { tencentSessions: consecutive(txOnly), priceSessions: consecutive(prices), rawSessions: consecutive(raw),
+    adjustmentEvidenceSessions: consecutive(factorEvidence), factorSessions: consecutive(factors), matchingActionSessions: consecutive(actions),
+    maximumRelativeFactorDifference: factorEvidence.some(Boolean) ? maxAdjustmentDisagreement : null,
     reportedFactorSteps: review, issues };
 }
 
@@ -263,6 +280,8 @@ function summarize(rows) {
   return Object.fromEntries([...new Set(rows.map(r => r.cohort))].map(cohort => {
     const sample = rows.filter(r => r.cohort === cohort);
     return [cohort, { stocks: sample.length, byWindow: Object.fromEntries(windows.map(days => [days, {
+      tencentComplete: sample.filter(r => r.tencentSessions >= days).length,
+      preliminaryAdjustmentEvidence: sample.filter(r => r.adjustmentEvidenceSessions >= days).length,
       pricePairs: sample.filter(r => r.priceSessions >= days).length,
       rawPairs: sample.filter(r => r.rawSessions >= days).length,
       adjustmentPairs: sample.filter(r => r.factorSessions >= days).length,

@@ -49,3 +49,15 @@ test('provider surplus dates are discarded explicitly before any requested-windo
   assert.throws(() => parseRawRows([[days[0], ...identity], ['2026-11-29', ...identity]],
     { ...context, lotsToShares: 100 }, 'tencent'), /unexpected_or_duplicate_daily_date/);
 });
+
+
+test('Tencent and factor diagnostics do not imply that another quote source passed', () => {
+  const tencent = new Map(days.map(d => [d, { ...bar, date: d }]));
+  const yahoo = { values: new Map(days.map(date => [date, { close: 9, factor: 1 }])), actionDays: new Set() };
+  const result = compareWindows({ context, tencent, eastmoney: null, yahoo, sina: [['1900-01-01', 1]] });
+  assert.equal(result.tencentSessions, 3);
+  assert.equal(result.adjustmentEvidenceSessions, 3);
+  assert.equal(result.rawSessions, 0);
+  assert.equal(result.factorSessions, 0);
+  assert.equal(result.matchingActionSessions, 0);
+});
