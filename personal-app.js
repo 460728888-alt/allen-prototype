@@ -321,6 +321,20 @@ function dossier(){
  const canSave=quality(current).canJudge&&Array.isArray(state.detail?.history)&&state.detail.history.length>=60;
  const auditMismatch=s.priceAudit?.state==='mismatch';
  const through=s.dataThrough?'<time datetime="'+esc(s.dataThrough)+'">'+esc(s.dataThrough)+'</time>':'未核验';
+ const quote=stockQuality(s,a).canJudge?'收盘价 '+fmt(s.price)+' 元':'收盘价未核验';
+ const ended=visible?.status==='closed';
+ const inactive=ended||stage.id==='invalid';
+ const paused=stage.id==='paused';
+ const outcomes={
+  paused:['暂停判断',stage.reason],
+  invalid:['这条观察已失效',visible?.status==='invalidated'?'档案已记录失效。':'已触及这条观察的失效条件。'],
+  trigger:['已触及条件，继续等确认',visible?'收盘价已达到原来的观察价位。':'价格和成交量已达到初步条件。']
+ };
+ const [outcome,why]=ended?['这条观察已结束','结果见下方时间记录。']:outcomes[stage.id]||['继续等待',e.reason];
+ const confirmation=inactive?'这条观察已经停止。':paused?'等可靠的完整日线，再重新判断。':e.confirmation;
+ const stop=l.invalidation??l.stop;
+ const invalidation=paused?'现有资料不足，暂时无法判断是否失效。':inactive?why:e.invalidation;
+ const canShowStop=!paused&&!inactive&&finite(stop)&&stop>0;
  const controls=r
   ?'<div class="timebar" aria-label="档案时间">'+button('当时判断','data-time="original" aria-pressed="'+!later+'"')
    +button('后来结果','data-time="later" aria-pressed="'+!!later+'"')+'</div>'
@@ -334,20 +348,23 @@ function dossier(){
   </div>
   ${controls}
  </div>`;
- const decision=`<section class="dossier-brief" aria-label="决策简报">
+ const decision=`<section class="dossier-brief" aria-label="个股结论" data-dossier-outcome="${ended?'ended':esc(stage.id)}">
   <article class="dossier-status">
-   <h2>${r?(later?'后来状态':'当时状态'):'当前状态'}</h2>
-   <p class="dossier-stage">${esc(stage.label)}</p>
-   <p>${esc(e.reason)}</p>
-   <p class="dossier-cutoff">数据截止 ${through}</p>
+   <h2>${r?(later?'后来结论':'当时结论'):'当前结论'}</h2>
+   <p class="dossier-stage">${esc(outcome)}</p>
+   <p>${esc(why)}</p>
+   <div class="dossier-date-price">
+    <strong>${esc(quote)}</strong>
+    <p class="dossier-cutoff">数据截止 ${through}</p>
+   </div>
   </article>
   <article class="dossier-confirm">
-   <h2>确认条件</h2>
-   <p>${esc(e.confirmation)}</p>
+   <h2>等什么确认</h2>
+   <p>${esc(confirmation)}</p>
   </article>
   <article class="dossier-invalidate">
-   <h2>失效条件</h2>
-   <p>${esc(e.invalidation)}</p>
+   <h2>什么时候失效</h2>
+   <p>${canShowStop?'日线收盘价到 <strong>'+fmt(stop)+' 元</strong>或更低，就结束这条观察。':esc(invalidation)}</p>
   </article>
  </section>`;
  const chartKey='daily:'+s.symbol+':'+(r?r.id+':'+(later?'later':'original'):'current');
