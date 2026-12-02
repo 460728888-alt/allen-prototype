@@ -1,0 +1,40 @@
+name: Check exchange source integrity
+on:
+  push:
+    branches: [fix/exchange-source-integrity-v1]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --check market-build.js && node --test market-build.test.js
+      - name: Replay the frozen public 2026-12-01 market snapshot
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {detectRepeatedOpenBatches} from './market-build.js';
+          const read = path => JSON.parse(readFileSync(path, 'utf8'));
+          const market = read('data/market.json');
+          assert.equal(market.dataThrough, '2026-12-01');
+          const sessions = read('data/calendar.json').sessions.filter(d => d <= market.dataThrough);
+          const details = Object.fromEntries(market.stocks.map(stock => [
+            stock.symbol, read('data/stocks/' + stock.symbol + '.json'),
+          ]));
+          const results = detectRepeatedOpenBatches(market.stocks, details, sessions);
+          const output = results.map(({symbols, ...result}) => ({
+            ...result, previouslyUsable: symbols.filter(symbol => details[symbol].data.state === 'ok').length,
+          }));
+          console.log('OPEN_BATCH_REPLAY=' + JSON.stringify(output));
+          const bad = output.find(result => result.exchange === 'SZ' && result.oldDate === '2026-11-27');
+          assert.equal(bad?.previouslyUsable, 27);
+          assert.equal(output.some(result => result.exchange === 'SS'), false);
+          JS
