@@ -1,0 +1,31 @@
+name: Check accuracy release in installed Chrome
+on:
+  push:
+    branches: [fix/accuracy-browser-backup-2026-12-02]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Run existing suites using the runner Chrome build
+        run: |
+          set -euo pipefail
+          google-chrome --version
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+          mkdir -p minute-evidence
+          for script in browser-check minute-page-check; do
+            node --input-type=module - "$script" <<'JS' | awk '!/^PERSONAL_PREVIEW_IMAGE /'
+          import {chromium} from 'playwright';
+          const launch = chromium.launch.bind(chromium);
+          chromium.launch = (settings) => launch({...settings, channel:'chrome'});
+          await import('./scripts/' + process.argv[2] + '.mjs');
+          JS
+          done
