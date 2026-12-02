@@ -38,9 +38,16 @@ function fixture(routes, options = {}) {
     assert.equal(request.method, 'POST');
     assert.equal(request.body.get('seDate'), '2026-12-01~2026-12-02');
     assert.equal(request.body.get('category'), '');
-    assert.equal(request.body.get('stock'), '');
-    const key = request.body.get('column');
+    const exchange = request.body.get('column');
+    const stock = request.body.get('stock');
+    const key = stock ? stock.split(',')[0] : exchange;
+    if (stock) {
+      assert.equal(stock, key + ',' + directory.stockList.find(row => row.code === key).orgId);
+      assert.equal(exchange, key.startsWith('6') ? 'sse' : 'szse');
+    }
+    assert.equal(request.body.get('plate'), stock ? '' : exchange === 'sse' ? 'shmb;shkcp;' : 'szmb;szcy;');
     const page = Number(request.body.get('pageNum'));
+    assert.equal(page, 1);
     calls.push({ key, page });
     const data = routes[key]?.[page - 1];
     if (data instanceof Error) throw data;
@@ -64,7 +71,7 @@ test('recent official notices verify exchange, issuer, source day and safe attac
 
 test('one market can fail or be capped without erasing verified rows in the other market', async () => {
   const { calls, fetchImpl } = fixture({ sse: [response([sh], 80, true)], szse: [Error('http_403')] });
-  const result = await collectLiveNews({ fetchImpl, clock: () => now, maximumPages: 1 });
+  const result = await collectLiveNews({ fetchImpl, clock: () => now });
   assert.equal(result.state, 'partial');
   assert.equal(result.events.length, 1);
   assert.equal(result.markets.sse.error, 'page_limit');
@@ -113,6 +120,53 @@ test('a failed directory gives no stale events and no unverified all-market cove
   assert.equal(result.markets.sse.error, 'issuer_directory_format');
   assert.equal(result.markets.szse.error, 'issuer_directory_format');
   assert.deepEqual(calls, []);
+});
+
+test('priority lookups add extra verified announcements and distinguish verified empty data', async () => {
+  const { calls, fetchImpl } = fixture({
+    sse: [response(null)], szse: [response([sz], 103, true)],
+    '600276': [response([sh])], '000858': [response(null)],
+  });
+  const result = await collectLiveNews({ fetchImpl, clock: () => now,
+    prioritySymbols: ['600276.SS', '000858.SZ', '600276.SS', '000858.SS'] });
+  assert.equal(result.state, 'partial');
+  assert.equal(result.markets.sse.priorityChecked, 1);
+  assert.equal(result.markets.szse.priorityChecked, 1);
+  assert.equal(result.coverage.priority['000858.SZ'].state, 'ok');
+  assert.equal(result.coverage.priority['000858.SZ'].acceptedEvents, 0);
+  assert.equal(result.events.some(item => item.symbol === '600276.SS'), true);
+  assert.deepEqual(calls.map(call => call.key).sort(), ['000858', '600276', 'sse', 'szse']);
+});
+
+test('wrong-issuer rows disqualify an apparently successful priority response', async () => {
+  const { fetchImpl } = fixture({
+    sse: [response(null)], szse: [response(null)],
+    '600276': [response([sh, sz], 100, true)], '000858': [response([], 100, true)],
+  });
+  const result = await collectLiveNews({ fetchImpl, clock: () => now, prioritySymbols: ['600276.SS', '000858.SZ'] });
+  assert.equal(result.state, 'partial');
+  assert.equal(result.coverage.priority['600276.SS'].state, 'failed');
+  assert.equal(result.coverage.priority['600276.SS'].error, 'priority_identity_mismatch');
+  assert.equal(result.coverage.priority['000858.SZ'].error, 'empty_response_unverified');
+  assert.equal(result.markets.sse.priorityChecked, 0);
+  assert.deepEqual(result.events, []);
+});
+
+test('a transient outage preserves first observation separately from current active evidence', async () => {
+  const previous = await collectLiveNews({ fetchImpl: fixture({ sse: [response([sh])], szse: [response(null)] }).fetchImpl, clock: () => now });
+  const outage = await collectLiveNews({
+    fetchImpl: fixture({ sse: [Error('http_403')], szse: [Error('http_403')] }).fetchImpl,
+    clock: () => now + 60_000, previous,
+  });
+  assert.equal(outage.state, 'failed');
+  assert.deepEqual(outage.events, []);
+  assert.equal(outage.firstSeenHistory[0].id, sh.announcementId);
+  const resumed = await collectLiveNews({
+    fetchImpl: fixture({ sse: [response([sh])], szse: [response(null)] }).fetchImpl,
+    clock: () => now + 120_000, previous: outage,
+  });
+  assert.equal(resumed.events[0].observedAt, previous.events[0].observedAt);
+  assert.deepEqual(resumed.firstSeenHistory, []);
 });
 
 test('market notices cannot infer active halts or make ordinary titles affect the ranking', () => {
