@@ -1,0 +1,24 @@
+name: Check live official news field shapes
+on:
+  push:
+    branches: [test/live-news-shape-2026-12-02]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/collect-live-news.mjs
+            scripts/live-news-shape-probe.mjs
+            official-filing.js
+            package.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node scripts/live-news-shape-probe.mjs
