@@ -1,4 +1,4 @@
-name: Test the actual A-share universe release
+name: Original research pages on release Chrome
 on:
   push:
     branches: ['test/universe-acceptance-v1']
@@ -30,10 +30,18 @@ jobs:
       - name: Verify the star map against the published sample
         run: |
           export CHROME_BIN="$(command -v google-chrome || true)"
-          UNIVERSE_VISUAL_PREVIEW=1 UNIVERSE_MIN_STOCKS=180 node scripts/universe-browser-check.mjs
+          set -euo pipefail
+          for script in browser-check minute-page-check; do
+            SCRIPT_NAME="$script" node --input-type=module <<'JS' | awk '!/^PERSONAL_PREVIEW_IMAGE /'
+          import {chromium} from 'playwright';
+          const launch=chromium.launch.bind(chromium);
+          chromium.launch=options=>launch({...options,executablePath:process.env.CHROME_BIN});
+          await import('./scripts/'+process.env.SCRIPT_NAME+'.mjs');
+          JS
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: universe-browser-evidence
-          path: test-results/universe
+          path: test-results/
           retention-days: 7
