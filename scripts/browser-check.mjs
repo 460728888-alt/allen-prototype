@@ -329,7 +329,14 @@ try{
   const sample=await open(1194,834);try{
    await choose(sample.page);const before=await sample.page.evaluate(()=>localStorage.getItem('allen.personal.v1'));
    await sample.page.evaluate(({instant,focusEvent})=>{const PreviousDate=Date;globalThis.Date=class extends PreviousDate{constructor(...args){super(...(args.length?args:[instant]))}static now(){return instant}};if(focusEvent)window.dispatchEvent(new Event('focus'))},{instant:nextInstant,focusEvent});
-   if(focusEvent){await sample.page.waitForFunction(()=>document.querySelector('[data-save-research]')?.disabled===true);await navigate(sample.page,'home');assert.match(await sample.page.locator('#app').innerText(),/数据过期|行情过期/)}
+   if(focusEvent){
+    await sample.page.waitForFunction(()=>document.querySelector('[data-save-research]')?.disabled===true);
+    await navigate(sample.page,'home');
+    const banner=await sample.page.locator('.data-banner').innerText();
+    assert.match(banner,/等待收盘行情/);
+    assert.ok(banner.includes('等待日期 '+nextThrough));
+    assert.deepEqual(await sample.page.locator('[data-period-result] strong').allTextContents(),Array(3).fill('等待收盘行情'));
+   }
    else {await sample.page.evaluate(()=>document.querySelector('[data-save-research]').click());await sample.page.locator('#notice').filter({hasText:/过期|不可判断|未保存|暂停/}).waitFor()}
    assert.equal(await sample.page.evaluate(()=>localStorage.getItem('allen.personal.v1')),before);assert.deepEqual(sample.errors,[]);assert.deepEqual(sample.remote,[]);results.push({case:focusEvent?'overnight-focus':'overnight-save-guard',passed:true});
   }finally{await sample.context.close()}
