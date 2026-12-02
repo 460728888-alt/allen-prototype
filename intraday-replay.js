@@ -100,12 +100,12 @@ const statusText={calendar_unknown:'交易日历未核验，已暂停盘中判�
   source_regression:'行情时间倒退，已保留上一份行情并暂停条件判断。',
   discontinuous:'本时段连续分钟不足，暂时无法判断。',revision:'来源修订了已见分钟，先暂停价格条件。',observed:'行情已核验，等待新的完整分钟线。'};
 const emptyConditions='<p class="muted">当前无可核验的观察条件。</p>';
-const live={timer:null, controller:null, seq:0, calendar:null, symbol:null, finalBarRequested:null, bars:[], seen:new Map(), corrected:new Set()};
+const live={timer:null, controller:null, seq:0, calendar:null, symbol:null, finalBarRequested:null, bars:[], chartBars:[], seen:new Map(), corrected:new Set()};
 function drawLive(mkt){
   const latest=live.bars.at(-1);
   const code=live.symbol?.slice(0,6);
   byId('liveTime').textContent=(code?code+' · ':'')+(latest?latest.date+' '+minute(latest.end)+' 北京时间 · '+money(latest.close)+' 元':'待取得');
-  drawMinuteChart('liveChart',live.bars,null,'live:'+live.symbol);
+  drawMinuteChart('liveChart',live.chartBars,null,'live:'+live.symbol);
   let state=mkt.state, levels=null;
   if(mkt.canJudge){
     levels=observedLevels(live.bars);
@@ -157,7 +157,9 @@ async function refreshLive(force=false){
     }
     const last=available.slice(-260)[0]?.end??0;
     for(const end of live.seen.keys())if(end<last){live.seen.delete(end);live.corrected.delete(end)}
-    live.bars=available.filter(bar=>bar.date===newest.date&&terminalMinute(bar.minute)===terminalMinute(newest.minute)).slice(-21);
+    if(latest && latest.date!==newest.date)resetMinuteChart('live:'+live.symbol);
+    live.chartBars=available.filter(bar=>bar.date===newest.date);
+    live.bars=live.chartBars.filter(bar=>terminalMinute(bar.minute)===terminalMinute(newest.minute)).slice(-21);
     drawLive(status);
   }catch(error){
     if(seq===live.seq){
@@ -175,7 +177,7 @@ byId('liveForm').addEventListener('submit',async e=>{
   if(!/^[036]\d{5}$/.test(code)){byId('liveMessage').textContent='请输入 6 位沪深 A 股股票代码。';return}
   stopLive();
   const seq=live.seq;
-  live.symbol=code+(code.startsWith('6')?'.SS':'.SZ');resetMinuteChart('live:'+live.symbol);live.finalBarRequested=null;live.bars=[];live.seen=new Map();live.corrected=new Set();
+  live.symbol=code+(code.startsWith('6')?'.SS':'.SZ');resetMinuteChart('live:'+live.symbol);live.finalBarRequested=null;live.bars=[];live.chartBars=[];live.seen=new Map();live.corrected=new Set();
   byId('liveStart').disabled=true;byId('liveStop').disabled=false;
   drawLive({state:'insufficient',canJudge:false});
   byId('liveMessage').textContent='正在读取 '+code+' 的交易日历与分钟行情。';

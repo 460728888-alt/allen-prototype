@@ -64,6 +64,7 @@ export async function assertStockChartGestures(page, selector, {touch = false} =
    const pinched = await range(chart);
    assert.ok(widthOf(pinched)>=8 && widthOf(pinched)<60);
 
+   const settled = await plotGeometry(plot);
    const held = await plot.evaluate((el,{left,right,y}) => {
     const svg = el.querySelector('svg'), points = [...el.querySelectorAll('[data-candle-point]')];
     const previous = el.querySelector('[data-candle-date]').textContent;
@@ -78,12 +79,28 @@ export async function assertStockChartGestures(page, selector, {touch = false} =
      return {x,y,date:nearest.date};
     });
     return candidate.find(next => next.date && next.date !== previous);
-   },{left,right,y});
+   },settled);
    assert.ok(held,'long press needs a different candle from prior selection');
-   await dispatch('touchStart',[{id:1,x:held.x,y:held.y}]);
-   await page.waitForFunction(({selector,date})=>document.querySelector(selector+' [data-candle-date]')?.textContent===date,
-    {selector,date:held.date},{timeout:3000});
-   await dispatch('touchEnd',[]);
+   const hit=await plot.evaluate((el,{x,y})=>document.elementFromPoint(x,y)?.closest('svg')===el.querySelector('svg'),held);
+   assert.ok(hit,'long press position is inside the current chart');
+   await page.evaluate(()=>{
+    const events=[];
+    const capture=event=>events.push({type:event.type,id:event.pointerId,button:event.button,primary:event.isPrimary,tag:event.target.tagName});
+    const types=['pointerdown','pointerup','pointercancel','touchstart','touchend','touchcancel','contextmenu'];
+    for(const type of types)document.addEventListener(type,capture,true);
+    window.stopChartTrace=()=>{for(const type of types)document.removeEventListener(type,capture,true);return events};
+   });
+   try {
+    await dispatch('touchStart',[{id:1,x:held.x,y:held.y}]);
+    await page.waitForFunction(({selector,date})=>document.querySelector(selector+' [data-candle-date]')?.textContent===date,
+     {selector,date:held.date},{timeout:3000});
+   } catch(error) {
+    error.message+=' '+JSON.stringify({held,events:await page.evaluate(()=>window.stopChartTrace())});
+    throw error;
+   } finally {
+    await dispatch('touchEnd',[]);
+    await page.evaluate(()=>{window.stopChartTrace();delete window.stopChartTrace;});
+   }
    const cursor = chart.locator('[data-candle-cursor]');
    assert.equal(await cursor.getAttribute('visibility'),'visible');
    assert.match(await chart.locator('[data-candle-date]').innerText(),/^\d{4}-\d{2}-\d{2}$/);

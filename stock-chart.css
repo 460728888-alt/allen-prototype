@@ -247,7 +247,7 @@
 .stock-chart-focus-header :is(h2,h3) {color:#173b5d;margin:0}
 .stock-chart-focus-body {min-width:0}
 @media (min-width:851px) and (max-width:1250px) {
- #researchArchive .archive-grid {grid-template-areas:"chart chart" "evidence levels" "details risk" "details backup"}
+ #researchArchive .archive-grid {grid-template-areas:"chart chart" "decision decision" "evidence levels" "details risk" "details backup"}
  #researchArchive .dossier-chart {padding:14px 16px}
 }
 
@@ -260,3 +260,13 @@
 .stock-chart-inspector .candle-axis.has-candle-date [data-candle-tick] {opacity:.56}
 #researchArchive [data-expand-chart] {min-height:44px}
 .chart-period-note {display:block;color:#435f78;margin-block:7px}
+
+#researchArchive .dossier-decision-row {grid-area:decision}
+#researchArchive .dossier-decision-row .dossier-brief {margin:0}
+@media(min-width:1251px) {
+ #researchArchive .archive-grid {grid-template-areas:"chart levels" "decision decision" "evidence risk" "details backup"}
+}
+@media(max-width:850px) {
+ #researchArchive .archive-grid {grid-template-areas:"chart" "decision" "levels" "evidence" "risk" "details" "backup"}
+}
+.stock-chart-plot svg {user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
