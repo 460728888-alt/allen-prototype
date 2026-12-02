@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {layoutUniverse,selectGraphEdges} from './universe-graph.js';
+import {layoutUniverse,selectGraphEdges,fitUniverseViewport} from './universe-graph.js';
 
 test('galaxy layout places each security inside its own industry and is stable across ranking changes',()=>{
   const stocks=Array.from({length:200},(_,i)=>({symbol:'test-'+i,sectorId:'sector-'+(i%31)}));
@@ -62,4 +62,42 @@ test('five thousand synthetic securities need one location each and no stock pai
   assert.equal(map.positions.size,5000);
   assert.equal(map.groups.reduce((n,g)=>n+g.stocks.length,0),5000);
   assert.ok(Object.values(map.bounds).every(Number.isFinite));
+});
+
+test('only wide mode redistributes whole industries, covering the dashboard without distorting stock orbits',()=>{
+  const stocks=Array.from({length:200},(_,i)=>({symbol:'s'+i,sectorId:'industry '+(i%89)}));
+  const canonical=layoutUniverse(stocks), original=JSON.stringify(canonical.groups);
+  const ordinary=fitUniverseViewport(canonical,708,254);
+  assert.equal(ordinary.layout,canonical);
+  assert.equal(ordinary.scale,Math.min((708-54)/(canonical.bounds.right-canonical.bounds.left),
+    (254-76)/(canonical.bounds.bottom-canonical.bounds.top)));
+  for(const [width,height] of [[708,254],[1024,328],[360,244]]){
+    const {layout,scale}=fitUniverseViewport(canonical,width,height,true);
+    const coordinates=[...layout.positions.values()];
+    const extent=(axis)=>(Math.max(...coordinates.map(p=>p[axis]))-Math.min(...coordinates.map(p=>p[axis])))*scale;
+    assert.ok(extent('x')>=width*.70&&extent('x')<=width*.86);
+    assert.ok(extent('y')<=height-32);
+    const byId=new Map(canonical.groups.map(g=>[g.id,g]));
+    for(const g of layout.groups){
+      const base=byId.get(g.id);
+      assert.equal(base.r,g.r);
+      for(const symbol of g.stocks){
+        const expected=canonical.positions.get(symbol),actual=layout.positions.get(symbol);
+        assert.equal(actual.y-g.y,expected.y-base.y);
+        assert.ok(Math.abs((actual.x-g.x)-(expected.x-base.x))<1e-8);
+      }
+    }
+  }
+  assert.equal(JSON.stringify(canonical.groups),original);
+});
+
+test('a width change can return to the original orbit layout without cumulative stretching',()=>{
+  const map=layoutUniverse(Array.from({length:200},(_,i)=>({symbol:String(i),sectorId:'g'+i%89})));
+  const wide=fitUniverseViewport(map,708,254,true);
+  assert.notEqual(wide.layout,map);
+  assert.equal(fitUniverseViewport(map,260,480,true).layout,map);
+  const repeat=fitUniverseViewport(map,708,254,true);
+  assert.deepEqual(repeat.layout.groups,wide.layout.groups);
+  const lonely=layoutUniverse([{symbol:'single',sectorId:'one'}]);
+  assert.equal(fitUniverseViewport(lonely,1000,220,true).layout,lonely);
 });
