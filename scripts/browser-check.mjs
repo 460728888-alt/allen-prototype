@@ -241,6 +241,9 @@ try{
      const dialog=page.locator('#stockChartFocus');
      await dialog.waitFor({state:'visible'});
      assert.equal(await dialog.locator('[data-stock-chart]').count(),1);
+     const colors=await dialog.locator('#stockChartFocusTitle').evaluate(el=>({title:getComputedStyle(el).color,panel:getComputedStyle(el.parentElement).backgroundColor}));
+     assert.equal(colors.panel,'rgba(0, 0, 0, 0)');
+     assert.equal(colors.title,'rgb(23, 59, 93)');
      await inspectCandle(page,'#stockChartFocus',0,{axis:true,touch});
      await screenshot(page,'stock-chart-expanded-ipad');
      await page.locator('[data-close-chart]').tap();
