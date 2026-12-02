@@ -145,7 +145,7 @@ async function refreshLive(force=false){
   const stopped=['outside_session','calendar_unknown'].includes(phase.state);
   const finalBar=phase.finalBarEnd;
   const fetchFinal=finalBar&&now>=finalBar+3000&&latest?.end!==finalBar&&live.finalBarRequested!==finalBar;
-  if(stopped||live.controller&&!phase.canJudge)drawLive(phase);
+  if(stopped||phase.state==='delayed'||live.controller&&!phase.canJudge)drawLive(phase);
   if(live.controller||stopped&&!force&&!fetchFinal)return;
   if(fetchFinal)live.finalBarRequested=finalBar;
   const seq=live.seq,controller=new AbortController();live.controller=controller;
