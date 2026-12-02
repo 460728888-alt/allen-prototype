@@ -1,4 +1,4 @@
-name: Original research pages on release Chrome
+name: Verify published star map and iPad navigation
 on:
   push:
     branches: ['test/universe-acceptance-v1']
@@ -30,18 +30,44 @@ jobs:
       - name: Verify the star map against the published sample
         run: |
           export CHROME_BIN="$(command -v google-chrome || true)"
-          set -euo pipefail
-          for script in browser-check minute-page-check; do
-            SCRIPT_NAME="$script" node --input-type=module <<'JS' | awk '!/^PERSONAL_PREVIEW_IMAGE /'
-          import {chromium} from 'playwright';
-          const launch=chromium.launch.bind(chromium);
-          chromium.launch=options=>launch({...options,executablePath:process.env.CHROME_BIN});
-          await import('./scripts/'+process.env.SCRIPT_NAME+'.mjs');
-          JS
+          export UNIVERSE_BASE_URL="https://460728888-alt.github.io/allen-prototype/"
+          for attempt in {1..18}; do
+            if curl -fsS --max-time 12 "${UNIVERSE_BASE_URL}universe-app.js?v=$GITHUB_RUN_ID-$attempt" -o "$RUNNER_TEMP/served-app.js" && cmp -s universe-app.js "$RUNNER_TEMP/served-app.js"; then break; fi
+            sleep 7
           done
+          cmp universe-app.js "$RUNNER_TEMP/served-app.js"
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright';
+          import assert from 'node:assert/strict';
+          const base='https://460728888-alt.github.io/allen-prototype/';
+          const browser=await chromium.launch({executablePath:process.env.CHROME_BIN});
+          try {
+            const page=await browser.newPage({viewport:{width:1194,height:834},hasTouch:true,locale:'zh-CN'});
+            const response=await page.goto(base,{waitUntil:'domcontentloaded'});
+            assert.equal(response.status(),200);
+            const nav=page.locator('nav a.universe-link');
+            await nav.click();
+            const app=page.locator('#universe');
+            await page.locator('#universeSearch').fill('600438');
+            await page.locator('#universeResults button[data-symbol="600438.SS"]').click();
+            await page.waitForFunction(()=>document.querySelector('#universe')?.dataset.selected==='600438.SS');
+            const box=page.locator('#universeRelated details').filter({has:page.locator('a[href*="1220034744.PDF"]')}).first();
+            await box.locator('summary').click();
+            await box.locator('a[href*="1220034744.PDF"]').waitFor({state:'visible'});
+            assert.match(await box.innerText(),/2024/);
+            const publishedSource=await box.locator('a[href*="1220034744.PDF"]').getAttribute('href');
+            await page.locator('#universeDossier').click();
+            const destination=page.context().pages().at(-1);
+            await destination.locator('#researchArchive').getByText(/600438\.SS/).first().waitFor();
+            await destination.locator('.dossier-universe-link').click();
+            await destination.waitForFunction(()=>document.querySelector('#universe')?.dataset.selected==='600438.SS');
+            console.log('PAGES_NAVIGATION='+JSON.stringify({home:base,graph:destination.url(),ticker:'600438.SS',source:publishedSource,state:await destination.locator('#universe').getAttribute('data-state')}));
+          } finally { await browser.close(); }
+          JS
+          UNIVERSE_MIN_STOCKS=180 node scripts/universe-browser-check.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: universe-browser-evidence
-          path: test-results/
+          path: test-results/universe
           retention-days: 7
