@@ -76,13 +76,21 @@ async function request(path, { fetchImpl, clock, deadline }, form = null) {
 function collectPrevious(previous, at, since) {
   if (previous?.schema !== 1 || previous.source !== source || !Array.isArray(previous.events) || previous.events.length > 240) return new Map();
   const history = Array.isArray(previous.firstSeenHistory) && previous.firstSeenHistory.length <= 180 ? previous.firstSeenHistory : [];
-  return new Map([...history, ...previous.events].filter(event => {
+  const records = new Map(), riskSince = dayShanghai(at - 3 * dayMs);
+  for (const event of [...history, ...previous.events]) {
     if (!event || !isoTime(event.observedAt) || Date.parse(event.observedAt) > at || !validDay(event.sourceDate)
-      || event.sourceDate < since || dayShanghai(Date.parse(event.observedAt)) < event.sourceDate) return false;
-    return typeof event.symbol === 'string' && symbolOf(event.symbol.slice(0, 6)) === event.symbol
-      && typeof event.id === 'string' && safeOfficialPdf(event.url)?.fileId === event.id && itemTitle(event.title) === event.title;
-  }).map(event => [itemKey(event), { id: event.id, symbol: event.symbol, title: event.title, sourceDate: event.sourceDate,
-    observedAt: event.observedAt, url: event.url }]));
+      || dayShanghai(Date.parse(event.observedAt)) < event.sourceDate || typeof event.title !== 'string'
+      || itemTitle(event.title) !== event.title || typeof event.symbol !== 'string'
+      || symbolOf(event.symbol.slice(0, 6)) !== event.symbol || typeof event.id !== 'string'
+      || safeOfficialPdf(event.url)?.fileId !== event.id) continue;
+    const kind = classifyAnnouncement(event.title);
+    if (event.sourceDate < (kind === 'risk' ? riskSince : since)) continue;
+    const key = itemKey(event), old = records.get(key);
+    if (old?.kind === 'risk' && !sameTitleAndSource(old, event)) continue;
+    records.set(key, { id: event.id, symbol: event.symbol, title: event.title, sourceDate: event.sourceDate,
+      observedAt: event.observedAt, url: event.url, kind });
+  }
+  return records;
 }
 
 function failedBatch(error) {
@@ -211,13 +219,19 @@ export async function collectLiveNews({ fetchImpl = globalThis.fetch, clock = Da
       error: latest.error || (targeted.some((batch) => batch.state !== 'ok') ? 'priority_incomplete'
         : rejectedRows ? 'unverified_rows' : null) }];
   }));
-  const firstSeenHistory = [...context.previous.values()].filter(event => !items.has(itemKey(event)) && !conflicts.has(itemKey(event)))
-    .sort((a, b) => b.sourceDate.localeCompare(a.sourceDate) || b.observedAt.localeCompare(a.observedAt)).slice(0, 180);
+  const firstSeenHistory = [...context.previous.values()].filter(event => {
+    const current = items.get(itemKey(event));
+    if (event.kind === 'risk') return !current || !sameTitleAndSource(event, current);
+    return !current && !conflicts.has(itemKey(event));
+  }).sort((a, b) => Number(b.kind === 'risk') - Number(a.kind === 'risk') || b.sourceDate.localeCompare(a.sourceDate) || b.observedAt.localeCompare(a.observedAt)).slice(0, 180);
   const marketStates = Object.values(markets).map(market => market.state);
   const state = marketStates.every(value => value === 'failed') ? 'failed' : marketStates.every(value => value === 'ok') ? 'ok' : 'partial';
   return { schema: 1, source, generatedAt: new Date(clock()).toISOString(), state, since, through, markets, events, firstSeenHistory,
     coverage: { latest: Object.fromEntries(exchanges.map(exchange => [exchange, summarizeBatch(results.get(exchange))])),
-      priority: Object.fromEntries(priorities.map(symbol => [symbol, summarizeBatch(results.get(symbol))])) } };
+      priority: Object.fromEntries(priorities.map(symbol => {
+        const batch = summarizeBatch(results.get(symbol));
+        return [symbol, conflictingSymbols.includes(symbol) ? { ...batch, state: 'partial', error: 'conflicting_rows' } : batch];
+      })) } };
 }
 
 async function main(output, previousPath = output, priorityPath) {

@@ -24,6 +24,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p test-logs minute-evidence
+          if [[ ! -f data/buy-reminders.json ]]; then
+            node scripts/build-buy-reminders.mjs --initialize
+          fi
+          node scripts/build-buy-reminders.mjs
+          node --input-type=module -e 'import { readFileSync } from "node:fs"; console.log("BUY_REMINDER_BOOTSTRAP=" + readFileSync("data/buy-reminders.json").toString("base64"));'
           git ls-files -z -- '*.js' '*.mjs' | xargs -0 -n1 node --check
           node --test *.test.js 2>&1 | tee test-logs/unit.log
           node scripts/debug-public-data.mjs | tee test-logs/public-snapshot.log

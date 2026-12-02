@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createLiveNews,normalizeNewsFeed,newsImpact,NEWS_URL} from './live-news.js';
+import {createLiveNews,normalizeNewsFeed,newsImpact,hasCurrentIssuerCheck,NEWS_URL} from './live-news.js';
 
 const clock=Date.parse('2026-12-02T07:21:00Z');
 const iso=(value)=>new Date(value).toISOString();
@@ -62,4 +62,39 @@ test('failed or out-of-order refresh keeps a previously verified hold pending',a
  await client.refresh(true);
  assert.equal(client.view().state,'partial');
  assert.equal(newsImpact(client.view(),'600036.SS').status,'watch');
+});
+
+const symbol='600036.SS';
+const complete={state:'ok',error:null,requestedPages:1,receivedPages:1,providerRows:0,providerTotal:0,acceptedEvents:0};
+const checked=(lookup=complete, events=[], patch={})=>feed(events,{since:'2026-12-01',through:'2026-12-02',
+ coverage:{priority:{[symbol]:lookup}},...patch});
+
+test('fresh complete issuer search is distinct from exchange coverage and expires on the clock',()=>{
+ const view=normalizeNewsFeed(checked(),clock);
+ assert.equal(hasCurrentIssuerCheck(view,symbol,clock),true);
+ assert.equal(hasCurrentIssuerCheck(view,'000001.SZ',clock),false);
+ assert.equal(hasCurrentIssuerCheck(view,symbol,new Date(clock+22*60_000)),false);
+ for(const raw of [feed([]),checked({...complete,state:'partial'}),checked({...complete,requestedPages:0}),
+  checked({...complete,providerTotal:5}),checked({...complete,error:'page_limit'}),checked(complete,[item()]),
+  checked(complete,[],{markets:{sse:{state:'failed'},szse:{state:'ok'}}}),
+  checked(complete,[],{since:'2026-11-30'}),checked(complete,[],{state:'failed'})]){
+  assert.equal(hasCurrentIssuerCheck(normalizeNewsFeed(raw,clock),symbol,clock),false);
+ }
+ const one={...complete,providerRows:1,providerTotal:1,acceptedEvents:1};
+ assert.equal(hasCurrentIssuerCheck(normalizeNewsFeed(checked(one,[item()]),clock),symbol,clock),true);
+});
+
+test('an earlier official hard risk stays on hold across a fresh browser session and a coverage gap',async()=>{
+ const raw=checked(complete,[],{firstSeenHistory:[item()]});
+ const view=normalizeNewsFeed(raw,clock);
+ assert.equal(view.recentCount,0);
+ assert.equal(hasCurrentIssuerCheck(view,symbol,clock),true);
+ assert.deepEqual([newsImpact(view,symbol).status,newsImpact(view,symbol).hold],['watch',true]);
+ let time=clock,ok=true;
+ const client=createLiveNews({now:()=>time,fetchImpl:async()=>({ok,json:async()=>raw})});
+ await client.refresh();
+ assert.equal(newsImpact(client.view(),symbol).hold,true);
+ time+=16_000;ok=false;await client.refresh(true);
+ assert.equal(newsImpact(client.view(),symbol).hold,true);
+ assert.equal(hasCurrentIssuerCheck(client.view(),symbol,time),false);
 });
