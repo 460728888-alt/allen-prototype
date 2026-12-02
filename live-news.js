@@ -54,10 +54,11 @@ export function newsImpact(view,symbol){
  if(!risk && !items.length) return {status:'none',item:null};
  const own=Object.keys(exchanges).find(market=>symbol.endsWith(exchanges[market]));
  const current=['ready','partial'].includes(view.state)&&view.coveredMarkets.includes(own);
- const contrary=risk && items.find(item=>item!==risk &&
-  item.sourceDate>=risk.sourceDate && /复牌|撤销.{0,8}风险警示|终止.{0,8}核查/.test(item.title));
+ const scope=risk?.title.match(/退市风险警示|其他风险警示|终止上市/)?.[0];
+ const contrary=scope && items.find(item=>item!==risk && item.sourceDate>=risk.sourceDate &&
+  new RegExp('(?:撤销|撤回|取消).{0,8}'+scope).test(item.title));
  if(risk && current && !contrary && !risk.previousOnly) return {status:'review',item:risk};
- return {status:'watch',item:contrary??risk??items[0]};
+ return {status:'watch',item:contrary??risk??items[0],hold:items.some(item=>item.wasReview===true)};
 }
 export function createLiveNews({render=()=>{},fetchImpl=globalThis.fetch,now=Date.now}={}){
  let feed=null,lastAttempt=-Infinity,failed=false,flight,started=false;
@@ -65,14 +66,15 @@ export function createLiveNews({render=()=>{},fetchImpl=globalThis.fetch,now=Dat
  function view(){
   const stamp=now();
   const normalized=feed?normalizeNewsFeed(feed,stamp):empty();
-  const currentKeys=new Set(normalized.events.map(item=>item.symbol+':'+item.id));
+  const events=normalized.events.map(item=>({...item,wasReview:known.get(item.symbol+':'+item.id)?.wasReview===true}));
+  const currentKeys=new Set(events.map(item=>item.symbol+':'+item.id));
   const history=[];
   for(const [key,item] of known){
    if(item.sourceDate<day(stamp-3*86_400_000)){known.delete(key);continue;}
    if(!currentKeys.has(key)) history.push({...item,previousOnly:true});
   }
   return {...normalized,state:failed?'unavailable':normalized.state,
-   coveredMarkets:failed?[]:normalized.coveredMarkets,events:[...normalized.events,...history]};
+   coveredMarkets:failed?[]:normalized.coveredMarkets,events:[...events,...history]};
  }
  async function refresh(force=false){
   if(flight) return flight;
@@ -91,7 +93,9 @@ export function createLiveNews({render=()=>{},fetchImpl=globalThis.fetch,now=Dat
     failed=false;
     for(const item of update.events.filter(x=>x.kind!=='info')){
      const key=item.symbol+':'+item.id;
-     known.set(key,item);
+     const decision=item.kind==='risk'?newsImpact(update,item.symbol):null;
+     const wasReview=known.get(key)?.wasReview || (decision?.status==='review' && decision.item?.id===item.id);
+     known.set(key,{...item,wasReview});
     }
    }catch{failed=true}
    finally{flight=null}

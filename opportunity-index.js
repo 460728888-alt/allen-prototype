@@ -54,7 +54,7 @@ export function buildOpportunityIndex({market,status,calendar,details={},researc
  return {...base,state:assessment.state==='partial'||Object.values(coverage.periods).some(x=>x.insufficient>0)?'partial':'ok',
   message:'按固定规则生成独立周期研究分；未经收益验证，不是概率或正式合格候选。'};
 }
-export function selectHorizonView(index,{market,assessment,now=new Date(),horizon='short',minimum=70,stage='all',watchOnly=false,watchlist=[],query='',limit=6,longDataCurrent=true}={}){
+export function selectHorizonView(index,{market,assessment,now=new Date(),horizon='short',minimum=70,stage='all',watchOnly=false,watchlist=[],query='',limit=6,longDataCurrent=true,pauseForNews=()=>false}={}){
  const h=Object.hasOwn(HORIZONS,horizon)?horizon:'short',min=[0,70,80,90].includes(minimum)?minimum:70;
  const filters={minimum:min,stage,watchOnly:!!watchOnly,query:String(query||'')},meta={generatedAt:index?.generatedAt,version:index?.scoreVersion,priceDataThrough:index?.priceDataThrough};
  const base={state:'unavailable',message:'无法完成判断，评分数据尚未核验，不能解释为没有机会。',horizon:h,label:HORIZONS[h].label,filters,
@@ -85,8 +85,10 @@ export function selectHorizonView(index,{market,assessment,now=new Date(),horizo
   rows.sort((a,b)=>b.research.score-a.research.score||a.stock.symbol.localeCompare(b.stock.symbol));
   candidates[id]=rows;
   const ranked=rows.filter(x=>x.research.reviewCandidate),top=ranked[0];
+  const describeTop=row=>row?{symbol:row.stock.symbol,name:row.stock.name,score:row.research.score,confirmation:row.research.confirmation,invalidation:row.research.invalidation}:null;
+  const priority=top&&pauseForNews(top.stock.symbol)?describeTop(ranked.find(x=>!pauseForNews(x.stock.symbol))):undefined;
   base.overview.push({id,...HORIZONS[id],candidateCount:rows.length?ranked.length:null,scored:rows.length,total:base.coverage.poolSize,
-   top:top?{symbol:top.stock.symbol,name:top.stock.name,score:top.research.score,confirmation:top.research.confirmation,invalidation:top.research.invalidation}:null,
+   top:describeTop(top),...(priority===undefined?{}:{priorityTop:priority}),
    reason:top?(top.research.support?.[0]||top.research.reason):rows.length?'本周期暂无达到研究条件的候选':'本周期所需历史或财报不足'});
  }
  if(h==='long'&&!longDataCurrent)return {...base,state:'insufficient',message:longBlockedMessage};
@@ -96,7 +98,9 @@ export function selectHorizonView(index,{market,assessment,now=new Date(),horizo
  const matched=initial.filter(x=>(stage==='all'||x.stage.id===stage)&&(!watchOnly||watch.has(x.stock.symbol))
   &&(!q||(x.stock.name+' '+x.stock.symbol).toLowerCase().includes(q)));
  const cap=Math.max(1,Math.min(1200,Number.isInteger(limit)?limit:6)),filtered=min!==70||stage!=='all'||watchOnly||!!q;
+ const lead=matched[0]&&pauseForNews(matched[0].stock.symbol)
+  ?matched.find(row=>row.research.reviewCandidate&&!pauseForNews(row.stock.symbol))||null:undefined;
  return {...base,state:!all.length?'insufficient':!matched.length?(filtered?'filtered_empty':'empty'):'ready',
   message:!all.length?'该周期历史或必需财报不足，无法评分；不代表没有机会。':!matched.length?(filtered?'当前筛选没有匹配，可重置筛选。':'本次可评分范围暂无符合本周期研究条件的股票，可以继续等待。'):'按研究分排序，分数相同按代码排序；仍需核验条件与风险。',
-  rows:matched.slice(0,cap),totalMatches:matched.length,shownCount:Math.min(cap,matched.length),hasMore:matched.length>cap};
+  rows:matched.slice(0,cap),...(lead===undefined?{}:{lead}),totalMatches:matched.length,shownCount:Math.min(cap,matched.length),hasMore:matched.length>cap};
 }

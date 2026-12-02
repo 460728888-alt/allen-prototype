@@ -35,10 +35,10 @@ test('future and nonofficial evidence is discarded, conflicts stay pending',()=>
  assert.equal(impact(feed([item({url:'https://unrelated.example/article'})])).status,'none');
  assert.equal(normalizeNewsFeed(feed(undefined,{generatedAt:iso(clock+60_000)}),clock).state,'unavailable');
  assert.equal(impact(feed([item(),item({title:'另一个不同标题'})])).status,'watch');
- assert.equal(impact(feed([item(),item({id:'1262999999',kind:'review',title:'关于公司股票复牌的公告'})])).status,'watch');
+ assert.equal(impact(feed([item(),item({id:'1262999999',kind:'review',title:'关于公司股票撤销退市风险警示的公告'})])).status,'watch');
 });
 
-test('failed or out-of-order refresh keeps the last risk observable with no rank override',async()=>{
+test('failed or out-of-order refresh keeps a previously verified hold pending',async()=>{
  let time=clock,requests=0;
  const source=[feed(),null,feed([],{generatedAt:iso(clock-60_000)}),
   feed([],{generatedAt:iso(clock+44_000)})];
@@ -54,7 +54,7 @@ test('failed or out-of-order refresh keeps the last risk observable with no rank
  time+=15_000;
  await client.refresh(true);
  assert.equal(client.view().state,'unavailable');
- assert.equal(newsImpact(client.view(),'600036.SS').status,'watch');
+ assert.deepEqual([newsImpact(client.view(),'600036.SS').status,newsImpact(client.view(),'600036.SS').hold],['watch',true]);
  time+=15_000;
  await client.refresh(true);
  assert.equal(client.view().state,'unavailable');
