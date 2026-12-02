@@ -1,18 +1,14 @@
-name: Full personal Pages debug checks
+name: Real iPad buy reminder verification
 on:
   push:
-    branches: ['fix/full-debug-*']
-    paths: ['**/*.js', '**/*.mjs', '**/*.html', '**/*.css', 'data/**', '.github/workflows/full-debug.yml']
-  workflow_dispatch:
+    branches: ['fix/full-debug-buy-reminders-v1']
+    paths: ['.github/workflows/full-debug.yml']
 permissions:
   contents: read
-concurrency:
-  group: full-debug-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
-  debug:
+  live:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@v5
         with:
@@ -20,35 +16,52 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - name: Verify JavaScript and public snapshot consistency
-        run: |
-          set -euo pipefail
-          mkdir -p test-logs minute-evidence
-          if [[ ! -f data/buy-reminders.json ]]; then
-            node scripts/build-buy-reminders.mjs --initialize
-          fi
-          node scripts/build-buy-reminders.mjs
-          node --input-type=module -e 'import { readFileSync } from "node:fs"; console.log("BUY_REMINDER_BOOTSTRAP=" + readFileSync("data/buy-reminders.json").toString("base64"));'
-          git ls-files -z -- '*.js' '*.mjs' | xargs -0 -n1 node --check
-          node --test *.test.js 2>&1 | tee test-logs/unit.log
-          node scripts/debug-public-data.mjs | tee test-logs/public-snapshot.log
-          node scripts/build-forward-study.mjs | tee test-logs/forward-study.log
-      - name: Install Chromium and Simplified Chinese fonts
-        run: |
+      - run: |
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
-          npx playwright install --with-deps chromium
-          sudo apt-get install -y fonts-noto-cjk
-      - name: Check the research site and intraday chart
+          if ! command -v google-chrome >/dev/null; then npx playwright install chromium; fi
+      - name: Read the actual Pages homepage and notification feed
         run: |
-          set -euo pipefail
-          node scripts/browser-check.mjs | awk '!/^PERSONAL_PREVIEW_IMAGE /' | tee test-logs/browser.log
-          node scripts/minute-page-check.mjs | tee test-logs/minute.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: full-debug-evidence
-          path: |
-            test-logs/
-            test-results/
-            minute-evidence/
-          retention-days: 7
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { chromium } from 'playwright';
+          import { existsSync } from 'node:fs';
+          const base = 'https://460728888-alt.github.io/allen-prototype/';
+          const published = await (await fetch(base+'data/buy-reminders.json?verify='+Date.now())).json();
+          const source = 'https://raw.githubusercontent.com/460728888-alt/allen-prototype/refs/heads/news-feed/buy-review-notices.json';
+          const notices = await (await fetch(source+'?verify='+Date.now())).json();
+          assert.equal(published.marketGeneratedAt,notices.marketGeneratedAt);
+          assert.equal(notices.scoreGeneratedAt,published.scoreGeneratedAt);
+          assert.equal(notices.version,'buy-review-notices-1');
+          const browser = await chromium.launch(existsSync('/usr/bin/google-chrome') ? {executablePath:'/usr/bin/google-chrome'} : {});
+          try {
+            for (const [width,height] of [[1194,834],[1024,768],[390,844]]) {
+              const page = await browser.newPage({viewport:{width,height},hasTouch:true});
+              const errors=[];
+              page.on('pageerror',error=>errors.push(error.message));
+              await page.goto(base+'?proof='+Date.now()+'#buyReminders');
+              const panel = page.locator('#buyReminders');
+              const verdict = panel.locator('#buyReminderVerdict');
+              await verdict.waitFor();
+              const box = await verdict.boundingBox();
+              assert.ok(box && box.y+box.height<=height);
+              const summary = await panel.locator('.buy-reminder-summary').innerText();
+              assert.doesNotMatch(summary,/暂时无法判断买入条件/);
+              const tracking=published.ledger.records.filter(row=>row.state==='tracking'&&!row.pendingDate);
+              const ready=await panel.locator('[data-buy-alert-state="current"]').count();
+              if(!published.current.length)assert.equal(ready,0);
+              if(tracking.length){
+                const drawer=panel.locator('[data-buy-drawer="tracking"]');
+                if(await drawer.count()){
+                  await drawer.locator('summary').click();
+                  const first=drawer.locator('article').first();
+                  await first.waitFor();
+                  const code=await first.getAttribute('data-buy-alert-symbol');
+                  assert.ok(tracking.some(row=>row.symbol===code));
+                }
+              }
+              assert.deepEqual(errors,[]);
+              console.log('LIVE_BUY_REMINDERS='+JSON.stringify({width,height,summary:summary.replace(/\s+/g,' '),ready,tracking:tracking.length,notices:notices.ready.length,through:published.dataThrough}));
+              await page.close();
+            }
+          } finally {await browser.close()}
+          JS
