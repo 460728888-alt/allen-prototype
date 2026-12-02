@@ -481,7 +481,7 @@ function dossier(){
  const titleBlock=`<div class="archive-head dossier-head">
   <div>
    <h1>${esc(s.name||s.symbol)} <small class="stock-code">${esc(s.symbol)}</small></h1>
-   <p>${snapshotText}</p>
+   <p>${snapshotText}${!r && /^\d{6}\.(SS|SZ)$/.test(s.symbol)?' · <a class="dossier-universe-link" href="./universe.html?stock='+encodeURIComponent(s.symbol)+'">在星图查看关系</a>':''}</p>
    <p data-stock-price-audit>${esc(candidatePriceLabel(s))}${auditMismatch?' · '+esc(s.priceAudit.reason):''}</p>
   </div>
   ${controls}
@@ -869,4 +869,11 @@ window.addEventListener('storage',event=>{
 });
 try{local=createPersonalStore();saved()}catch(error){state.storeError=error.message;local={read(){throw error}}}
 liveNews.start();
-refresh(false).catch(error=>{$('#app').innerHTML=empty('无法完成判断',error.message);notice('数据初始化失败，不能解释为没有机会。',true)});
+const requestedStock=new URLSearchParams(location.search).get('stock');
+if(location.hash==='#dossier' && /^\d{6}\.(SS|SZ)$/.test(requestedStock??'')){
+ state.page='dossier';
+ state.stock=requestedStock;
+}
+refresh(false).then(()=>{
+ if(requestedStock&&state.stock===requestedStock&&!bySymbol(requestedStock))notice('当前股票池未覆盖这个代码，无法打开研究档案。',true);
+}).catch(error=>{$('#app').innerHTML=empty('无法完成判断',error.message);notice('数据初始化失败，不能解释为没有机会。',true)});
