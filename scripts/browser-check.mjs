@@ -226,7 +226,9 @@ try{
     const changed=sample.f.list.find(s=>s.symbol==='600036.SS'),rolling={...changed.levels,stop:changed.price+5,invalidation:changed.price+5};
     changed.levels=rolling;changed.structure={...changed.structure,stage:'结构失效',levels:rolling};changed.profile={...changed.profile,levels:rolling};
     const newer=companyFixture('600036.SS',changed.name,2);sample.f.researchBundles['600036.SS']=newer;sample.f.researchIndex.symbols['600036.SS'].bundleId=newer.bundleId;sample.f.researchIndex.eventItems=newer.announcements.items;
-    await navigate(page,'home');await page.locator('[data-refresh]').first().click();await page.locator('#notice').filter({hasText:/已读取/}).waitFor();assert.equal(await page.locator('.review-item').count(),2);assert.match(await page.locator('.review-panel').innerText(),/待设置/);
+    await navigate(page,'home');await page.locator('[data-refresh]').first().click();await page.locator('#notice').filter({hasText:/已读取/}).waitFor();
+    await page.locator('.home-followup > details').first().locator('summary').click();
+    assert.equal(await page.locator('.review-item').count(),2);assert.match(await page.locator('.review-panel').innerText(),/待设置/);
     const reviewed=await page.evaluate(()=>JSON.parse(localStorage.getItem('allen.personal.v1')));assert.deepEqual(reviewed.research.map(r=>r.original),twice.research.map(r=>r.original));assert.ok(reviewed.research.every(r=>r.status==='observing'));
     assert.match(await page.locator('.home-reminder').innerText(),/我的跟踪.*等原条件满足/s);
     await page.locator('.home-reminder [data-research-id]').click();await page.locator('#researchArchive').waitFor();await page.locator('[data-time="later"]').click();assert.match(await page.locator('#researchArchive .archive-grid > section > article:first-child > .pill').innerText(),/原结构继续跟踪/);
@@ -341,7 +343,7 @@ try{
     assert.match(await page.locator('.data-banner').innerText(),/数据版本不一致/);
     assert.equal(await page.locator('[data-horizon-card]').count(),0);
    }else{
-    await page.locator('.home-followup details').last().locator('summary').click();
+    await page.locator('.home-followup > details').last().locator('summary').click();
     assert.match(await page.locator('.event-radar').innerText(),/同一批发布/);
     assert.equal(await page.locator('.event-radar article.event').count(),0);
     assert.ok(await page.locator('[data-horizon-card]').count()>0);
