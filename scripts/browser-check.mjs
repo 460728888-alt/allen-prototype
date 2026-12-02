@@ -97,24 +97,64 @@ async function open(width,height,mode='active'){
 }
 async function navigate(page,id){await page.locator('nav [data-page="'+id+'"]').click()}
 async function geometry(page){const size=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(size.scroll<=size.width+2,JSON.stringify(size))}
+async function firstScreen(page, selector){
+ const box=await page.locator(selector).first().boundingBox(), viewport=page.viewportSize();
+ assert.ok(box&&box.y>=0&&box.y+box.height<=viewport.height+1,selector+' '+JSON.stringify(box));
+}
 async function screenshot(page,name){await page.screenshot({path:path.join(output,'screens',name+'.jpg'),type:'jpeg',quality:76,fullPage:true})}
+async function previewFold(page,name){
+ if(process.env.LAYOUT_PREVIEW!=='1')return;
+ await page.evaluate(()=>window.scrollTo(0,0));
+ const file=path.join(output,'screens',name+'-first-fold.jpg');
+ const jpeg=await page.screenshot({path:file,type:'jpeg',quality:68,fullPage:false});
+ const chunks=jpeg.toString('base64').match(/.{1,6000}/g)||[];
+ for(let i=0;i<chunks.length;i++)console.log('LAYOUT_JPEG '+name+' '+i+'/'+chunks.length+' '+chunks[i]);
+}
 async function choose(page){if(!await page.locator('[data-stock="600036.SS"]').count())await page.locator('#searchInput').fill('600036');await page.locator('[data-stock="600036.SS"]').first().click();await page.locator('#researchArchive').waitFor();await page.locator('#companyResearch[data-research-version]').waitFor()}
 try{
  for(const [width,height]of [[1194,834],[390,844],[1440,900]])for(const mode of ['active','failed','partial','empty','stale']){
   const sample=await open(width,height,mode),{context,page,errors,remote}=sample;
   try{
+   if(width===1194){
+    assert.equal(await page.evaluate(()=>scrollY),0);
+    for(const selector of ['.data-banner-coverage','#searchInput','[data-horizon="short"]','[data-horizon="medium"]','[data-horizon="long"]']){
+     await firstScreen(page,selector);
+    }
+    if(mode==='active')for(const selector of ['[data-lead-reason]','[data-lead-confirmation]','[data-lead-invalidation]','[data-lead-archive]']){
+     await firstScreen(page,selector);
+    }
+    if(mode==='failed')await firstScreen(page,'.horizon-empty');
+   }
    const text=await page.locator('#app').innerText();
    if(mode==='failed'){assert.match(text,/无法完成判断/);assert.ok(!/暂无符合.*结构观察/.test(text))}
    if(mode==='stale')assert.match(text,/数据过期|过期/);
    if(mode==='empty')assert.match(text,/暂无.*研究条件|没有.*候选|数据不足/);
    if(mode==='partial'){assert.match(text,/部分|失败|覆盖/);await page.locator('summary').filter({hasText:/失败原因/}).first().click();assert.match(await page.locator('#app').innerText(),/合成请求超时/)}
    await geometry(page);await screenshot(page,'home-'+mode+'-'+width);
+   if(mode==='failed'&&width===1194){
+    await navigate(page,'map');
+    const stages=await page.locator('.opportunity-map-stage-links').innerText();
+    assert.equal((stages.match(/未核验/g)||[]).length,5);
+    await geometry(page);
+   }
    if(mode==='active'){
+    if(width===390)await previewFold(page,'home-phone');
     assert.equal(await page.locator('.horizon-period').count(),3);
+    const middle=page.locator('[data-horizon="medium"]');
+    if(width===390)await middle.tap();
+    else {
+     await middle.focus();await page.keyboard.press('Enter');
+     assert.equal(await page.evaluate(()=>document.activeElement?.dataset.horizon),'medium');
+    }
+    assert.equal(await page.locator('.horizon-period-switch[aria-pressed="true"]').count(),1);
+    assert.equal(await middle.getAttribute('aria-pressed'),'true');
+    assert.match(await page.locator('#horizonAnnouncement').textContent(),/中期显示/);
     for(const period of ['short','medium','long']){
      await page.locator('[data-horizon="'+period+'"]').click();assert.equal(await page.locator('[data-horizon="'+period+'"]').getAttribute('aria-pressed'),'true');
-     await page.locator('[data-horizon-score]').first().click();await page.locator('#evidenceDialog').waitFor({state:'visible'});
+     const scoreButton=page.locator('[data-horizon-score]').first();
+     await scoreButton.click();await page.getByRole('dialog',{name:'研究证据'}).waitFor({state:'visible'});
      assert.match(await page.locator('#evidenceDialog').innerText(),/固定满分|计算依据/);assert.match(await page.locator('#evidenceDialog').innerText(),/不是上涨概率/);await page.keyboard.press('Escape');
+     assert.equal(await scoreButton.evaluate(el=>document.activeElement===el),true);
      await geometry(page);await screenshot(page,'horizon-'+period+'-'+width);
     }
     await page.evaluate(()=>{
@@ -128,7 +168,18 @@ try{
     await page.locator('[data-horizon-reset]').click();assert.equal(await page.locator('[data-horizon="long"]').getAttribute('aria-pressed'),'true');
     await page.locator('#horizonWatch').check();assert.match(await page.locator('#horizonResults').innerText(),/当前筛选没有匹配/);
     await page.locator('[data-horizon-reset]').click();await page.locator('[data-horizon="short"]').click();
-    await navigate(page,'map');await geometry(page);await screenshot(page,'map-'+width);await navigate(page,'home');await choose(page);await page.locator('svg.price-chart').waitFor();
+    await navigate(page,'map');await geometry(page);
+    assert.equal(await page.locator('.opportunity-map-stage-links a').count(),5);
+    assert.equal(await page.locator('.opportunity-lane').count(),5);
+    assert.equal(await page.locator('#opportunity-map-events .event-radar').count(),1);
+    if(width===1194)await previewFold(page,'map-ipad');
+    await screenshot(page,'map-'+width);await navigate(page,'home');await choose(page);await page.locator('svg.price-chart').waitFor();
+    assert.match(await page.locator('.dossier-brief').innerText(),/确认[\s\S]*失效/);
+    assert.equal(await page.locator('.dossier-cutoff time').innerText(),through);
+    const chartColumn=await page.locator('.dossier-chart-column').boundingBox(),priceColumn=await page.locator('.dossier-level-column').boundingBox();
+    if(width===390)assert.ok(priceColumn.y>=chartColumn.y+chartColumn.height-1);
+    else assert.ok(priceColumn.x>chartColumn.x+chartColumn.width);
+    if(width===1194)await previewFold(page,'dossier-ipad');
     const touch=width<=1194;
     assert.equal(await inspectCandle(page,'#researchArchive',-1,{touch}),through);
     assert.equal(await inspectCandle(page,'#researchArchive',0,{axis:true,touch}),dates.at(-60));
@@ -335,6 +386,7 @@ try{
  }finally{await sample.context.close()}
  const actual=await browser.newContext({viewport:{width:1194,height:834}});try{
   const page=await actual.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));await page.goto(base+prefix,{waitUntil:'networkidle'});await page.locator('#searchInput').waitFor();await geometry(page);
+  await previewFold(page,'real-home-ipad');
   const file=path.join(output,'screens','real-published-home.jpg');await page.screenshot({path:file,type:'jpeg',quality:72,fullPage:true});assert.deepEqual(errors,[]);console.log('PERSONAL_PREVIEW_IMAGE home '+fs.readFileSync(file).toString('base64'));results.push({case:'real-data-smoke',passed:true});
   if(published.generatedAt===dailySourceReview.marketGeneratedAt){
    assert.match(await page.locator('.data-banner').innerText(),/可判断 545/);

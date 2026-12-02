@@ -9,13 +9,45 @@ const array=x=>Array.isArray(x)?x:typeof x==='string'&&x?[x]:[];
 const list=(x,empty,limit=99)=>{const a=array(x).map(text).filter(Boolean).slice(0,limit);return a.length?'<ul>'+a.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>':'<p class="horizon-muted">'+esc(empty)+'</p>';};
 const phases=['trend','pullback','compression','trigger','follow','paused','invalid','stale','insufficient'];
 function options(items,value){return items.map(([id,label])=>'<option value="'+esc(id)+'"'+(String(id)===String(value)?' selected':'')+'>'+esc(label)+'</option>').join('');}
-function periodTile(item,view,blocked){
- item=item||{};
- const active=item.id===view.horizon,known=!blocked&&Number.isInteger(item.scored)&&item.scored>0;
- const top=known&&Number.isInteger(item.candidateCount)&&item.candidateCount>0&&item.top&&finite(item.top.score)?item.top:null;
- const evidence={short:'5 日规则仍在独立验证。',medium:'2025 年实测的三个持有期限均落后于同日对照。',long:'当时可得的历史财报与长周期结果仍待补齐。'};
- const heading=top?'<button class="horizon-top-stock" data-horizon-context="'+esc(item.id)+'" data-stock="'+esc(top.symbol)+'">'+esc(top.name||top.symbol)+' <span>'+esc(top.symbol)+'</span></button><b class="horizon-top-score">'+score(top.score)+'<small>／100 研究分</small></b>':'<strong class="horizon-no-top">'+esc(blocked?'暂停推荐关注':known?'暂无达到研究条件的候选':'数据或证据不足，暂不排名')+'</strong>';
- return '<article class="horizon-period'+(active?' is-active':'')+'"><button class="horizon-period-switch" data-horizon="'+esc(item.id)+'" aria-pressed="'+active+'"><b>'+esc(item.label)+'</b><span>'+esc(item.window||'')+'</span></button><div class="horizon-period-top">'+heading+'</div><p class="horizon-muted">'+esc(evidence[item.id]||'')+'</p><p class="horizon-period-reason">'+esc(blocked?'本次状态未通过核验，旧分数不作为当前推荐。':item.reason||'点击查看本周期研究条件。')+'</p>'+(top?'<dl class="horizon-period-conditions"><dt>等待确认</dt><dd>'+esc(top.confirmation||'条件尚未核验，暂不执行。')+'</dd><dt>复核／放弃</dt><dd>'+esc(top.invalidation||'失效条件未取得，暂不执行。')+'</dd></dl>':'')+'<div class="horizon-period-counts"><span>可评分 '+(blocked?'待核验':count(item.scored))+'／'+(blocked?'待核验':count(item.total))+'</span><span>关注候选 '+(blocked||!known?'未判定':count(item.candidateCount))+'</span></div></article>';
+function periodTile(item, view, blocked){
+ const active=item.id===view.horizon;
+ const countLabel=blocked?'暂停核验':!Number.isInteger(item.candidateCount)?'待评分':item.candidateCount+' 只待复核';
+ return '<article class="horizon-period'+(active?' is-active':'')+'">'+
+  '<button class="horizon-period-switch" id="horizon-period-'+esc(item.id)+'" data-horizon="'+esc(item.id)+'" aria-pressed="'+active+'">'+
+  '<span class="period-label"><b>'+esc(item.label)+'</b><small>'+esc(item.window||'')+'</small></span>'+
+  '<span class="period-count">'+esc(countLabel)+'</span></button></article>';
+}
+
+const periodEvidence={
+ short:'5 日规则正在积累独立验证结果。',
+ medium:'历史 20、40、60 日对照尚未显示优势。',
+ long:'长周期结果和当时可得的财报仍待补齐。'
+};
+
+function leadTrend(stock, drawTrend){
+ if(typeof drawTrend!=='function')return '';
+ const trend=drawTrend(stock);
+ return trend?'<div class="lead-trend">'+trend+'<small>近期收盘走势</small></div>':'';
+}
+
+function leadCard(row, view, drawTrend){
+ const s=row.stock||{},r=row.research||{},stage=row.stage||{};
+ const phase=phases.includes(stage.id)?stage.id:'paused';
+ const evidence=array(r.support).map(text).find(Boolean);
+ return '<article class="card horizon-card horizon-lead" data-horizon-card="'+esc(s.symbol)+'">'+
+  '<div class="horizon-lead-summary"><div class="lead-state"><span class="lead-label">'+(r.reviewCandidate?'优先复核':'当前研究')+
+  '</span><span class="pill '+phase+'">'+esc(stage.label||'阶段待核验')+'</span></div>'+
+  '<h3>'+esc(s.name||s.symbol)+'</h3><div class="lead-quote"><span>'+esc(s.symbol)+'</span><b>'+
+  (finite(s.price)?s.price.toFixed(2):'未核验')+'</b><span>参考价</span></div>'+
+  leadTrend(s,drawTrend)+'<p class="lead-audit" data-candidate-price-audit>'+esc(candidatePriceLabel(s))+'</p></div>'+
+  '<div class="horizon-lead-decision"><dl class="lead-conditions">'+
+  '<div data-lead-reason><dt>为什么关注</dt><dd>'+esc(r.reason||'研究理由未取得，等待核验。')+
+  (evidence?'<small class="lead-proof">'+esc(evidence)+'</small>':'')+'</dd></div>'+
+  '<div data-lead-confirmation><dt>还差什么</dt><dd>'+esc(r.confirmation||'确认条件未取得。')+'</dd></div>'+
+  '<div class="lead-risk" data-lead-invalidation><dt>何时放弃</dt><dd>'+esc(r.invalidation||'失效条件未取得。')+'</dd></div>'+
+  '</dl><div class="lead-actions"><button class="primary" data-lead-archive data-horizon-context="'+esc(view.horizon)+'" data-stock="'+
+   esc(s.symbol)+'">打开研究档案 ↗</button><button class="lead-score" data-horizon-score="'+esc(s.symbol)+
+  '" aria-label="'+esc((s.name||s.symbol)+' '+score(r.score)+'研究分，查看分项')+'">研究分 '+score(r.score)+' · 查看分项</button></div></div></article>';
 }
 function filters(view,disabled){
  const f=view.filters||{};
@@ -31,11 +63,23 @@ function emptyPanel(state,message){
  const [heading,body]=copy[state]||['名单暂不可读取','列表数据不完整，暂停展示，不填入虚构股票。'];
  return '<section class="horizon-empty" role="status"><h3>'+esc(heading)+'</h3><p>'+esc(message||body)+'</p>'+(message?'<small>'+esc(body)+'</small>':'')+'</section>';
 }
-export function renderHorizonHome(view){
+export function renderHorizonHome(view,{drawTrend}={}){
  const v={...(view&&typeof view==='object'?view:{}),state:['ready','unavailable','insufficient','empty','filtered_empty'].includes(view?.state)?view.state:'unavailable'};
  const blocked=v.state==='unavailable',disabled=blocked||v.state==='insufficient';
  const overview=Array.isArray(v.overview)?v.overview:[],rows=Array.isArray(v.rows)?v.rows:[],ready=v.state==='ready'&&rows.length>0;
- return '<section class="horizon-home" id="horizonHome"><div class="horizon-intro"><div><div class="eyebrow">ALLEN / 按周期发现与复核</div><h1>按你的持有周期，先看值得研究的股票</h1><p>先看为什么值得关注、还差什么，以及何时放弃。研究关注分不是上涨概率。</p></div><div class="horizon-batch"><span>评分数据截止</span><b>'+esc(v.indexMeta?.priceDataThrough||'待核验')+'</b><small>行情可判断 '+count(v.coverage?.priceUsable)+'／'+count(v.coverage?.poolSize)+'</small><button type="button" class="link" data-refresh>刷新数据</button></div></div><div class="horizon-overview" aria-label="三个研究周期">'+overview.map(item=>periodTile(item,v,blocked)).join('')+'</div>'+filters(v,disabled)+'<section class="horizon-list-section"><div class="horizon-list-heading"><div><h2>'+esc(v.label||'当前周期')+' · 研究关注清单</h2><p>分数只用于安排研究顺序，关注候选不等于已确认买点。</p></div>'+(!disabled?'<span>展示 '+count(v.shownCount)+'／'+count(v.totalMatches)+'</span>':'')+'</div><div id="horizonResults">'+(ready?'<div class="horizon-cards">'+rows.map(researchCard).join('')+'</div>':emptyPanel(v.state,v.message))+(ready&&v.hasMore?'<button class="horizon-more" data-horizon-more>显示更多股票</button>':'')+'</div></section><p class="horizon-footnote">只对本次覆盖范围作研究。正式合格候选仍未判定；研究分不改变原策略资格，也不生成个人仓位建议。</p></section>';
+ const rest=ready?rows.slice(1):[];
+ const current=overview.find(item=>item.id===v.horizon);
+ const resultCount=Number.isInteger(v.totalMatches)?count(v.shownCount)+'／'+count(v.totalMatches):'待核验';
+ return '<section class="horizon-home" id="horizonHome" aria-label="按周期研究机会">'+
+  '<div class="horizon-overview" role="group" aria-label="切换研究周期">'+overview.map(item=>periodTile(item,v,blocked)).join('')+'</div>'+
+  '<div class="horizon-list-heading"><div><h2>'+esc(v.label||'当前周期')+' · '+(ready?'研究关注':'研究状态')+'</h2>'+
+  '<p>'+esc(periodEvidence[v.horizon]||'选一个周期，查看对应证据。')+'</p></div>'+
+  (current&&!blocked?'<span>可评分 '+count(current.scored)+'／'+count(current.total)+'</span>':'')+'</div>'+
+  '<div id="horizonResults">'+(ready?leadCard(rows[0],v,drawTrend):emptyPanel(v.state,v.message))+
+  filters(v,disabled)+
+  (rest.length?'<div class="horizon-list-heading secondary-list-heading"><h3>同周期其他股票</h3><span>展示 '+resultCount+'</span></div><div class="horizon-cards">'+rest.map(researchCard).join('')+'</div>':'')+
+  (ready&&v.hasMore?'<button class="horizon-more" data-horizon-more>显示更多股票</button>':'')+
+  '</div><p class="horizon-footnote">研究关注分不是上涨概率。正式合格候选仍未判定。</p></section>';
 }
 export function renderScoreDetails({stock={},research={},horizon,label,indexMeta={}}={}){
  const parts=Array.isArray(research.components)?research.components.filter(p=>p&&typeof p==='object'&&!Array.isArray(p)):[];

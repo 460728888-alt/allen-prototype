@@ -136,13 +136,25 @@ function healthPanel(){
  (h.unattributedFailures||[]).map(f=>'<p>'+esc(f.message||f.code||'全局失败原因未保存')+'</p>').join('')+'</details></section>';
 }
 
-function banner(){
+function banner(compact=false){
  const a=state.assessment||{},c=a.coverage||state.status?.coverage||{},fail=a.batchMismatch?[]:[...(Array.isArray(state.status?.sourceFailures)?state.status.sourceFailures:[]),...(Array.isArray(state.status?.failures)?state.status.failures:[])];
  const batchAlert=state.status?.integrityReviewed?state.status.message:fail.find(f=>f.code==='repeated_open_batch')?.message;
  const quoteAlert=state.candidateAudit?.mismatch?state.status.sourceFailures?.find(f=>f.code==='independent_candidate_ohlc_mismatch')?.message:null;
- return '<section class="data-banner" role="status"><div class="row"><span class="pill '+esc(a.state)+'">'+esc(a.title||'数据待核验')+'</span><b>数据截止 '+esc(a.dataThrough||state.market.dataThrough||'未知')+'</b><span>应有完整日线 '+esc(a.expectedThrough||'未核验')+'</span></div><p>目标 '+n(c.targetRequested)+' · 股票池 '+n(c.poolSize)+' · 请求 '+n(c.requested)+' · 返回 '+n(c.returned)+' · 可判断 '+n(c.usable)+' · 请求失败 '+n(c.failed)+' · 过期 '+n(c.stale)+' · 不足 '+n(c.insufficient)+' · 未请求 '+n(c.notRequested)+' · 合格候选：未判定</p><p>'+esc(a.message||state.status?.message||'')+(c.fallback?' 当前为备用样本，不是全市场覆盖。':'')+'</p>'+
- (batchAlert?'<p class="warning">'+esc(batchAlert)+'</p>':'')+
- (quoteAlert?'<p class="warning">'+esc(quoteAlert)+'</p>':'')+'<details><summary>查看来源、更新时间和失败原因</summary><p>池来源 '+esc(c.poolSource||'未知')+'；本次尝试 '+esc(state.status?.attemptedAt||'尚未执行')+'；发布 '+esc(state.market.generatedAt||'尚未生成')+'</p>'+fail.slice(0,15).map(f=>'<p>'+esc(f.symbol||f.source||'数据源')+' · '+esc(f.code||'')+' · '+esc(f.message||f.reason||'未返回原因')+'</p>').join('')+'<p>GitHub工作日收盘后定时生成。“读取最新数据”只重新读取已发布文件，不是实时扫描。日历覆盖至 '+esc(state.calendar?.validThrough||'未核验')+'。</p></details>'+button('查看全部异常股票与获取过程','data-tool="health"','link')+'</section>';
+ const coverage='可判断 '+n(c.usable)+'／'+n(c.poolSize)+' · 请求失败 '+n(c.failed)+' · 不足 '+n(c.insufficient)+' · 过期 '+n(c.stale);
+ const fullCoverage='目标 '+n(c.targetRequested)+' · 股票池 '+n(c.poolSize)+' · 请求 '+n(c.requested)+' · 返回 '+n(c.returned)+' · '+coverage+' · 未请求 '+n(c.notRequested)+' · 合格候选：未判定';
+ const reason=esc(a.message||state.status?.message||'')+(c.fallback?' 当前为备用样本，不是全市场覆盖。':'');
+ return '<section class="data-banner'+(compact?' home-data-banner':'')+'" role="status"><div class="data-banner-summary"><div class="row">'+
+ '<span class="pill '+esc(a.state)+'">'+esc(a.title||'数据待核验')+'</span><b>数据截止 '+esc(a.dataThrough||state.market.dataThrough||'未知')+'</b>'+
+ (!compact?'<span>应有完整日线 '+esc(a.expectedThrough||'未核验')+'</span>':'')+'</div>'+
+ (compact?'<div class="home-data-actions">'+button('数据复核','data-tool="health"','home-health')+button('刷新数据','data-refresh','home-refresh')+'</div>':'')+'</div><p class="data-banner-coverage">'+(compact?coverage:fullCoverage)+'</p>'+
+ ((!compact||!a.canJudge||c.fallback)?'<p>'+reason+'</p>':'')+
+ (batchAlert?'<p class="warning">'+esc(batchAlert)+'</p>':'')+(quoteAlert?'<p class="warning">'+esc(quoteAlert)+'</p>':'')+
+ '<details><summary>查看来源、更新时间和失败原因</summary>'+
+ (compact?'<p>'+fullCoverage+'</p><p>应有完整日线 '+esc(a.expectedThrough||'未核验')+'。'+reason+'</p>':'')+
+ '<p>池来源 '+esc(c.poolSource||'未知')+'；本次尝试 '+esc(state.status?.attemptedAt||'尚未执行')+'；发布 '+esc(state.market.generatedAt||'尚未生成')+'</p>'+
+ fail.slice(0,15).map(f=>'<p>'+esc(f.symbol||f.source||'数据源')+' · '+esc(f.code||'')+' · '+esc(f.message||f.reason||'未返回原因')+'</p>').join('')+
+ '<p>按收盘后发布文件更新。交易日历覆盖至 '+esc(state.calendar?.validThrough||'未核验')+'。</p>'+
+ (compact?'':button('查看全部异常股票与获取过程','data-tool="health"','link'))+'</details></section>';
 }
 function mini(s){const rows=Array.isArray(s.miniHistory)?s.miniHistory:Array.isArray(s.history)?s.history.slice(-20):[];if(rows.some(r=>!r||!finite(r.close)||r.close<=0||r.missingSession))return '<p class="muted">历史含缺口，暂停连线。</p>';const p=rows.map(r=>r.close);if(p.length<2)return '';const lo=Math.min(...p),span=Math.max(...p)-lo||1;return '<svg class="mini-chart" viewBox="0 0 280 36" aria-label="已发布历史收盘示意"><polyline points="'+p.map((v,i)=>(8+i*264/(p.length-1)).toFixed(1)+','+(31-(v-lo)*26/span).toFixed(1)).join(' ')+'"/></svg>'}
 function card(s){
@@ -157,7 +169,9 @@ function renderHorizonArea(focusId=null){
  horizonComposing=false;
  const old=focusId?$('#'+focusId):null,start=old?.selectionStart,end=old?.selectionEnd,node=$('#horizonHome');
  if(!node){render();return}
- node.outerHTML=renderHorizonHome(horizonView());
+ const view=horizonView();
+ node.outerHTML=renderHorizonHome(view,{drawTrend:mini});
+ const announcement=$('#horizonAnnouncement');if(announcement)announcement.textContent=horizonAnnouncement(view);
  const next=focusId?$('#'+focusId):null;if(next){next.focus({preventScroll:true});if(next.type==='search'&&typeof start==='number')next.setSelectionRange(start,end)}
 }
 function currentHorizonResearch(r){
@@ -181,7 +195,7 @@ function attachHorizonResearch(){
 function archiveScorePanel(s,savedRecord){
  const r=s?.horizonResearch;if(s.data?.sourceIntegrity?.state==='quarantined')return '<section class="card compact archive-horizon"><h3>三周期研究分</h3><p class="warning">行情源异常，暂停展示评分。</p></section>';
  if(!r||r.version!=='horizon-research-1'||r.kind!=='unvalidated_research_score')return '<section class="card compact archive-horizon"><h3>三周期研究分</h3><p class="muted">'+(savedRecord?'这条原始记录未保存周期评分，不能事后补记。':'当前周期评分尚不可读取。')+'</p></section>';
- return '<section class="card compact archive-horizon"><h3>'+(savedRecord?'该次留档的周期评分':state.assessment?.canJudge?'三周期研究分':'已暂停的历史评分')+'</h3><p class="muted">生成 '+esc(r.generatedAt)+' · '+esc(r.version)+' · 研究排序，不是收益概率。</p><p class="muted">下方原研究卡仍按统一20日结构规则跟踪；不能把它的目标价当成长期目标，各周期条件需分别复核。</p><div class="row">'+Object.entries(HORIZONS).map(([h,v])=>'<button data-archive-horizon="'+h+'">'+v.label+' '+((savedRecord?validPeriod(r.periods?.[h],h):periodCurrent(r.periods?.[h],h,new Date()))?r.periods[h].score+'／100':'待评')+'</button>').join('')+'</div></section>';
+ return '<section class="card compact archive-horizon"><h3>'+(savedRecord?'该次留档的周期评分':state.assessment?.canJudge?'三周期研究分':'已暂停的历史评分')+'</h3><p class="muted">生成 '+esc(r.generatedAt)+' · '+esc(r.version)+' · 研究排序，不是收益概率。</p><p class="muted">原研究卡仍按统一20日结构规则跟踪；不能把它的目标价当成长期目标，各周期条件需分别复核。</p><div class="row">'+Object.entries(HORIZONS).map(([h,v])=>'<button data-archive-horizon="'+h+'">'+v.label+' '+((savedRecord?validPeriod(r.periods?.[h],h):periodCurrent(r.periods?.[h],h,new Date()))?r.periods[h].score+'／100':'待评')+'</button>').join('')+'</div></section>';
 }
 function showHorizonScore(symbol,archivedHorizon=null){
  let s,h,isSaved=false;
@@ -193,14 +207,58 @@ function showHorizonScore(symbol,archivedHorizon=null){
  $('#evidenceContent').innerHTML=renderScoreDetails({stock:s,research,horizon:h,label:HORIZONS[h].label,indexMeta:{version:s.horizonResearch.version,generatedAt:s.horizonResearch.generatedAt,priceDataThrough:s.dataThrough}});
  if(!$('#evidenceDialog').open)$('#evidenceDialog').showModal();
 }
+function horizonAnnouncement(view){
+ return view.state==='ready'?view.label+'显示 '+view.shownCount+' 只，符合当前筛选 '+view.totalMatches+' 只。':view.message;
+}
 function home(){
- return renderHorizonHome(horizonView())+banner()+'<div class="grid main"><section>'+search()+eventRadar(4)+'</section><aside>'+reviewPanel(4)+'<section class="card compact"><h3>事件线索是独立渠道</h3><p class="muted">公告索引不作为价格确认，也不直接增加周期研究分。</p>'+button('打开事件研究','data-tool="events"','link')+'</section><section class="card"><h3>检验评分是否有帮助</h3><p class="muted">新研究分尚未证明收益优势，原模型和策略验证记录继续保留。</p>'+button('查看验证与限制','data-page="validation"','link')+'</section></aside></div>';
+ const view=horizonView();
+ return '<div class="research-home"><div class="home-masthead"><div><h1>今日机会</h1></div>'+
+ '<section class="home-search" aria-label="搜索股票">'+search()+'</section></div>'+
+ banner(true)+'<p id="horizonAnnouncement" class="home-sr-only" role="status">'+esc(horizonAnnouncement(view))+'</p>'+
+ renderHorizonHome(view,{drawTrend:mini})+
+ '<div class="home-followup"><div>'+reviewPanel(4)+'</div><div>'+eventRadar(4)+'</div></div></div>';
 }
 function map(){
- const lanes=[['trend','上涨趋势'],['pullback','缩量回调'],['compression','收窄整理'],['trigger','突破触发·待确认'],['follow','后续验证']];
- const groups=new Map(lanes.map(([id])=>[id,[]]));for(const s of state.market.stocks){const p=stageOf(s,state.assessment);if(quality(s).canJudge&&(isObservation(s)||p.id==='trigger')&&groups.has(p.id))groups.get(p.id).push(s)}
+ const lanes=[
+  ['trend','上涨趋势','先核对回调前的上涨趋势。'],
+  ['pullback','缩量回调','复核回撤幅度与成交量。'],
+  ['compression','收窄整理','复核波动是否收窄、低点是否守住。'],
+  ['trigger','突破触发·待确认','核对收盘与量能，再观察能否守位。'],
+  ['follow','后续验证','对照当时的条件和后来结果。']
+ ];
+ const groups=new Map(lanes.map(([id])=>[id,[]]));
+ for(const stock of state.market.stocks){
+  const stage=stageOf(stock,state.assessment);
+  if(quality(stock).canJudge&&(isObservation(stock)||stage.id==='trigger')&&groups.has(stage.id))groups.get(stage.id).push(stock);
+ }
+ const canJudge=state.assessment?.canJudge===true;
+ const visible=[...groups.values()].reduce((total,stocks)=>total+stocks.length,0);
  const ended=state.saved.research.filter(r=>r.status==='invalidated'||r.status==='closed');
- return title('EVOLUTION / NONLINEAR','机会如何发展','阶段不是盈利进度')+'<p class="notice">允许倒退、暂停、过期和失效。原指标同时出现不等于已验证完整先后关系；事件证据与价格证据分开。</p>'+banner()+'<div class="lanes">'+lanes.map(([id,t],i)=>'<section class="lane"><div class="eyebrow">0'+(i+1)+'</div><h3>'+t+' · '+groups.get(id).length+'</h3>'+(groups.get(id).length?groups.get(id).slice(0,12).map(card).join(''):empty('等待核验','暂无当前可展示的候选。'))+(groups.get(id).length>12?'<p>更多股票请使用搜索查看。</p>':'')+'</section>').join('')+'</div><section class="card"><h2>失效、暂停与结束记录</h2>'+(ended.length?ended.map(r=>'<div class="list-row"><div><b>'+esc(r.name||r.symbol)+'</b><p>'+esc(r.id)+' · 原始截止 '+esc(r.dataThrough)+'</p></div>'+button('对照原始判断','data-research-id="'+esc(r.id)+'"','link')+'</div>').join(''):'<p class="muted">尚无本地结束记录，不代表历史没有失败。</p>')+'</section>'+search();
+ const displayCount=count=>canJudge?count+' 只':'未核验';
+ const stageLinks=lanes.map(([id,label])=>'<li><a href="#opportunity-stage-'+id+'"><span>'+esc(label)+'</span><strong>'+displayCount(groups.get(id).length)+'</strong></a></li>').join('');
+ const stagePanels=lanes.map(([id,label,hint])=>{
+  const stocks=groups.get(id),heading='opportunity-stage-'+id+'-heading';
+  return '<section class="opportunity-lane" id="opportunity-stage-'+id+'" aria-labelledby="'+heading+'">'+
+   '<div class="opportunity-lane-head"><div><h2 id="'+heading+'">'+esc(label)+'</h2><p>'+esc(hint)+'</p></div><b>'+displayCount(stocks.length)+'</b></div>'+
+   (stocks.length?'<div class="opportunity-lane-cards">'+stocks.slice(0,12).map(card).join('')+'</div>':
+    '<p class="opportunity-lane-empty">'+(canJudge?'本批可核验范围暂未匹配该阶段。':'数据未能完成判断，暂不统计该阶段。')+'</p>')+
+   (stocks.length>12?'<p class="opportunity-lane-empty">先显示 12 / '+stocks.length+' 只。<a href="#searchInput">搜索其他股票</a></p>':'')+'</section>';
+ }).join('');
+ const records='<section class="card opportunity-map-records"><h2>失效与结束记录</h2>'+
+  (ended.length?ended.map(r=>'<div class="list-row"><div><b>'+esc(r.name||r.symbol)+'</b> <span class="pill'+(r.status==='invalidated'?' invalid':'')+'">'+
+   (r.status==='invalidated'?'已失效':'已结束')+'</span><p>'+esc(r.id)+' · 原始截止 '+esc(r.dataThrough)+'</p></div>'+
+   button('对照原始判断','data-research-id="'+esc(r.id)+'"','link')+'</div>').join(''):
+   '<p class="muted">尚无本地结束记录，不代表历史没有失败。</p>')+'</section>';
+ return '<section class="opportunity-map" aria-labelledby="opportunity-map-title">'+
+  '<div class="opportunity-map-intro"><div><h1 id="opportunity-map-title">机会如何发展</h1><p>先核对当前阶段，再看下一项确认和何时放弃。结构可以等待、倒退、暂停、过期或失效。</p></div>'+
+  '<p class="opportunity-map-total"><strong>'+(canJudge?visible+' 只':'待核验')+'</strong><span>价格结构线索</span></p></div>'+
+  banner()+'<section class="opportunity-map-overview" aria-labelledby="opportunity-map-stages">'+
+  '<div class="opportunity-map-overview-head"><h2 id="opportunity-map-stages">本批阶段分布</h2><div class="opportunity-map-shortcuts"><a href="#searchInput">查找股票</a><a href="#opportunity-map-events">公告线索</a></div></div>'+
+  '<p>按当前可核验的日线归类。阶段不代表完整先后关系，也不对应上涨概率。</p>'+
+  '<ul class="opportunity-map-stage-links" aria-label="按当前阶段查看">'+stageLinks+'</ul></section>'+
+  '<div class="opportunity-map-body"><div class="opportunity-map-lanes">'+stagePanels+'</div><aside class="opportunity-map-sidebar" aria-label="查找与复核">'+
+  '<section class="card opportunity-map-search">'+search()+'</section>'+records+
+  '<div id="opportunity-map-events">'+eventRadar(3)+'</div></aside></div></section>';
 }
 function chart(s){
  if(s.data?.sourceIntegrity?.state==='quarantined')return empty('行情源异常，暂停显示 K 线','原始行情保留。待独立来源核验后再研究该批价格。');
@@ -255,9 +313,109 @@ function archiveView(){
  return {r,current,view,later,visible,a,e:evidence?explain(evidence,a,paused?null:visible):null};
 }
 function dossier(){
- const {r,current,view:s,later,visible,a,e}=archiveView();if(!s)return title('DOSSIER / LINK EVIDENCE','先选择一只股票')+search()+empty('尚未选择研究对象','从机会卡或搜索进入研究档案。');
- const stage=stageOf(s,a,visible),l=!r&&s.data?.sourceIntegrity?.state==='quarantined'?{}:r?.original?.levels||s.levels||{},canSave=quality(current).canJudge&&Array.isArray(state.detail?.history)&&state.detail.history.length>=60;
- return '<section id="researchArchive"><div class="archive-head"><div><div class="eyebrow">'+(r?'SAVED / 原始判断不可覆盖':'PUBLISHED / 尚未建立个人研究')+'</div><h1>'+esc(s.name||s.symbol)+' <small class="stock-code">'+esc(s.symbol)+'</small></h1><p>'+esc(r?'研究编号 '+r.id:'当前发布快照')+' · 数据截止 '+esc(s.dataThrough||'未知')+'</p><p data-stock-price-audit>'+esc(candidatePriceLabel(s))+(s.priceAudit?.state==='mismatch'?' · '+esc(s.priceAudit.reason):'')+'</p>'+(r?'<p>实际保存时间 '+esc(r.createdAt)+'，不是事后重建的预测。</p>':'')+'</div>'+(r?'<div class="timebar">'+button('当时判断','data-time="original" aria-pressed="'+!later+'"')+button('后来结果','data-time="later" aria-pressed="'+!!later+'"')+'</div>':button(state.saved.watchlist.includes(s.symbol)?'已在股票池':'加入股票池','data-watch="'+esc(s.symbol)+'"'))+'</div>'+archiveScorePanel(s,!!r)+'<div class="archive-grid"><section><article class="card compact"><span class="pill '+esc(stage.id)+'">'+esc(stage.label)+'</span><h2>价格、成交量与研究标记</h2>'+chart({...s,levels:l,chartKey:'daily:'+s.symbol+':'+(r?r.id+':'+(later?'later':'original'):'current')})+'<div class="chartkeys">'+button('① 回调依据','data-marker="pullback"')+button('② 收窄依据','data-marker="compression"')+button('③ 突破为何待确认','data-marker="breakout"')+'</div><small>来源 '+esc(source(s))+' · 此快照内的提供方历史日线，未保存的判断不事后补成预测。</small>'+fetchAudit(s)+'</article><article class="card compact"><h2>支持证据与疑点</h2><div class="facts">'+e.support.map(f=>'<div class="fact"><h3>'+esc(f.title)+'</h3><p>'+esc(f.text)+'</p><small>'+esc(f.date)+' · '+esc(f.formula)+'</small></div>').join('')+'</div><p class="warning">最重要的疑点：'+esc(e.doubt)+'</p></article><article class="card compact"><h2>'+esc(later?'后来追加的记录与结果':'当时保留的判断')+'</h2><p>'+esc(e.reason)+'</p>'+(r?(later?(r.events.length?r.events.map(v=>'<div class="event"><time>'+esc(v.at||v.createdAt)+' · '+esc(v.type)+'</time><p>'+esc(v.note||v.reason||v.message||'追加了一次真实观察')+'</p></div>').join(''):'<p class="muted">尚无后来记录，不推断成功或失败。</p>'):'<p class="muted">只展示最初快照，不混入后来笔记。当前记录状态请在后来结果查看。</p>'):'<p class="muted">保存后才创建独立编号，今天看到的历史图不能冒充当时预测。</p>')+'<form id="noteForm" class="note-form"><label for="noteText">追加证据、疑点或投资逻辑</label><textarea id="noteText" maxlength="4000" placeholder="记录来源、日期、支持与反面证据；只保存在此浏览器。"></textarea><button class="primary" data-save-note type="submit">追加笔记</button></form></article>'+companyPanel()+'</section><aside><article class="card compact"><div class="eyebrow">CONDITIONAL / STRUCTURAL REFERENCE</div><h2>等待什么，何时放弃</h2><p class="muted">'+esc(e.confirmation)+'</p><p class="warning">'+esc(e.invalidation)+'</p><dl class="levels">'+[['入场参考',l.entry],['突破参考',l.breakout],['原始失效参考',l.invalidation??l.stop],['止损条件参考',l.stop],['T1结构参考',l.target1],['T1风险收益比',l.rr1],['T2参考（未启用）',l.target2]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+fmt(v)+'</dd>').join('')+'</dl><small>此前20根完整日线不含判断日。T1＋1.5配置不兼容，合格候选未判定，T2未启用；目标价不是收益承诺。</small>'+button(r?'另建一条独立研究':'保存原始研究','data-save-research '+(!canSave?'disabled':''),'primary')+'<small>'+esc(canSave?'新机会新编号，旧条件不覆盖。':'当前数据不可判断，暂停新建；旧记录保留。')+'</small></article><article class="card compact"><h3>风险预算：待设置</h3><p class="muted">暂不生成个人仓位建议。止损参考不能保证退出价格；跳空、跌停、停牌、T+1与流动性可能增加损失。</p><p class="muted">当前概率未验证，不显示。价格变化、模拟结果与真实交易收益分别保留。</p>'+button('试算卖出情景','data-tool="fees"','link')+'</article><article class="card"><h3>设备留档与备份</h3><p class="muted">本地记录不上传，不自动跨设备同步。保存失败会明确提示。</p>'+button('打开备份与跟踪','data-page="library"','link')+'</article></aside></div></section>';
+ const {r,current,view:s,later,visible,a,e}=archiveView();
+ if(!s)return title('DOSSIER / LINK EVIDENCE','先选择一只股票')+search()+empty('尚未选择研究对象','从机会卡或搜索进入研究档案。');
+
+ const stage=stageOf(s,a,visible);
+ const l=!r&&s.data?.sourceIntegrity?.state==='quarantined'?{}:r?.original?.levels||s.levels||{};
+ const canSave=quality(current).canJudge&&Array.isArray(state.detail?.history)&&state.detail.history.length>=60;
+ const auditMismatch=s.priceAudit?.state==='mismatch';
+ const through=s.dataThrough?'<time datetime="'+esc(s.dataThrough)+'">'+esc(s.dataThrough)+'</time>':'未核验';
+ const controls=r
+  ?'<div class="timebar" aria-label="档案时间">'+button('当时判断','data-time="original" aria-pressed="'+!later+'"')
+   +button('后来结果','data-time="later" aria-pressed="'+!!later+'"')+'</div>'
+  :button(state.saved.watchlist.includes(s.symbol)?'已在股票池':'加入股票池','data-watch="'+esc(s.symbol)+'"');
+ const snapshotText=r?'研究编号 '+esc(r.id)+' · 实际保存时间 '+esc(r.createdAt):'当前发布快照';
+ const titleBlock=`<div class="archive-head dossier-head">
+  <div>
+   <h1>${esc(s.name||s.symbol)} <small class="stock-code">${esc(s.symbol)}</small></h1>
+   <p>${snapshotText}</p>
+   <p data-stock-price-audit>${esc(candidatePriceLabel(s))}${auditMismatch?' · '+esc(s.priceAudit.reason):''}</p>
+  </div>
+  ${controls}
+ </div>`;
+ const decision=`<section class="dossier-brief" aria-label="决策简报">
+  <article class="dossier-status">
+   <h2>${r?(later?'后来状态':'当时状态'):'当前状态'}</h2>
+   <p class="dossier-stage">${esc(stage.label)}</p>
+   <p>${esc(e.reason)}</p>
+   <p class="dossier-cutoff">数据截止 ${through}</p>
+  </article>
+  <article class="dossier-confirm">
+   <h2>确认条件</h2>
+   <p>${esc(e.confirmation)}</p>
+  </article>
+  <article class="dossier-invalidate">
+   <h2>失效条件</h2>
+   <p>${esc(e.invalidation)}</p>
+  </article>
+ </section>`;
+ const chartKey='daily:'+s.symbol+':'+(r?r.id+':'+(later?'later':'original'):'current');
+ const priceChart=`<article class="card compact dossier-chart">
+  <span class="pill ${esc(stage.id)}">${esc(stage.label)}</span>
+  <h2>价格、成交量与研究标记</h2>
+  ${chart({...s,levels:l,chartKey})}
+  <div class="chartkeys">${button('① 回调依据','data-marker="pullback"')}${button('② 收窄依据','data-marker="compression"')}${button('③ 突破为何待确认','data-marker="breakout"')}</div>
+  <small>来源 ${esc(source(s))} · 此快照内的提供方历史日线，未保存的判断不事后补成预测。</small>
+  ${fetchAudit(s)}
+ </article>`;
+ const facts=e.support.map(f=>`<div class="fact"><h3>${esc(f.title)}</h3><p>${esc(f.text)}</p><small>${esc(f.date)} · ${esc(f.formula)}</small></div>`).join('');
+ const evidence=`<article class="card compact dossier-evidence">
+  <h2>支持证据与疑点</h2>
+  <div class="facts">${facts}</div>
+  <p class="warning">最重要的疑点：${esc(e.doubt)}</p>
+ </article>`;
+ const levelRows=[
+  ['入场参考',l.entry],['突破参考',l.breakout],['原始失效参考',l.invalidation??l.stop],
+  ['止损条件参考',l.stop],['T1结构参考',l.target1],['T1风险收益比',l.rr1],['T2参考（未启用）',l.target2]
+ ].map(([label,value])=>`<dt>${label}</dt><dd>${fmt(value)}</dd>`).join('');
+ const levels=`<article class="card compact dossier-levels">
+  <h2>关键价位</h2>
+  <dl class="levels">${levelRows}</dl>
+  <small>此前20根完整日线不含判断日。T1＋1.5配置不兼容，合格候选未判定，T2未启用；目标价不是收益承诺。</small>
+  ${button(r?'另建一条独立研究':'保存原始研究','data-save-research '+(!canSave?'disabled':''),'primary')}
+  <small>${canSave?'新机会新编号，旧条件不覆盖。':'当前数据不可判断，暂停新建；旧记录保留。'}</small>
+ </article>`;
+ const timeline=r&&later&&r.events.length?r.events.map(v=>`<div class="event">
+  <time>${esc(v.at||v.createdAt)} · ${esc(v.type)}</time>
+  <p>${esc(v.note||v.reason||v.message||'追加了一次真实观察')}</p>
+ </div>`).join(''):'';
+ const archiveNote=!r?'保存后才创建独立编号，今天看到的历史图不能冒充当时预测。'
+  :later?'尚无后来记录，不推断成功或失败。':'只展示最初快照，不混入后来笔记。当前记录状态请在后来结果查看。';
+ const researchLog=`<article class="card compact dossier-log">
+  <h2>${later?'后来追加的记录与结果':'当时保留的判断'}</h2>
+  ${timeline||'<p class="muted">'+archiveNote+'</p>'}
+  <form id="noteForm" class="note-form">
+   <label for="noteText">追加证据、疑点或投资逻辑</label>
+   <textarea id="noteText" maxlength="4000" placeholder="记录来源、日期、支持与反面证据；只保存在此浏览器。"></textarea>
+   <button class="primary" data-save-note type="submit">追加笔记</button>
+  </form>
+ </article>`;
+ return `<section id="researchArchive">
+  ${titleBlock}
+  ${decision}
+  <div class="archive-grid">
+   <section class="dossier-chart-column">${priceChart}</section>
+   <aside class="dossier-level-column">${levels}</aside>
+   ${evidence}
+   <article class="card compact dossier-risk">
+    <h3>风险预算：待设置</h3>
+    <p class="muted">暂不生成个人仓位建议。止损参考不能保证退出价格；跳空、跌停、停牌、T+1与流动性可能增加损失。</p>
+    <p class="muted">当前概率未验证，不显示。价格变化、模拟结果与真实交易收益分别保留。</p>
+    ${button('试算卖出情景','data-tool="fees"','link')}
+   </article>
+   <div class="dossier-details">
+    ${archiveScorePanel(s,!!r)}
+    ${researchLog}
+    ${companyPanel()}
+   </div>
+   <article class="card dossier-backup">
+    <h3>设备留档与备份</h3>
+    <p class="muted">本地记录只保存在当前浏览器。保存失败会明确提示。</p>
+    ${button('打开备份与跟踪','data-page="library"','link')}
+   </article>
+  </div>
+ </section>`;
 }
 function library(){
  if(state.storeError)return empty('本地记录暂不可读',state.storeError+'。原数据未清空，请保留网站数据。');
@@ -332,7 +490,11 @@ function toolContent(){
 }
 function tools(){return title('RESEARCH TOOLS / KEEP THE ENTRANCES','全部研究工具','可用状态逐项公开')+'<p class="muted">本地记录、浏览器计算和公开数据文件可用；公司概况、财报关键值与公告索引已接入；完整财务分析、行业比较和AI仍需逐项验证。</p><div class="tool-grid">'+toolsList.map(([id,t,status])=>'<article class="card"><span class="pill">'+status+'</span><h3>'+t+'</h3>'+button('打开 ↗','data-tool="'+id+'"','link')+'</article>').join('')+'</div><div id="toolContent" style="margin-top:20px">'+toolContent()+'</div>'}
 function render(){
- document.querySelectorAll('nav [data-page]').forEach(b=>b.classList.toggle('selected',b.dataset.page===state.page));
+ document.querySelectorAll('nav [data-page]').forEach(b=>{
+  const active=b.dataset.page===state.page;
+  b.classList.toggle('selected',active);
+  if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+ });
  $('#app').innerHTML=(state.market.dataKind==='synthetic'?'<p class="test-label">合成测试数据 · 非真实行情或模型成绩</p>':'')+(state.storeError?'<p class="warning">本地记录暂不可读取：'+esc(state.storeError)+'；原数据未清空。</p>':'')+({home,map,dossier,library,validation,tools}[state.page]||home)();
  restoreCandleSelections($('#app'));
 }
@@ -380,7 +542,7 @@ async function change(fn,text){try{if(state.storeError)throw Error(state.storeEr
 bindCandleInspector();
 document.addEventListener('click',async event=>{
  const b=event.target.closest('button,[data-marker]');if(!b)return;const d=b.dataset;
- if(d.horizon&&Object.hasOwn(HORIZONS,d.horizon)){state.horizon=d.horizon;state.horizonLimit=6;renderHorizonArea();return}
+ if(d.horizon&&Object.hasOwn(HORIZONS,d.horizon)){state.horizon=d.horizon;state.horizonLimit=6;renderHorizonArea(b.id);return}
  if(d.horizonContext&&Object.hasOwn(HORIZONS,d.horizonContext))state.horizon=d.horizonContext;
  if(b.hasAttribute('data-horizon-reset')){state.horizonMinimum=70;state.horizonStage='all';state.horizonWatch=false;state.horizonQuery='';state.horizonLimit=6;renderHorizonArea();return}
  if(b.hasAttribute('data-horizon-more')){state.horizonLimit+=12;renderHorizonArea();return}
