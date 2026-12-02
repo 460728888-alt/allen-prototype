@@ -126,7 +126,10 @@ try{
     if(mode==='failed')await firstScreen(page,'.horizon-empty');
    }
    const text=await page.locator('#app').innerText();
-   if(mode==='failed'){assert.match(text,/无法完成判断/);assert.ok(!/暂无符合.*结构观察/.test(text))}
+   if(mode==='failed'){
+    assert.match(text,/无法完成判断/);assert.ok(!/暂无符合.*结构观察/.test(text));
+    assert.deepEqual(await page.locator('[data-period-result] strong').allInnerTexts(),['暂不判断','暂不判断','暂不判断']);
+   }
    if(mode==='stale')assert.match(text,/数据过期|过期/);
    if(mode==='empty')assert.match(text,/暂无.*研究条件|没有.*候选|数据不足/);
    if(mode==='partial'){assert.match(text,/部分|失败|覆盖/);await page.locator('summary').filter({hasText:/失败原因/}).first().click();assert.match(await page.locator('#app').innerText(),/合成请求超时/)}
@@ -138,6 +141,13 @@ try{
     await geometry(page);
    }
    if(mode==='active'){
+    const periodResults=await page.locator('[data-period-result] strong').allInnerTexts();
+    assert.equal(periodResults.length,3);
+    assert.ok(periodResults.every(name=>/^合成样本[甲乙]$/.test(name)),JSON.stringify(periodResults));
+    assert.equal(await page.locator('#advancedHorizon').getAttribute('open'),null);
+    assert.match(await page.locator('[data-lead-outcome]').innerText(),/先观察/);
+    assert.match(await page.locator('[data-lead-confirmation]').innerText(),/收盘达到.*元.*成交量/);
+    assert.match(await page.locator('[data-lead-invalidation]').innerText(),/元或以下.*放下/);
     if(width===390)await previewFold(page,'home-phone');
     assert.equal(await page.locator('.horizon-period').count(),3);
     const middle=page.locator('[data-horizon="medium"]');
@@ -149,6 +159,14 @@ try{
     assert.equal(await page.locator('.horizon-period-switch[aria-pressed="true"]').count(),1);
     assert.equal(await middle.getAttribute('aria-pressed'),'true');
     assert.match(await page.locator('#horizonAnnouncement').textContent(),/中期显示/);
+    if(width===1194){
+     await page.locator('[data-lead-archive]').click();
+     const result=page.locator('.dossier-brief');
+     await result.waitFor();
+     assert.match(await result.innerText(),/中期结论[\s\S]*继续观察走势[\s\S]*60 日均价/);
+     assert.match(await page.locator('.dossier-levels h2').innerText(),/短线结构价位/);
+     await navigate(page,'home');
+    }
     for(const period of ['short','medium','long']){
      await page.locator('[data-horizon="'+period+'"]').click();assert.equal(await page.locator('[data-horizon="'+period+'"]').getAttribute('aria-pressed'),'true');
      const scoreButton=page.locator('[data-horizon-score]').first();
@@ -157,6 +175,7 @@ try{
      assert.equal(await scoreButton.evaluate(el=>document.activeElement===el),true);
      await geometry(page);await screenshot(page,'horizon-'+period+'-'+width);
     }
+    await page.locator('#advancedHorizon summary').click();
     await page.evaluate(()=>{
      const node=document.getElementById('horizonQuery');
      node.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
@@ -175,6 +194,8 @@ try{
     if(width===1194)await previewFold(page,'map-ipad');
     await screenshot(page,'map-'+width);await navigate(page,'home');await choose(page);await page.locator('svg.price-chart').waitFor();
     assert.match(await page.locator('.dossier-brief').innerText(),/确认[\s\S]*失效/);
+    assert.match(await page.locator('.dossier-brief').innerText(),/收盘价.*元/s);
+    assert.ok(await page.locator('[data-dossier-outcome]').count());
     assert.equal(await page.locator('.dossier-cutoff time').innerText(),through);
     const chartColumn=await page.locator('.dossier-chart-column').boundingBox(),priceColumn=await page.locator('.dossier-level-column').boundingBox();
     if(width===390)assert.ok(priceColumn.y>=chartColumn.y+chartColumn.height-1);
@@ -205,9 +226,12 @@ try{
     const changed=sample.f.list.find(s=>s.symbol==='600036.SS'),rolling={...changed.levels,stop:changed.price+5,invalidation:changed.price+5};
     changed.levels=rolling;changed.structure={...changed.structure,stage:'结构失效',levels:rolling};changed.profile={...changed.profile,levels:rolling};
     const newer=companyFixture('600036.SS',changed.name,2);sample.f.researchBundles['600036.SS']=newer;sample.f.researchIndex.symbols['600036.SS'].bundleId=newer.bundleId;sample.f.researchIndex.eventItems=newer.announcements.items;
-    await navigate(page,'home');await page.locator('[data-refresh]').first().click();await page.locator('#notice').filter({hasText:/已读取/}).waitFor();assert.equal(await page.locator('.review-item').count(),2);assert.match(await page.locator('.review-panel').innerText(),/待设置/);
+    await navigate(page,'home');await page.locator('[data-refresh]').first().click();await page.locator('#notice').filter({hasText:/已读取/}).waitFor();
+    await page.locator('.home-followup > details').first().locator('summary').click();
+    assert.equal(await page.locator('.review-item').count(),2);assert.match(await page.locator('.review-panel').innerText(),/待设置/);
     const reviewed=await page.evaluate(()=>JSON.parse(localStorage.getItem('allen.personal.v1')));assert.deepEqual(reviewed.research.map(r=>r.original),twice.research.map(r=>r.original));assert.ok(reviewed.research.every(r=>r.status==='observing'));
-    await page.locator('.review-item [data-research-id]').first().click();await page.locator('#researchArchive').waitFor();await page.locator('[data-time="later"]').click();assert.match(await page.locator('#researchArchive .archive-grid > section > article:first-child > .pill').innerText(),/原结构继续跟踪/);
+    assert.match(await page.locator('.home-reminder').innerText(),/我的跟踪.*等原条件满足/s);
+    await page.locator('.home-reminder [data-research-id]').click();await page.locator('#researchArchive').waitFor();await page.locator('[data-time="later"]').click();assert.match(await page.locator('#researchArchive .archive-grid > section > article:first-child > .pill').innerText(),/原结构继续跟踪/);
     await page.locator('#companyResearch[data-research-version]').waitFor();assert.match(await page.locator('#companyResearch').innerText(),/合成公告版本2/);assert.equal(await page.locator('#companyResearch img').count(),0);
     assert.match(await page.locator('[data-filing-pdf]').getAttribute('href'),/1200000002\.PDF$/);assert.match(await page.locator('.filing-proof').innerText(),/尚未逐项对照原文/);
     await page.locator('[data-attach-research]').click();await page.locator('#notice').filter({hasText:/资料已追加|资料快照已追加/}).waitFor();
@@ -319,6 +343,7 @@ try{
     assert.match(await page.locator('.data-banner').innerText(),/数据版本不一致/);
     assert.equal(await page.locator('[data-horizon-card]').count(),0);
    }else{
+    await page.locator('.home-followup > details').last().locator('summary').click();
     assert.match(await page.locator('.event-radar').innerText(),/同一批发布/);
     assert.equal(await page.locator('.event-radar article.event').count(),0);
     assert.ok(await page.locator('[data-horizon-card]').count()>0);

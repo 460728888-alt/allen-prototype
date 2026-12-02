@@ -6,7 +6,8 @@ const stock={symbol:'600036.SS',name:'合成股票',price:10,dataThrough:'2026-1
 const v={state:'ready',horizon:'short',label:'短期',filters:{minimum:70,stage:'all'},indexMeta:{priceDataThrough:'2026-11-30'},coverage:{priceUsable:1,poolSize:2},overview:[{id:'short',label:'短期',window:'5—10个交易日',scored:1,total:2,candidateCount:1,top:{...stock,score:80,confirmation:'首屏确认条件',invalidation:'首屏放弃条件'}}],rows:[{stock,research:period,stage:{id:'compression',label:'整理待确认'}}],shownCount:1,totalMatches:1,hasMore:false};
 test('home renders named candidate, score detail entry, reasons and research boundaries',()=>{
  const h=renderHorizonHome(v);assert.match(h,/合成股票/);assert.match(h,/data-horizon-score="600036.SS"/);assert.match(h,/等待确认/);assert.match(h,/触发即复核/);
- assert.match(h,/研究关注分不是上涨概率/);assert.match(h,/正式合格候选仍未判定/);assert.match(h,/data-horizon-context="short"/);assert.match(h,/data-lead-archive/);assert.match(h,/data-lead-reason>[\s\S]*研究理由/);
+ assert.match(h,/研究分用于安排查看顺序/);assert.match(h,/data-lead-outcome>先观察，等收盘确认/);
+ assert.match(h,/data-period-result="short"><strong>合成股票/);assert.match(h,/<details id="advancedHorizon" class="horizon-filter-details">/);assert.match(h,/data-horizon-context="short"/);assert.match(h,/data-lead-archive/);assert.match(h,/data-lead-reason>[\s\S]*研究理由/);
  assert.match(h,/data-lead-confirmation>[\s\S]*等待确认/);assert.match(h,/data-lead-invalidation>[\s\S]*触发即复核/);
  assert.match(h,/role="group" aria-label="切换研究周期"/);assert.equal((h.match(/data-horizon-card="600036.SS"/g)||[]).length,1);
 });
