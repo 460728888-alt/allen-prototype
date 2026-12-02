@@ -1,0 +1,20 @@
+name: Intraday observation evidence
+on:
+  push:
+    branches: [fix/intraday-observation-evidence-v1]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test intraday-engine.test.js
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: mkdir -p minute-evidence && node scripts/minute-page-check.mjs
