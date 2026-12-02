@@ -1,0 +1,36 @@
+name: Private runner checks the actual published review journey
+on:
+  push:
+    branches: ['test/review-a11y-wcag']
+    paths: ['scripts/test-actual-public-review.mjs','.github/workflows/test-actual-public-review.yml']
+permissions:
+  contents: read
+jobs:
+  public-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    container: mcr.microsoft.com/playwright:v1.64.0-noble
+    env:
+      QA_DEPLOYED_SHA: e1a9653a22bb3651885b72a4c7c7eb58072953e2
+      QA_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Read the actual Pages site, search the ledger and verify mobile routes
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+          node scripts/test-actual-public-review.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-review-${{ matrix.browser }}
+          path: test-results/public-review-${{ matrix.browser }}/
+          retention-days: 7
