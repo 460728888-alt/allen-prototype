@@ -520,10 +520,10 @@ try{
  const waiting=await open(1194,834,'stale');try{
   const {page,f}=waiting;
   const marketBefore=f.requests['market.json'];
-  const firstStatus=page.waitForRequest(request=>new URL(request.url()).pathname.endsWith('/data/status.json'));
+  const firstStatus=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/data/status.json'));
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-  await firstStatus;
-  await page.waitForLoadState('networkidle');
+  await (await firstStatus).finished();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(f.requests['market.json'],marketBefore);
   const initialStatus=f.requests['status.json'];
   const next=fixture('active');
@@ -542,10 +542,10 @@ try{
  const mixed=await open(1194,834,'opportunities-stale');try{
   const {page,f}=mixed;
   const initial=f.requests['market.json'];
-  const reload=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/data/market.json'));
+  const reloading=['market.json','opportunities.json'].map(path=>page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/data/'+path)));
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-  await (await reload).finished();
-  await page.waitForLoadState('networkidle');
+  await Promise.all((await Promise.all(reloading)).map(response=>response.finished()));
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(f.requests['market.json'],initial+1);
   assert.match(await page.locator('#horizonResults').innerText(),/无法完成判断/);
   f.recoveredOpportunityIndex=true;
