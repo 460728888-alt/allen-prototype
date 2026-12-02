@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HORIZONS, OPPORTUNITY_VERSION } from './opportunity-index.js';
-import { buildBuyReminderFeed, isCurrentReminderFeed, validBuyReminderFeed } from './buy-reminder-feed.js';
+import { buildBuyReminderFeed, currentBuyConfirmations, isCurrentReminderFeed, validBuyReminderFeed } from './buy-reminder-feed.js';
 
 const day = '2026-12-02', at = '2026-12-02T07:20:00.000Z';
 const now = new Date('2026-12-02T07:35:00.000Z');
@@ -87,4 +87,11 @@ test('invalid on-disk history is preserved, a supplied alert cannot bypass sourc
     assert.equal(validBuyReminderFeed(corrupt), false);
     assert.throws(() => buildBuyReminderFeed(corrupt, sources));
   }
+});
+
+test('an earlier confirmation under same-day review cannot be sent again as a current alert', () => {
+  const item = {id:symbol + '@2026-11-27', name:'合成股票', symbol, breakout:10, invalidation:9,
+    confirmationDate:day, lastCheckedDate:day, state:'confirmed', pendingDate:null};
+  assert.equal(currentBuyConfirmations({records:[item]}, day).length, 1);
+  assert.deepEqual(currentBuyConfirmations({records:[{...item, pendingDate:day}]}, day), []);
 });

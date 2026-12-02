@@ -1,4 +1,5 @@
 import { advanceBuyReminders, validBuyReminderLedger } from './buy-reminders.js';
+import { calendarExpectation } from './lib/data-contract.js';
 import { OPPORTUNITY_VERSION, selectHorizonView } from './opportunity-index.js';
 
 export const BUY_REMINDER_FEED_VERSION = 'daily-buy-reminders-1';
@@ -11,7 +12,7 @@ const signalKeys = ['id', 'name', 'symbol', 'breakout', 'invalidation', 'confirm
 // An external reminder needs only today's first completed confirmation. The ledger retains older evidence.
 export function currentBuyConfirmations(ledger, dataThrough) {
   return ledger.records.filter(record => record.state === 'confirmed' &&
-    record.confirmationDate === dataThrough && record.lastCheckedDate === dataThrough)
+    record.confirmationDate === dataThrough && record.lastCheckedDate === dataThrough && record.pendingDate === null)
     .map(record => Object.fromEntries(signalKeys.map(key => [key, record[key]])))
     .sort((a, b) => a.id.localeCompare(b.id));
 }
@@ -48,7 +49,10 @@ export function buildBuyReminderFeed(previous, {status, market, opportunities, a
   const batch = {status, market, opportunities, assessment, now};
   if (previous && sameBatch(previous, batch)) return previous;
   const view = selectHorizonView(opportunities, {market, assessment, now, horizon: 'short', limit: 1});
-  if (!['empty','ready'].includes(view.state)) throw Error('收盘行情与短期评分无法核验，保留上次提醒档案');
+  const expected = calendarExpectation(calendar, now);
+  if (!expected.verified || expected.expected !== assessment?.expectedThrough || expected.expected !== market?.dataThrough ||
+      !(stamp(market?.generatedAt) >= Date.parse(expected.expected + 'T15:05:00+08:00')) ||
+      !(stamp(market?.generatedAt) <= now.getTime()) || !['empty','ready'].includes(view.state)) throw Error('收盘行情与短期评分无法核验，保留上次提醒档案');
   const feed = {schema: 1, version: BUY_REMINDER_FEED_VERSION, state: assessment.state,
     dataThrough: market.dataThrough, generatedAt: now.toISOString(), marketGeneratedAt: market.generatedAt,
     scoreGeneratedAt: opportunities.generatedAt};
