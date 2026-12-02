@@ -1,0 +1,53 @@
+name: Preview and verify the research desk layout
+on:
+  push:
+    branches: [test/stock-research-layout-2026-12-02]
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Syntax, unit and public data checks
+        run: |
+          set -euo pipefail
+          git ls-files -z -- '*.js' '*.mjs' | xargs -0 -n1 node --check
+          node --test *.test.js
+          node scripts/debug-public-data.mjs
+      - name: Set up the preinstalled Chrome browser
+        run: |
+          set -euo pipefail
+          google-chrome --version
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+          if [ -z "$(fc-list :lang=zh-cn family)" ]; then
+            sudo timeout 60s apt-get install -y --no-install-recommends fonts-noto-cjk || true
+          fi
+          fc-match :lang=zh-cn family
+      - name: Verify the first screen and existing interactions
+        run: |
+          set -euo pipefail
+          mkdir -p minute-evidence
+          for script in browser-check minute-page-check; do
+            node --input-type=module - "$script" <<'JS' | awk '!/^PERSONAL_PREVIEW_IMAGE /'
+          import {chromium} from 'playwright';
+          const launch = chromium.launch.bind(chromium);
+          chromium.launch = (settings) => launch({...settings, channel:'chrome'});
+          await import('./scripts/' + process.argv[2] + '.mjs');
+          JS
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-layout-screens
+          path: |
+            test-results/screens/
+            test-results/browser-results.json
+            minute-evidence/
+          retention-days: 7
