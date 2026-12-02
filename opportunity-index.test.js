@@ -77,3 +77,26 @@ test('overview presents the selected stock evidence, confirmation and invalidati
  const i=index();for(const x of i.items)Object.assign(x.research.periods.short,{support:['当期可核对证据'],confirmation:'本周期确认条件',invalidation:'本周期放弃条件'});
  const v=view(i),tile=v.overview.find(x=>x.id==='short');assert.equal(tile.reason,'当期可核对证据');assert.equal(tile.top.confirmation,'本周期确认条件');assert.equal(tile.top.invalidation,'本周期放弃条件');assert.equal(tile.top.symbol,v.rows[0].stock.symbol);
 });
+
+test('verified news changes the priority beyond the current page and preserves the scored order',()=>{
+ const i=index(),before=JSON.stringify(i);
+ const v=view(i,{limit:1,pauseForNews:symbol=>symbol==='600001.SS'});
+ assert.deepEqual(v.rows.map(row=>row.stock.symbol),['600001.SS']);
+ assert.equal(v.rows[0].research.score,80);
+ assert.equal(v.overview[0].top.symbol,'600001.SS');
+ assert.equal(v.overview[0].priorityTop.symbol,'600002.SS');
+ assert.equal(v.overview[0].candidateCount,2);
+ assert.equal(v.lead.stock.symbol,'600002.SS');
+ assert.equal(JSON.stringify(i),before);
+});
+
+test('all paused candidates remain visible and private filters never pull in a replacement from outside',()=>{
+ const all=view(index(),{pauseForNews:()=>true});
+ assert.equal(all.state,'ready');
+ assert.equal(all.lead,null);
+ assert.equal(all.overview[0].priorityTop,null);
+ assert.equal(all.totalMatches,2);
+ const filtered=view(index(),{watchOnly:true,watchlist:['600001.SS'],pauseForNews:symbol=>symbol==='600001.SS'});
+ assert.equal(filtered.lead,null);
+ assert.deepEqual(filtered.rows.map(row=>row.stock.symbol),['600001.SS']);
+});

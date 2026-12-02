@@ -1,4 +1,5 @@
 import {buildOpportunityIndex} from '../opportunity-index.js';
+import {NEWS_URL} from '../live-news.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -41,6 +42,10 @@ function fixture(mode='active'){
  const status={schema:1,state:'ok',attemptedAt:generatedAt,generatedAt,dataThrough:through,expectedThrough:through,coverage,failures:[],sourceFailures:[],message:'合成浏览器验收数据，不是实盘行情'};
  if(mode==='failed'){status.state='failed';Object.assign(coverage,{returned:0,usable:0,failed:2});status.failures=[{symbol:'SYNTHETIC',code:'timeout',message:'合成请求全部失败'}]}
  if(mode==='partial'){status.state='partial';Object.assign(coverage,{returned:1,usable:1,failed:1,observations:1});status.failures=[{symbol:'SYNTHETIC',code:'timeout',message:'合成请求超时'}];list.pop()}
+ if(mode==='news-change'){
+  const alternate=stock('600036.SS','合成样本乙');
+  list[1]={...alternate,symbol:'000001.SZ',code:'000001',exchange:'SHZ',detailPath:'data/stocks/000001.SZ.json'};
+ }
  if(mode==='quality'){
   status.state='partial';Object.assign(coverage,{targetRequested:32,poolSize:32,requested:32,returned:2,usable:1,failed:30,insufficient:1,observations:1});
   const conflict=list[0].history.at(-1);conflict.open=conflict.low-1;
@@ -68,12 +73,18 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base='http://127.0.0.1:'+server.address().port,browser=await chromium.launch({headless:true}),results=[];
 async function open(width,height,mode='active'){
  const context=await browser.newContext({viewport:{width,height},acceptDownloads:true,hasTouch:width<=1194});
- await context.addInitScript(({instant})=>{const NativeDate=Date;globalThis.Date=class extends NativeDate{constructor(...args){super(...(args.length?args:[instant]))}static now(){return instant}}},{instant});
+ await context.addInitScript(({instant})=>{const NativeDate=Date;globalThis.Date=class extends NativeDate{constructor(...args){super(...(args.length?args:[instant]))}static now(){return instant+(globalThis.__newsTestOffset||0)}}},{instant});
  const page=await context.newPage(),errors=[],remote=[];page.on('pageerror',error=>errors.push(error.message));
- page.on('request',request=>{const url=new URL(request.url());if(url.origin!==base||url.pathname.startsWith(prefix+'api/'))remote.push(request.url())});
+ page.on('request',request=>{const url=new URL(request.url());if(!url.href.startsWith(NEWS_URL+'?')&&(url.origin!==base||url.pathname.startsWith(prefix+'api/')))remote.push(request.url())});
  if(mode==='training-missing')await page.route('**/training-review.json*',route=>route.fulfill({status:503,json:{error:'synthetic-training-review-outage'}}));
  if(mode==='long-training-missing')await page.route('**/long-training-review.json*',route=>route.fulfill({status:503,json:{error:'synthetic-long-review-outage'}}));
- const f=fixture(mode);await page.route('**/data/**',async route=>{
+ const f=fixture(mode);
+ f.disclosures={schema:1,source:'巨潮资讯',state:'partial',generatedAt:new Date(instant-5_000).toISOString(),
+  markets:{sse:{state:'partial'},szse:{state:'partial'}},events:[]};
+ await page.route(url=>url.href.startsWith(NEWS_URL+'?'),route=>f.disclosures?
+  route.fulfill({json:f.disclosures,headers:{'access-control-allow-origin':'*'}}):
+  route.fulfill({status:503,headers:{'access-control-allow-origin':'*'}}));
+ await page.route('**/data/**',async route=>{
   const pathname=new URL(route.request().url()).pathname,key=pathname.slice(pathname.indexOf('/data/')+6);
   if(key==='history-study.json'&&mode==='study-missing')return route.fulfill({status:503,json:{error:'synthetic-study-outage'}});
   if(key==='opportunities.json'){
@@ -409,8 +420,43 @@ try{
   assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
   results.push({case:'independent-price-integrity-and-study',passed:true});
  }finally{await sample.context.close()}
+ const changed=await open(1194,834,'news-change');try{
+  const {page,f,errors,remote}=changed;
+  const lead=page.locator('[data-period-result="short"] strong');
+  const before=await lead.innerText();
+  assert.ok(['合成样本甲','合成样本乙'].includes(before));
+  const symbol=before==='合成样本甲'?'600036.SS':'000001.SZ';
+  const after=before==='合成样本甲'?'合成样本乙':'合成样本甲';
+  const official={id:'1234567890',symbol,kind:'risk',title:'关于公司股票被实施退市风险警示的公告',
+   sourceDate:through,observedAt:new Date(instant+1_000).toISOString(),
+   url:'https://static.cninfo.com.cn/finalpage/'+through+'/1234567890.PDF'};
+  f.disclosures={...f.disclosures,generatedAt:new Date(instant+2_000).toISOString(),events:[official]};
+  await page.evaluate(()=>{globalThis.__newsTestOffset=20_000});
+  await page.locator('button[data-refresh]').click();
+  await page.locator('#liveNewsHome [data-news-impact="review"]').first().waitFor();
+  assert.equal(await lead.innerText(),after);
+  assert.match(await page.locator('#liveNewsHome').innerText(),/复核|暂缓/);
+  assert.match(await page.locator('[data-news-priority="short"]').innerText(),/原先.*当前先看/);
+  await screenshot(page,'official-news-priority-ipad');
+  assert.ok(await page.locator('[data-horizon-card="'+symbol+'"]').count());
+  await page.locator('#searchInput').fill(symbol.slice(0,6));
+  await page.locator('#searchResults [data-stock="'+symbol+'"]').click();
+  await page.locator('#liveDossierNews').waitFor();
+  assert.match(await page.locator('#liveDossierNews').innerText(),/退市风险警示/);
+  await navigate(page,'home');
+  f.disclosures=null;
+  await page.evaluate(()=>{globalThis.__newsTestOffset=40_000});
+  await page.locator('button[data-refresh]').click();
+  await page.waitForFunction(()=>/待|未|失败/.test(document.querySelector('#liveNewsStatus')?.innerText??''));
+  assert.ok(await page.locator('#liveNewsHome').count());
+  assert.equal(await page.locator('#liveNewsHome [data-news-impact="review"]').count(),0);
+  assert.equal(await lead.innerText(),after);
+  assert.match(await page.locator('#liveNewsHome').innerText(),/继续暂缓/);
+  assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
+  results.push({case:'official-news-priority-change-and-failed-refresh',passed:true});
+ }finally{await changed.context.close()}
  const actual=await browser.newContext({viewport:{width:1194,height:834}});try{
-  const page=await actual.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));await page.goto(base+prefix,{waitUntil:'networkidle'});await page.locator('#searchInput').waitFor();await geometry(page);
+  const page=await actual.newPage(),errors=[];await page.route(url=>url.href.startsWith(NEWS_URL+'?'),route=>route.fulfill({status:503,headers:{'access-control-allow-origin':'*'}}));page.on('pageerror',error=>errors.push(error.message));await page.goto(base+prefix,{waitUntil:'networkidle'});await page.locator('#searchInput').waitFor();await geometry(page);
   await previewFold(page,'real-home-ipad');
   const file=path.join(output,'screens','real-published-home.jpg');await page.screenshot({path:file,type:'jpeg',quality:72,fullPage:true});assert.deepEqual(errors,[]);console.log('PERSONAL_PREVIEW_IMAGE home '+fs.readFileSync(file).toString('base64'));results.push({case:'real-data-smoke',passed:true});
   if(published.generatedAt===dailySourceReview.marketGeneratedAt){
