@@ -19,6 +19,7 @@ RULES = {
     "qtrade": "https://github.com/moyang11111/qtrade/blob/b8cf00efb11abfcc71a8d23b519b9b46994809a9/src/qtrade/strategy/rule/pullback_20d.py#L26-L60",
     "short_term_S01": "https://github.com/Leq2468/a-stock-short-term-backtest/blob/d15d162f34cfda77c77b491bd520e7aa740620bb/backtest_engine_v2.py#L192-L195",
     "short_term_S03": "https://github.com/Leq2468/a-stock-short-term-backtest/blob/d15d162f34cfda77c77b491bd520e7aa740620bb/backtest_engine_v2.py#L200-L205",
+    "jef_dual_ma": "https://github.com/jefxff/quant/blob/95d84070e28636a369b266f07583e7d6bba28416/src/quant/strategy/dual_ma.py#L38-L64",
     "t1_top10": "https://github.com/HanYang544/t1-stock-lab/blob/518739dc923e8accd225da18afaecc8e28f0dcdc/src/t1lab/real_backtest.py#L36-L93",
 }
 
@@ -73,6 +74,7 @@ def signals(row, feature_names, prices):
     return {
         "allen": f["ret20"] > 0 and f["ret5"] <= 0 and f["volume5vs20"] <= .90 and f["range5vs20"] <= .65,
         "ai_stock": f["ret20"] > 0 and f["aboveMa20"] > 0,
+        "jef_dual_ma": ma20 > ma60,
         "qtrade": last > ma60 and .15 <= drawdown <= .40 and mean(volume[-5:]) / vol20 < .70
         and ma60 >= mean(close[:60]),
         "short_term_S01": ma5 > ma10 > ma20 and last > max(high[-21:-1]) and volume[-1] > vol20 * 1.3,
@@ -153,6 +155,9 @@ def main():
     day_ids = json.dumps([r["id"] for r in core],ensure_ascii=False,separators=(",",":")).encode()
     assert len(core) == 6944 and digest(day_ids) == COHORT_SHA
     observed = {}
+    examined_dates = sorted({row["date"] for row in core})
+    challenge_days = {examined_dates[i] for i in (0, len(examined_dates)//2, len(examined_dates)-1)}
+    causal_checks = 0
     common, exclusions = [], 0
     selected = {name:[] for name in RULES}
     for row in core:
@@ -167,7 +172,20 @@ def main():
         if prices is None:
             exclusions += 1
             continue
-        for name, match in signals(row,dataset["protocol"]["featureNames"],prices).items():
+        decisions = signals(row,dataset["protocol"]["featureNames"],prices)
+        if when in challenge_days:
+            changed = {"byDate": {
+                date:({**bar, "open":bar["open"]*3, "high":bar["high"]*3, "low":bar["low"]*3,
+                       "close":bar["close"]*3, "volume":bar["volume"]*3}
+                      if date > when and all(type(bar.get(field)) in (int,float)
+                                             for field in ("open","high","low","close","volume")) else bar)
+                for date,bar in raw.items()
+            }, "actions":by_symbol[symbol]["actions"]}
+            before = price_window(changed,days[offset-79:offset+1],when,80)
+            assert before == prices
+            assert decisions == signals(row,dataset["protocol"]["featureNames"],before)
+            causal_checks += 1
+        for name, match in decisions.items():
             if match:
                 selected[name].append(row)
         common.append(row)
@@ -200,6 +218,7 @@ def main():
         "datasetSha256":DATASET_SHA,"seriesSha256":series_digest,"cohortSha256":COHORT_SHA,
         "originalStockDays":len(core), "commonStockDays":len(common), "commonDates":len(baseline),
         "missingCompleteComparableHistory":exclusions,
+        "futurePriceMutationChecks":causal_checks,
         "afterCloseSignal":True, "entry":"next_session_open", "exit":"fifth_session_close",
         "assumedPerSideBps":15, "executabilityVerified":False, "finalTestOpened":False,
         "top10PointInTimeRanks":top10_candidates_from_past, "top10OutcomesMissingWithoutReplacement":missing_top10,
