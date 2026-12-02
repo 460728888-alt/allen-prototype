@@ -342,15 +342,64 @@ function updateLiveNews(){
  const dossierPanel=$('#liveDossierNews');
  if(dossierPanel)replaceNewsHtml(dossierPanel,newsItem(state.stock,newsImpact(feed,state.stock)));
 }
-function home(){
+const homeShell = '<div class="research-home flagship-home"><div id="homeNotices"></div>'+
+ '<div class="home-fold"><section id="homeUniverse" data-home-universe aria-label="A股星图">'+
+ '<div class="home-atlas-loading"><h1>A股星图</h1><p role="status">正在核对样本、行情日期和关系来源…</p>'+
+ '<a href="./universe.html">打开完整星图 ↗</a></div></section>'+
+ '<aside id="homeDecisions" aria-label="今日研究"><p class="muted" role="status">正在读取买前提醒和行情状态…</p></aside>'+
+ '</div><div id="homeResearch"></div></div>';
+let homeAtlas=null;
+
+function prepareHome() {
+ let host=$('#homeUniverse');
+ if(host)return host;
+ $('#app').innerHTML=homeShell;
+ host=$('#homeUniverse');
+ const instance={host,dispose:null};
+ homeAtlas=instance;
+ import('./home-universe.js').then(({mountHomeUniverse})=>{
+  if(homeAtlas===instance && host.isConnected)
+   instance.dispose=mountHomeUniverse(host);
+ }).catch(()=>{
+  if(homeAtlas!==instance || !host.isConnected)return;
+  host.dataset.state='error';
+  const message=host.querySelector('[role="status"]');
+  if(message)message.textContent='星图组件暂不可用，仍可使用买前提醒和个股搜索。';
+ });
+ return host;
+}
+
+function leaveHome() {
+ const instance=homeAtlas;
+ homeAtlas=null;
+ instance?.dispose?.();
+}
+
+function syncHomeBatch(host) {
+ const status=state.status;
+ const marketState=state.market.dataKind==='synthetic'?'synthetic':
+  !status?'loading':state.assessment?.canJudge && ['ok','partial'].includes(status.state)?status.state:'unverified';
+ const marketGeneratedAt=state.market.generatedAt||'', dataThrough=state.market.dataThrough||'';
+ const expectedThrough=state.assessment?.expectedThrough||'';
+ const changed=host.dataset.homeMarketState!==marketState || host.dataset.marketGeneratedAt!==marketGeneratedAt ||
+  host.dataset.dataThrough!==dataThrough || host.dataset.expectedThrough!==expectedThrough;
+ if(!changed)return;
+ Object.assign(host.dataset,{homeMarketState:marketState,marketGeneratedAt,dataThrough,expectedThrough});
+ homeAtlas?.dispose?.refresh?.();
+}
+
+function renderHome(notices) {
+ const host=prepareHome();
+ syncHomeBatch(host);
+ $('#homeNotices').innerHTML=notices;
+ $('#homeDecisions').innerHTML=buyPanel.markup(buyReminderInputs())+
+  '<section class="home-search" aria-label="搜索股票">'+search()+'</section>'+banner(true);
  const view=horizonView();
- return '<div class="research-home"><div class="home-masthead"><div><h1>今日结论</h1></div>'+
- '<section class="home-search" aria-label="搜索股票">'+search()+'</section></div>'+
- buyPanel.markup(buyReminderInputs())+banner(true)+'<aside id="liveNewsHome" class="live-news" aria-live="polite">'+homeNewsMarkup(view,liveNews.view())+'</aside>'+
- trackingReminder()+'<p id="horizonAnnouncement" class="home-sr-only" role="status">'+esc(horizonAnnouncement(view))+'</p>'+
- horizonMarkup(view)+
- '<div class="home-followup"><details class="card compact"><summary>查看全部跟踪</summary>'+reviewPanel(4)+
- '</details><details class="card compact"><summary>查看公告线索</summary>'+eventRadar(4)+'</details></div></div>';
+ $('#homeResearch').innerHTML=trackingReminder()+
+  '<p id="horizonAnnouncement" class="home-sr-only" role="status">'+esc(horizonAnnouncement(view))+'</p>'+horizonMarkup(view)+
+  '<aside id="liveNewsHome" class="live-news" aria-live="polite">'+homeNewsMarkup(view,liveNews.view())+'</aside>'+
+  '<div class="home-followup"><details class="card compact"><summary>查看全部跟踪</summary>'+reviewPanel(4)+
+  '</details><details class="card compact"><summary>查看公告线索</summary>'+eventRadar(4)+'</details></div>';
 }
 function map(){
  const lanes=[
@@ -660,7 +709,13 @@ function render(){
   b.classList.toggle('selected',active);
   if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
  });
- $('#app').innerHTML=(state.market.dataKind==='synthetic'?'<p class="test-label">合成测试数据 · 非真实行情或模型成绩</p>':'')+(state.storeError?'<p class="warning">本地记录暂不可读取：'+esc(state.storeError)+'；原数据未清空。</p>':'')+({home,map,dossier,library,validation,tools}[state.page]||home)();
+ const notices=(state.market.dataKind==='synthetic'?'<p class="test-label">合成测试数据 · 非真实行情或模型成绩</p>':'')+(state.storeError?'<p class="warning">本地记录暂不可读取：'+esc(state.storeError)+'；原数据未清空。</p>':'');
+ if(state.page==='home'){
+  renderHome(notices);
+ }else{
+  leaveHome();
+  $('#app').innerHTML=notices+({map,dossier,library,validation,tools}[state.page])();
+ }
  const chartModal=$('#stockChartFocus'),newChart=$('#dailyKlineSlot [data-stock-chart]');
  if(chartModal?.open){
   const body=chartModal.querySelector('.stock-chart-focus-body'),previous=body.firstElementChild;
@@ -876,6 +931,18 @@ if(location.hash==='#dossier' && /^\d{6}\.(SS|SZ)$/.test(requestedStock??'')){
  state.page='dossier';
  state.stock=requestedStock;
 }
+if(state.page==='home')syncHomeBatch(prepareHome());
 refresh(false).then(()=>{
+ if(state.page==='home' && location.hash==='#buyReminders')
+  $('#buyReminderVerdict')?.scrollIntoView({block:'start'});
  if(requestedStock&&state.stock===requestedStock&&!bySymbol(requestedStock))notice('当前股票池未覆盖这个代码，无法打开研究档案。',true);
-}).catch(error=>{$('#app').innerHTML=empty('无法完成判断',error.message);notice('数据初始化失败，不能解释为没有机会。',true)});
+}).catch(error=>{
+ const problem=empty('无法完成判断',error.message);
+ if(state.page==='home'){
+  const host=prepareHome();
+  host.dataset.homeMarketState='unverified';
+  homeAtlas?.dispose?.refresh?.();
+  $('#homeDecisions').innerHTML=problem;
+ }else $('#app').innerHTML=problem;
+ notice('数据初始化失败，无法完成判断。',true);
+});

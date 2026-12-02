@@ -323,3 +323,44 @@
 .opportunity-map-stage-links a .stage-distribution {display:block;flex:0 0 100%;grid-column:1 / -1;width:100%;height:5px;margin-top:3px;background:#d9e3eb;border-radius:4px;overflow:hidden}
 .opportunity-map-stage-links a .stage-distribution i {display:block;height:100%;background:#28687f}
 .opportunity-map-stage-links a:has(.stage-distribution) {display:grid;grid-template-columns:1fr auto;align-content:center}
+
+/* The first screen pairs the market map with the user's current research decision. */
+.flagship-home .home-fold {display:grid;grid-template-columns:minmax(0,1.9fr) minmax(290px,1fr);align-items:start;gap:clamp(12px,1.6vw,22px)}
+#homeUniverse,#homeDecisions,#homeResearch {min-width:0}
+#homeUniverse {position:relative;scroll-margin-top:12px}
+.home-atlas-loading {min-height:330px;display:grid;align-content:center;justify-items:start;padding:clamp(22px,4vw,48px);background:#102636;color:#f5f8fa;border-radius:16px}
+.home-atlas-loading h1 {margin:0;color:#f5f8fa}
+.home-atlas-loading p {margin:8px 0 16px;color:#c3d6e0}
+.home-atlas-loading a {color:#bce9df;text-underline-offset:4px}
+#homeDecisions {display:grid;align-content:start;gap:10px}
+#homeDecisions>.buy-reminders,#homeDecisions>.home-data-banner {margin:0}
+#homeDecisions .buy-reminder-summary {display:block}
+#homeDecisions .buy-reminder-summary>small {display:block;margin-top:3px}
+#homeDecisions .buy-reminder-summary h2 {font-size:clamp(18px,2vw,24px)}
+#homeDecisions .home-search .search {margin:0;padding:9px 13px}
+#homeDecisions .home-search .search:has(input:placeholder-shown) small {display:none}
+#homeDecisions .home-search .search-results:not(:empty) {max-height:235px;overflow:auto}
+#homeDecisions .data-banner-summary {align-items:start}
+#homeDecisions .home-data-banner>.warning {margin:5px 0;padding:5px 8px}
+#homeDecisions .home-data-banner {padding:9px 13px}
+#homeResearch {margin-top:clamp(14px,2vw,26px)}
+#homeResearch>.horizon-home {margin-top:0}
+#homeResearch>.live-news {margin:16px 0 0}
+#buyReminderVerdict {scroll-margin-top:16px}
+@media (max-width:859px){
+ .flagship-home .home-fold {grid-template-columns:minmax(0,1fr)}
+ #homeDecisions {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ #homeDecisions>.home-data-banner {grid-column:1 / -1}
+}
+@media (max-width:650px){
+ .shell:has(.flagship-home)>header {display:grid;grid-template-columns:auto 1fr;gap:5px 8px;padding:8px 12px}
+ .shell:has(.flagship-home)>header .brand {font-size:23px}
+ .shell:has(.flagship-home)>header .brand span {font-size:11px;margin-left:6px}
+ .shell:has(.flagship-home)>header .demo {grid-column:2;grid-row:1;justify-self:end;text-align:right;font-size:10px}
+ .shell:has(.flagship-home)>header nav {grid-row:2;grid-column:1 / -1;display:flex;flex-flow:row nowrap;overflow:auto;max-width:100%;gap:2px;scrollbar-width:thin}
+ .shell:has(.flagship-home)>header nav>* {flex:0 0 auto;padding:7px;min-height:44px}
+ main:has(.flagship-home) {padding:10px 10px 18px}
+ .flagship-home .home-fold {gap:10px}
+ #homeDecisions {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ .home-atlas-loading {min-height:245px}
+}

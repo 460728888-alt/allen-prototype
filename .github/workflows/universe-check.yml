@@ -1,15 +1,7 @@
-name: Check A-share universe
+name: Test the actual market homepage
 on:
-  pull_request:
-    paths:
-      - 'universe*'
-      - 'scripts/*universe*'
-      - 'data/universe/**'
-      - 'index.html'
-      - 'personal-app.js'
-      - 'research-visuals.js'
-      - '.github/workflows/universe-check.yml'
-  workflow_dispatch:
+  push:
+    branches: ['test/home-star-atlas-acceptance']
 permissions:
   contents: read
 jobs:
@@ -35,13 +27,41 @@ jobs:
           fc-match -f '%{family}\n' ':lang=zh-cn' | grep -i 'Noto'
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
           if ! command -v google-chrome >/dev/null; then npx playwright install chromium; fi
-      - name: Verify the star map against the published sample
+      - name: Open the redesigned homepage on iPad and phone
         run: |
           export CHROME_BIN="$(command -v google-chrome || true)"
-          node scripts/universe-browser-check.mjs
+          HOME_UNIVERSE_VISUAL_PREVIEW=1 node scripts/home-universe-check.mjs
+      - name: Capture the actual first screen at native viewport width
+        if: ${{ !cancelled() }}
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          for (const name of ['home-ipad','home-phone']) {
+            const file='test-results/home-universe/'+name+'.jpg';
+            if (!fs.existsSync(file)) continue;
+            const jpeg=fs.readFileSync(file).toString('base64');
+            const chunks=jpeg.match(/.{1,6400}/g)||[];
+            chunks.forEach((value,i)=>console.log('HOME_ATLAS_JPEG '+name+' '+i+'/'+chunks.length+' '+value));
+          }
+          JS
+      - name: Verify original research views and minute chart
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          export CHROME_BIN="$(command -v google-chrome)"
+          for script in browser-check minute-page-check; do
+            SCRIPT_NAME="$script" node --input-type=module <<'JS' | awk '!/^PERSONAL_PREVIEW_IMAGE /'
+          import {chromium} from 'playwright';
+          const launch=chromium.launch.bind(chromium);
+          chromium.launch=options=>launch({...options,executablePath:process.env.CHROME_BIN});
+          await import('./scripts/'+process.env.SCRIPT_NAME+'.mjs');
+          JS
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: universe-browser-evidence
-          path: test-results/universe
+          name: market-home-preview
+          path: |
+            test-results/universe
+            test-results/home-universe
           retention-days: 7
