@@ -119,7 +119,7 @@ export function createUniverseGraph(canvas, callbacks = {}) {
   let maxMetric=0, width=0, height=0, pixelRatio=1, baseScale=1, zoom=1, cx=0, cy=0;
   let frame=0, dead=false, lastView='', pulseStart=-Infinity, pulseKey='', hovering=null, hits=[];
   const touches=new Map(), motion=window.matchMedia('(prefers-reduced-motion: reduce)');
-  let dragged=false, lastPointer=null, edgeHits=[];
+  let dragged=false, lastPointer=null, edgeHits=[], labelHits=[];
   const controller=new AbortController(), listen=(target,type,fn,opts={})=>
     target.addEventListener(type,fn,{...opts,signal:controller.signal});
   const project=(x,y)=>({x:(x-cx)*baseScale*zoom+width/2,y:(y-cy)*baseScale*zoom+height/2});
@@ -273,7 +273,8 @@ export function createUniverseGraph(canvas, callbacks = {}) {
       const w=ctx.measureText(text).width+8,h=size+7;
       const lx=clamp(x-w/2,3,Math.max(3,width-w-3)),ty=y-h/2,rx=lx+w,by=ty+h;
       if(ty<1||by>height-1||x < -5||x > width+5||taken.some(b=>!(rx+3<b.l||lx>b.r+3||by+1<b.t||ty>b.b+1)))continue;
-      taken.push({l:lx,r:rx,t:ty,b:by});
+      const bounds={l:lx,r:rx,t:ty,b:by};
+      taken.push(bounds);labelHits.push({...bounds,symbol:item.symbol,sectorId:item.sectorId});
       ctx.fillStyle=primary?'rgba(7,22,32,.9)':'rgba(8,23,34,.76)';
       ctx.fillRect(lx,ty,w,h);
       ctx.fillStyle=ink;ctx.textAlign='center';ctx.textBaseline='middle';
@@ -304,7 +305,7 @@ export function createUniverseGraph(canvas, callbacks = {}) {
     const animate=!document.hidden&&!motion.matches&&delta>=0&&delta<1900;
     const phase=animate?(delta%950)/950:0;
     const visibleGroups=[], labels=[];
-    hits=[];edgeHits=[];
+    hits=[];edgeHits=[];labelHits=[];
     for(const g of layout.groups){
       const symbols=sectorMembers.get(g.id);
       if(!symbols?.length)continue;
@@ -321,7 +322,7 @@ export function createUniverseGraph(canvas, callbacks = {}) {
       ctx.lineWidth=activeSector===g.id?1.2:.8;ellipse(ctx,p.x,p.y,r);ctx.stroke();
       if(overview||activeSector===g.id){
         hits.push({sectorId:g.id,x:p.x,y:p.y,r});
-        labels.push({text:g.name+' · '+symbols.length,x:p.x,y:p.y+r*.83+6,size:overview?11:12,
+        labels.push({sectorId:g.id,text:g.name+' · '+symbols.length,x:p.x,y:p.y+r*.83+6,size:overview?11:12,
           ink:activeSector===g.id?INK:'#b6cbd6',priority:activeSector===g.id?150:(overview?65:10)+Math.min(35,symbols.length),primary:true});
       }
     }
@@ -366,7 +367,7 @@ export function createUniverseGraph(canvas, callbacks = {}) {
         if(!overview||selected||linked||direct){
           hits.push({symbol,sectorId:g.id,x:p.x,y:p.y,r:Math.max(8,r+3)});
           const labelStock=selected||linked||direct||hovering?.symbol===symbol||(zoom>=2.6&&activeSector===g.id);
-          if(labelStock)labels.push({text:stock.name||symbol,x:p.x,y:p.y+r+10,size:selected?13:11,ink:selected?INK:'#c2d2db',
+          if(labelStock)labels.push({symbol,sectorId:g.id,text:stock.name||symbol,x:p.x,y:p.y+r+10,size:selected?13:11,ink:selected?INK:'#c2d2db',
             priority:selected?250:hovering?.symbol===symbol?220:linked?125:direct?121:45,primary:selected||linked});
         }
         count++;
@@ -376,11 +377,13 @@ export function createUniverseGraph(canvas, callbacks = {}) {
     canvas.dataset.visibleNodes=String(count);canvas.dataset.visibleEdges=String(edgeCount);
     if(animate&&pulses)request();
   }
-  function findHit(x,y){
+  function findHit(x,y,touch=false){
+    const label=labelHits.find(h=>x>=h.l&&x<=h.r&&y>=h.t&&y<=h.b);
+    if(label)return label;
     let best=null, nearest=Infinity;
     for(const h of hits)if(h.symbol){
       const d=(h.x-x)**2+(h.y-y)**2;
-      if(d<=h.r**2&&d<nearest){best=h;nearest=d;}
+      if(d<=(h.r+(touch?5:0))**2&&d<nearest){best=h;nearest=d;}
     }
     if(best)return best;
     for(const e of edgeHits){
@@ -445,7 +448,7 @@ export function createUniverseGraph(canvas, callbacks = {}) {
     if(!touches.has(e.pointerId))return;
     const point=position(e), tap=!dragged&&touches.size===1;
     touches.delete(e.pointerId);
-    if(tap)choose(findHit(point.x,point.y));
+    if(tap)choose(findHit(point.x,point.y,e.pointerType==='touch'));
     if(!touches.size){canvas.style.cursor='grab';hover(null,null);request();}
   });
   const cancel=e=>{if(touches.delete(e.pointerId)){dragged=true;hover(null,null);request();}};

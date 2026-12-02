@@ -57,7 +57,7 @@ export async function buildUniverseSnapshot({outputDir=join(projectData,'univers
   const snapshot={schema:1,version:VERSION,generatedAt,dataThrough:market.dataThrough,marketGeneratedAt:market.generatedAt,
     scoreGeneratedAt:opportunities.generatedAt,researchGeneratedAt:researchIndex.generatedAt,dates,stocks,indices,events,coverage,
     priceBasis:'judgment_day_adjusted_close',amountUnit:'CNY',marketCapUnit:'CNY',
-    sampleMethod:'在当期已核验、已有行业与日线的原站股票池中，优先保留5个公开证据示例和最多3个原站跟踪代码。然后各行业轮流按原池顺序入样，最多200只。',
+    sampleMethod:'在当期已核验、已有行业与日线的原站股票池中，优先保留5个公开证据示例和最多3个原站跟踪代码。再由符合条件股票数最多的8个行业各取至多8只，用于同行比较。行业同数按行业名、业内按代码排序。剩余名额按行业轮流抽取，优先尚未覆盖的行业。总数最多200只。',
     limitations:['首版为当前股票池样本，可能偏重较活跃、持续上市及资料齐全的股票。仅在可判断范围内展示。',
       '历史图按当前样本和已取得的行业分类重建。复权价格以最新判断日为基准，供应商可修订历史数据。',
       '历史成交额只保留证券、交易日、原价四价及成交量对上的日线记录。市值只在核验日期展示。',

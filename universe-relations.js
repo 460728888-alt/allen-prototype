@@ -241,7 +241,8 @@ function cleanBusiness(row) {
 
 export function buildUniverseRelations({nodes=[],histories={},sessions=[],asOf,dataThrough,marketGeneratedAt,evidence=[]}) {
   const asOfMs=instant(asOf);
-  if(!finite(asOfMs)||!dayOK(dataThrough)||dayOf(asOfMs)<dataThrough||!Array.isArray(sessions)||
+  const marketTime=instant(marketGeneratedAt),closeTime=Date.parse(dataThrough+'T15:05:00+08:00');
+  if(!dayOK(dataThrough)||!finite(asOfMs)||!finite(marketTime)||!(closeTime<=marketTime&&marketTime<=asOfMs)||!Array.isArray(sessions)||
     sessions.some((d,i)=>!dayOK(d)||(i>0&&sessions[i-1]>=d))||!sessions.includes(dataThrough))
     throw Error('关系库的时间或交易日序列未核验');
   const dates=sessions.filter(d=>d<=dataThrough).slice(-251);

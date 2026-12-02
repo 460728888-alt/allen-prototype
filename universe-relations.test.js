@@ -97,6 +97,8 @@ test('only evidenced facts enter the source-specific store, available as of thei
       source:'合成测试来源',title:'合成测试合同',quote:'供货方与采购方以及相关条款。',locator:'第1页',
       url:'https://static.cninfo.com.cn/finalpage/2025-12-01/1.pdf',publishedAt:snap.dates.at(-9),observedAt:known+'T01:00:00Z'
     }};
+  assert.throws(()=>relationsFromSnapshot({...snap,marketGeneratedAt:snap.dataThrough+'T06:55:00Z'}));
+  assert.throws(()=>relationsFromSnapshot({...snap,generatedAt:snap.dataThrough+'T07:15:00Z'}));
   const business=relationsFromSnapshot(snap,[
     legal,{...legal,id:'forged',evidence:{...legal.evidence,url:'https://cninfo.com.cn.example.org/file'}},
     {...legal,id:'no-role',role:'assumed'}, {...legal,id:'too-early',evidence:{...legal.evidence,observedAt:'2035-01-01T00:00:00Z'}},

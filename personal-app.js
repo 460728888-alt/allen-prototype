@@ -1,3 +1,4 @@
+import {coverageStrip,structurePriceDiagram} from './research-visuals.js';
 import {bindCandleInspector,restoreCandleSelections} from './chart-inspector.js';
 import {bindChartViewport,chartViewport,restoreChartViewports} from './chart-viewport.js';
 import {aggregateChartCandles} from './chart-periods.js';
@@ -159,7 +160,7 @@ function banner(compact=false){
  return '<section class="data-banner'+(compact?' home-data-banner':'')+'" role="status"><div class="data-banner-summary"><div class="row">'+
  '<span class="pill '+esc(a.state)+'">'+esc(title)+'</span><b>数据截止 '+esc(a.dataThrough||state.market.dataThrough||'未知')+'</b>'+
  ((!compact||waiting)?'<span>'+(waiting?'等待日期 ':'应有完整日线 ')+esc(a.expectedThrough||'未核验')+'</span>':'')+'</div>'+
- (compact?'<div class="home-data-actions">'+button('数据复核','data-tool="health"','home-health')+button(waiting?'重新读取行情':'刷新数据','data-refresh','home-refresh')+'</div>':'')+'</div><p class="data-banner-coverage">'+(compact?coverage:fullCoverage)+
+ (compact?'<div class="home-data-actions">'+button('数据复核','data-tool="health"','home-health')+button(waiting?'重新读取行情':'刷新数据','data-refresh','home-refresh')+'</div>':'')+'</div><p class="data-banner-coverage">'+(a.canJudge?coverageStrip(c):'')+(compact?coverage:fullCoverage)+
  (compact?'<span class="live-news-status" id="liveNewsStatus">'+newsStatus(liveNews.view())+'</span>':'')+'</p>'+
  ((!compact||!a.canJudge||c.fallback)?'<p>'+reason+'</p>':'')+
  (batchAlert?'<p class="warning">'+esc(batchAlert)+'</p>':'')+(quoteAlert?'<p class="warning">'+esc(quoteAlert)+'</p>':'')+
@@ -532,6 +533,7 @@ function dossier(){
  ].map(([label,value])=>`<dt>${label}</dt><dd>${fmt(value)}</dd>`).join('');
  const levels=`<article class="card compact dossier-levels">
   <h2>${reminder?'今日滚动结构价位':scoped&&cycle!=='short'?'短线结构价位':'关键价位'}</h2>
+  ${!r && !reminder && quality(s).canJudge && l.state==='ok' && l.dataThrough===s.dataThrough?structurePriceDiagram(s.price,l.breakout,l.invalidation??l.stop):''}
   <dl class="levels">${levelRows}</dl>
   <small>此前20根完整日线不含判断日。T1＋1.5配置不兼容，合格候选未判定，T2未启用；目标价不是收益承诺。</small>
    ${button(r?'另建一条独立研究':reminder?'另存今日滚动研究':'保存原始研究','data-save-research '+(!canSave?'disabled':''),'primary')}

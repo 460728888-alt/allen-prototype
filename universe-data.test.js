@@ -35,6 +35,22 @@ test('sample balances sectors deterministically and appends no ineligible exampl
  assert.equal(get().filter(code=>Number(code.slice(5,6))%3===0).length,2);
  assert.ok(!get().includes('600438.SS'));
 });
+test('comparison core retains stable issuer peers before filling breadth, without using performance',()=>{
+ const rows=Array.from({length:320},(_,i)=>({
+   stock:{symbol:String(600100+i)+'.SS',price:100+i},
+   sector:{industry:i<160?'比较'+String(Math.floor(i/20)).padStart(2,'0'):'其他'+String(Math.floor((i-160)/2)).padStart(3,'0')}
+ }));
+ for(const source of [rows,[...rows].reverse()]){
+   const selected=chooseSample(source,[],200);
+   assert.equal(selected.length,200);
+   assert.equal(new Set(selected.map(x=>x.stock.symbol)).size,200);
+   const covered=new Set(selected.map(x=>x.sector.industry));
+   assert.equal(covered.size,88);
+   for(let group=0;group<8;group++){
+     for(let i=0;i<8;i++)assert.ok(selected.some(x=>x.stock.symbol===String(600100+group*20+i)+'.SS'));
+   }
+ }
+});
 test('marker dates and unrounded volume threshold do not turn individual conditions into a research candidate',()=>{
  const components=['priorTrend','pullback','volumeDry','compression'].map(id=>({id,max:1,points:['volumeDry','compression'].includes(id)?0:1}));
  const data={research:{state:'ok',windowThrough:date,components,reviewCandidate:true},stage:{id:'trigger'}};

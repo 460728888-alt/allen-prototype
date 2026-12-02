@@ -63,7 +63,7 @@ export async function loadUniversePublication({fetchImpl=globalThis.fetch, now=n
   if (snapshot?.schema !== 1 || snapshot.version !== 'a-share-universe-1' || !Array.isArray(snapshot.stocks) ||
       !snapshot.stocks.length || !Array.isArray(snapshot.dates) || snapshot.dates.at(-1) !== manifest.dataThrough ||
       snapshot.generatedAt !== manifest.generatedAt || keys.some(k=>snapshot[k]!==manifest[k]) ||
-      relations?.dataThrough !== manifest.dataThrough || relations.marketGeneratedAt !== manifest.marketGeneratedAt)
+      relations?.schema !== 1 || relations.asOf !== manifest.generatedAt || relations.dataThrough !== manifest.dataThrough || relations.marketGeneratedAt !== manifest.marketGeneratedAt)
     throw Error('行情与关系文件尚未同步，暂停展示。');
   return {snapshot,relations,layers:null,manifest,health:universeFreshness(manifest,status,calendar,now)};
 }

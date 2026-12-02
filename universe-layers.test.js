@@ -90,7 +90,7 @@ test('event replay uses both disclosure date and observation time; later PDF can
 
 test('event propagation requires a dated directed contract and only measures mature returns after observation', () => {
   const data = market(), observed = dates[6];
-  data.events = buildUniverseEvents(data.stocks,[indexItem(bank,dates[5],stamp(observed))],null,data.generatedAt);
+  data.events = buildUniverseEvents(data.stocks,[indexItem(bank,dates[5],stamp(observed),'关于签订采购合同的公告')],null,data.generatedAt);
   const event = data.events[0], evidence={source:'巨潮资讯',title:'真实供应合同测试',url:officialItem(bank,dates[3],stamp(dates[3])).url,
     quote:'测试摘录',publishedAt:dates[3],observedAt:stamp(dates[4]),validThrough:today};
   const link={kind:'supplyChain',from:bank,to:car,directed:true,role:'supplier_to_customer',evidence};
@@ -100,6 +100,9 @@ test('event propagation requires a dated directed contract and only measures mat
   assert.deepEqual(early.direct,[bank]); assert.deepEqual(early.indirect.map(r=>r.symbol),[car]);
   // The issuer's disclosure was observed after the close, so the baseline is next session's close.
   assert.equal(early.anchorDate,null);
+  const routine = { ...data, events: data.events.map(row => ({...row,title:'聘任董事的公告'})) };
+  assert.deepEqual(eventImpact(routine,routine.events[0],observed,edges).indirect,[]);
+  assert.match(early.indirect[0].basis,/采购合同/);
   const partial=eventImpact(data,event,dates[8],edges);
   assert.equal(partial.anchorDate,dates[7]); assert.ok(partial.outcomes[0].returnPct>0);
   assert.equal(partial.outcomes[0].through,dates[8]); assert.equal(partial.outcomes[1].returnPct,null);

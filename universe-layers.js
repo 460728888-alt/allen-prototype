@@ -231,16 +231,19 @@ export function eventImpact(snapshot, selected, date, edges = []) {
   const cutoff = knownThrough(snapshot, date);
   const stocks = new Map(snapshot.stocks.map(stock => [stock.symbol, stock]));
   if (!stocks.has(event.symbol)) return empty;
+  // A routine filing is not evidence of a supply shock just because a company has suppliers.
+  const supplyTopic = event.title.match(/供应中断|供货|供应链|原材料供应|采购合同|采购协议|购销合同|销售合同|交付|停工|停产|复工复产|恢复生产|暂停生产|产能调整|减产|限产/);
   const indirect = new Map();
-  for (const edge of Array.isArray(edges) ? edges : []) {
+  for (const edge of supplyTopic && Array.isArray(edges) ? edges : []) {
     if (!evidencedSupplyPath(edge, Math.min(cutoff, timestamp(event.observedAt)))) continue;
     const downstream = edge.from === event.symbol;
     const symbol = downstream ? edge.to : edge.to === event.symbol ? edge.from : null;
     if (!stocks.has(symbol) || indirect.has(symbol)) continue;
-    indirect.set(symbol, { symbol, via: event.symbol, type: 'supplyChain', relation: downstream ? '已披露的下游客户' : '已披露的上游供应商', evidence: edge.evidence });
+    indirect.set(symbol, { symbol, via: event.symbol, type: 'supplyChain', relation: downstream ? '已披露的下游客户' : '已披露的上游供应商', basis: '标题涉及“' + supplyTopic[0] + '”，与已披露的供货关系共同构成待核查线索。', evidence: edge.evidence });
   }
   const impact = { direct: [event.symbol], indirect: [...indirect.values()], outcomes: [], anchorDate: null,
-    reason: indirect.size ? '公告主体已匹配。供应链路径依据当时已取得的披露，履约及实际影响待核对。' : '已定位公告涉及的公司。当前样本缺少有来源的上下游路径。' };
+    reason: !supplyTopic ? '已定位公告主体，标题未提供指向供应或生产变化的线索。' : indirect.size ?
+      '标题涉及“' + supplyTopic[0] + '”。路径依据当时已取得的供应关系披露，履约及实际影响待核对。' : '已定位公告涉及的公司。当前样本缺少当时已核实的上下游路径。' };
   const last = dayIndex(snapshot, date);
   const observed = timestamp(event.observedAt);
   // Before the replay window we cannot identify the first close after observation.

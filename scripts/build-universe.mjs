@@ -11,7 +11,8 @@ const directory=join(root,'data','universe');
 const read=async file=>JSON.parse(await fs.readFile(file,'utf8'));
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const pipeline=['scripts/build-universe.mjs','scripts/build-universe-snapshot.mjs','scripts/universe-data.mjs',
-  'scripts/universe-sizing.mjs','universe-relations.js','universe-layers.js','universe-evidence.json'];
+  'scripts/universe-sizing.mjs','universe-relations.js','universe-layers.js','universe-evidence.json','opportunity-index.js','live-news.js',
+  'candidate-price-review.js','source-integrity-review.js','personal-domain.js','lib/data-contract.js'];
 const assets=['snapshot','relations'];
 async function priorManifest() {
   try {return await read(join(directory,'manifest.json'))}
