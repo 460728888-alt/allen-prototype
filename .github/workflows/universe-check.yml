@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'universe*'
+      - 'home-universe*'
+      - 'home-layout.css'
       - 'scripts/*universe*'
       - 'data/universe/**'
       - 'index.html'
@@ -39,9 +41,12 @@ jobs:
         run: |
           export CHROME_BIN="$(command -v google-chrome || true)"
           node scripts/universe-browser-check.mjs
+          node scripts/home-universe-check.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: universe-browser-evidence
-          path: test-results/universe
+          path: |
+            test-results/universe
+            test-results/home-universe
           retention-days: 7

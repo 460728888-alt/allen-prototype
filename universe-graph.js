@@ -68,6 +68,43 @@ export function layoutUniverse(nodes = [], sectors = []) {
   return {groups,positions,bounds};
 }
 
+// Keep each galaxy's data points and radius rigid. Only the space between
+// industry centres is expanded for a wide, shallow homepage viewport.
+export function fitUniverseViewport(source,width,height,wide=false) {
+  const availableWidth=Math.max(32,wide?width*.84:width-54);
+  const availableHeight=Math.max(32,wide?height-clamp(height*.16,36,56):height-76);
+  const {left,right,top,bottom}=source.bounds;
+  const verticalScale=availableHeight/Math.max(1,bottom-top);
+  const wantedWidth=availableWidth/verticalScale;
+  let layout=source;
+  if(wide&&source.groups.length>1&&wantedWidth>right-left){
+    let first=source.groups[0],last=first;
+    for(const g of source.groups){
+      if(g.x<first.x)first=g;
+      if(g.x>last.x)last=g;
+    }
+    const span=last.x-first.x;
+    if(span>1e-6){
+      const midpoint=(last.x+first.x)/2;
+      const stretch=Math.max(1,(wantedWidth-first.r-last.r)/span);
+      const positions=new Map(),groups=[];
+      let newLeft=Infinity,newRight=-Infinity;
+      for(const g of source.groups){
+        const x=midpoint+(g.x-midpoint)*stretch, dx=x-g.x;
+        groups.push({...g,x});
+        newLeft=Math.min(newLeft,x-g.r);newRight=Math.max(newRight,x+g.r);
+        for(const symbol of g.stocks){
+          const p=source.positions.get(symbol);
+          positions.set(symbol,{...p,x:p.x+dx});
+        }
+      }
+      layout={groups,positions,bounds:{left:newLeft,right:newRight,top,bottom}};
+    }
+  }
+  const scale=Math.max(.02,Math.min(availableWidth/Math.max(1,layout.bounds.right-layout.bounds.left),verticalScale));
+  return {layout,scale};
+}
+
 export function selectGraphEdges(edges, visible, selected = null, limit = 48) {
   const unique = new Map();
   for (const edge of Array.isArray(edges) ? edges : []) {
@@ -114,7 +151,9 @@ export function createUniverseGraph(canvas, callbacks = {}) {
   canvas.style.touchAction='none';
   canvas.dataset.renderState='ready';
   let state={nodes:[],sectors:[],edges:[],sizeBy:'amount',selected:null};
-  let layout=layoutUniverse(), signature=null, stockBySymbol=new Map(), visible=new Set(), groupsById=new Map();
+  let sourceLayout=layoutUniverse(),layout=sourceLayout,signature=null;
+  let stockBySymbol=new Map(),visible=new Set(),groupsById=new Map();
+  let projectedSource=null,projectedWidth=0,projectedHeight=0;
   let activeSector=null, sectorMembers=new Map(), links=[], connected=new Set(), events=new Set(), indirect=new Set();
   let maxMetric=0, width=0, height=0, pixelRatio=1, baseScale=1, zoom=1, cx=0, cy=0;
   let frame=0, dead=false, lastView='', pulseStart=-Infinity, pulseKey='', hovering=null, hits=[];
@@ -141,9 +180,25 @@ export function createUniverseGraph(canvas, callbacks = {}) {
     width=Math.max(1,rect.width); height=Math.max(1,rect.height); pixelRatio=Math.min(2,window.devicePixelRatio||1);
     const w=Math.round(width*pixelRatio), h=Math.round(height*pixelRatio);
     if(canvas.width!==w||canvas.height!==h){canvas.width=w; canvas.height=h;}
-    const b=layout.bounds;
-    baseScale=Math.max(.02,Math.min(Math.max(32,width-54)/Math.max(1,b.right-b.left),
-      Math.max(32,height-76)/Math.max(1,b.bottom-b.top)));
+    if(projectedSource!==sourceLayout||projectedWidth!==width||projectedHeight!==height){
+      const wide=callbacks.fitWide===true, previous=layout, oldGroups=groupsById;
+      const view=fitUniverseViewport(sourceLayout,width,height,wide);
+      layout=view.layout;baseScale=view.scale;
+      groupsById=new Map(layout.groups.map(g=>[g.id,g]));
+      if(wide&&projectedSource===sourceLayout&&previous!==layout){
+        const oldStock=previous.positions.get(state.selected);
+        const focusOnStock=activeSector&&oldStock?.sectorId===activeSector;
+        const oldFocus=focusOnStock?oldStock:oldGroups.get(activeSector);
+        const newFocus=focusOnStock?layout.positions.get(state.selected):groupsById.get(activeSector);
+        if(oldFocus&&newFocus){cx+=newFocus.x-oldFocus.x;cy+=newFocus.y-oldFocus.y;}
+        else {
+          const fraction=(cx-previous.bounds.left)/Math.max(1,previous.bounds.right-previous.bounds.left);
+          cx=layout.bounds.left+fraction*(layout.bounds.right-layout.bounds.left);
+        }
+      }
+      projectedSource=sourceLayout;projectedWidth=width;projectedHeight=height;
+      hovering=null;
+    }
     request();
   }
   function reset(){
@@ -191,8 +246,7 @@ export function createUniverseGraph(canvas, callbacks = {}) {
     const key=JSON.stringify([nodes.map(n=>[n.symbol,n.sectorId]).sort((a,b)=>keyOrder(a[0],b[0])),
       sectors.map(s=>[s.id,s.name]).sort((a,b)=>keyOrder(a[0],b[0]))]);
     if(key!==signature){
-      signature=key;layout=layoutUniverse(nodes,sectors);
-      groupsById=new Map(layout.groups.map(g=>[g.id,g]));
+      signature=key;sourceLayout=layoutUniverse(nodes,sectors);
       resize();reset();
     }
     stockBySymbol=new Map(nodes.map(s=>[s.symbol,s]));
