@@ -54,16 +54,13 @@
           <div id="graphEmpty" role="status" hidden></div>
           <div class="zoom-tools" aria-label="星图视角">
             <button type="button" data-zoom="in" aria-label="放大星图">＋</button><button type="button" data-zoom="out" aria-label="缩小星图">−</button>
-            <button type="button" data-zoom="home" aria-label="回到全景">全景</button>
+            <button type="button" data-zoom="links" hidden aria-label="同屏查看关联股票">看连线</button><button type="button" data-zoom="home" aria-label="回到全景">全景</button>
           </div>
         </div>
         <div class="map-legend"><span class="up">▲ 涨</span><span class="down">▼ 跌</span><span>● 平盘</span><span>○ 未知</span><span>辉光 · 异常量</span><span>◇ 研究条件</span></div>
         <p id="universeScale" class="map-note"></p>
         <details class="map-list"><summary>可见股票 <span id="universeListCount"></span></summary><div id="universeList"></div></details>
       </section>
-      <section id="universeLayers" class="panel layers" hidden aria-live="polite"></section>
-    </section>
-    <aside id="universeInspector" class="panel inspector" aria-label="股票关系与证据"></aside>
     <section class="timeline panel" aria-label="历史市场回放">
       <div class="time-head"><h2>市场回放</h2><strong id="universeDateLabel"></strong>
         <button id="universeLatest" type="button">回到最新</button></div>
@@ -72,6 +69,10 @@
         <select id="universeSpeed" aria-label="回放速度"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
       <div class="time-caption"><span id="universeFirstDate"></span><span id="universeReplayNote"></span><span id="universeLastDate"></span></div>
     </section>
+      <section id="universeLayers" class="panel layers" hidden aria-live="polite"></section>
+    </section>
+    <aside id="universeInspector" class="panel inspector" aria-label="股票关系与证据"></aside>
+
   </div>
   <p id="universeAnnounce" class="sr" role="status" aria-live="polite"></p>
   <noscript><p>请启用 JavaScript 以查看星图。</p></noscript>

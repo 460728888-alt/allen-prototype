@@ -97,14 +97,17 @@ export function sectorRotation(snapshot, date) {
     const hotter = paired.filter(item => item.volume >= 1.5).length;
     const previouslyHot = paired.filter(item => item.priorVolume >= 1.5).length;
     const amounts = items.filter(item => item.amount !== null);
-    const amount = amounts.length === items.length ? amounts.reduce((sum, item) => sum + item.amount, 0) : null;
+    const observedAmount = amounts.length ? amounts.reduce((sum, item) => sum + item.amount, 0) : null;
+    const amount = amounts.length === items.length ? observedAmount : null;
     const priorTotal = items.every(item => item.priorAmount !== null)
       ? items.reduce((sum, item) => sum + item.priorAmount, 0) : null;
     const change = mean(moves);
     result.rows.push({ industry, count: items.length, changePct: change,
       returnCoverage: moves.length, breadthPct: fraction(moves.filter(x => x > 0).length, moves.length),
       relativePct: change !== null && result.benchmarkPct !== null ? change - result.benchmarkPct : null,
-      amount, amountCoverage: amounts.length, amountChangePct: amount !== null && positive(priorTotal) ? (amount / priorTotal - 1) * 100 : null,
+      amount, observedAmount, amountCoverage: amounts.length,
+      observedSharePct: observedAmount !== null && totalAmount > 0 ? 100 * observedAmount / totalAmount : null,
+      amountChangePct: amount !== null && positive(priorTotal) ? (amount / priorTotal - 1) * 100 : null,
       sampleSharePct: amount !== null && result.coverage.amounts === stocks.length && totalAmount > 0 ? 100 * amount / totalAmount : null,
       marketSharePct: null, activityCoverage: activity.length, pairedActivityCoverage: paired.length,
       activityPct: fraction(activity.filter(item => item.volume >= 1.5).length, activity.length),

@@ -30,6 +30,9 @@ jobs:
           node --test *.test.js
       - name: Install Chromium driver
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fc-match -f '%{family}\n' ':lang=zh-cn' | grep -i 'Noto'
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
           if ! command -v google-chrome >/dev/null; then npx playwright install chromium; fi
       - name: Verify the star map against the published sample

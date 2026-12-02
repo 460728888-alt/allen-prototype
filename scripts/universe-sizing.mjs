@@ -89,7 +89,7 @@ export async function collectDimensions(stocks,dates,{fetchImpl=fetch,clock=Date
   };
   const quoteList=[...BENCHMARKS.map(x=>x.ticker),...stocks.map(x=>ticker(x.symbol))],chunks=[];
   for(let i=0;i<quoteList.length;i+=40)chunks.push(quoteList.slice(i,i+40));
-  const quotes=new Map(),indices=[];
+  const quotes=new Map(),failedQuotes=new Set(),indices=[];
   const dims=new Map(stocks.map(s=>[s.symbol,{amounts:dates.map(()=>null),amount:null,marketCap:null,
     amountSource:null,capSource:null,historyAmountSource:null}]));
   await pool(chunks,3,async ids=>{
@@ -98,7 +98,7 @@ export async function collectDimensions(stocks,dates,{fetchImpl=fetch,clock=Date
       const r=await get('https://qt.gtimg.cn/q='+ids.join(','),'https://finance.qq.com/');
       const rows=parseQuote(new TextDecoder('gb18030').decode(await r.arrayBuffer()),through,new Date(clock()));
       for(const id of ids)if(rows.has(id))quotes.set(id,rows.get(id));
-    }catch{metrics.quoteFailures++}
+    }catch{metrics.quoteFailures++;for(const id of ids)failedQuotes.add(id)}
   });
   const targets=[
     ...BENCHMARKS.map(b=>({...b,symbol:null,rawBars:null})),
@@ -106,15 +106,15 @@ export async function collectDimensions(stocks,dates,{fetchImpl=fetch,clock=Date
   ];
   await pool(targets,6,async target=>{
     const url=klineUrl(target.secid,dates[0],through),q=quotes.get(target.ticker);
-    let history=null,captured=null;
-    if(clock()>=deadline)metrics.historyBudgetSkipped++;
+    let history=null,captured=null,historyUnavailable=false;
+    if(clock()>=deadline){metrics.historyBudgetSkipped++;historyUnavailable=true;}
     else try{
       metrics.historiesRequested++;
       const r=await get(url,'https://quote.eastmoney.com/');
       history=parseKlines(await r.json(),target.secid,dates,target.rawBars);
-      if(!history)throw Error('历史证券或日期不符');
+      if(!history)metrics.historyFailures++;
       captured=new Date(clock()).toISOString();
-    }catch{metrics.historyFailures++}
+    }catch{metrics.historyFailures++;historyUnavailable=true}
     const qt='https://qt.gtimg.cn/q='+target.ticker;
     if(!target.symbol){
       const last=history?.get(through),prev=history?.get(dates.at(-2));
@@ -128,6 +128,8 @@ export async function collectDimensions(stocks,dates,{fetchImpl=fetch,clock=Date
       return;
     }
     const result=dims.get(target.symbol);
+    result.historyUnavailable=historyUnavailable;
+    result.quoteUnavailable=failedQuotes.has(target.ticker);
     if(history?.size){
       result.amounts=dates.map(d=>history.get(d)?.amount??null);
       result.historyAmountSource=source('东方财富不复权日线成交额',url,captured);

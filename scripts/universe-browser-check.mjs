@@ -134,6 +134,23 @@ async function searchStock(page, stock) {
   await frame(page);
 }
 
+async function chineseGlyphs(page) {
+  const differs=await page.evaluate(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=64;canvas.height=64;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.font='44px '+getComputedStyle(document.querySelector('h1')).fontFamily;
+    ctx.fillStyle='#fff';
+    const pixels=glyph=>{
+      ctx.clearRect(0,0,64,64);ctx.fillText(glyph,2,52);
+      return ctx.getImageData(0,0,64,64).data.filter((_,i)=>i%4===3);
+    };
+    const [a,b,c]=['股','星','图'].map(pixels);
+    return [b,c].every(mask=>mask.reduce((diff,pixel,i)=>diff+Number(Math.abs(pixel-a[i])>30),0)>20);
+  });
+  assert.equal(differs,true,'Chinese labels painted as the same missing glyph; install a Simplified Chinese font on the runner before visual acceptance');
+}
+
 async function auditCanvas(page) {
   const result = await page.locator('#universeCanvas').evaluate(canvas=>{
     const context = canvas.getContext('2d');
@@ -212,13 +229,14 @@ async function preview(page, name) {
   console.log('UNIVERSE_PREVIEW_IMAGE '+name+' '+data);
 }
 
-async function verifyDevice(browser, base, snap, relations, size, full) {
+async function verifyDevice(browser, base, snap, relations, size, full, fileBacked) {
   const [width,height]=size, context=await browser.newContext({viewport:{width,height},hasTouch:width<=1194,
     deviceScaleFactor:full?2:1, locale:'zh-CN', reducedMotion:full?'no-preference':'reduce'});
   const page=await context.newPage(), errors=[];
   page.on('pageerror', e=>errors.push(e.message));
   const started=performance.now(), app=page.locator('#universe'), canvas=page.locator('#universeCanvas');
   try {
+    if(fileBacked)await page.clock.setFixedTime(new Date(snap.generatedAt));
     await page.goto(new URL('universe.html',base).href,{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>['ready','stale'].includes(document.querySelector('#universe')?.dataset.state) &&
       Number(document.querySelector('#universeCanvas')?.dataset.visibleNodes)>0,null,{timeout:30000});
@@ -229,7 +247,15 @@ async function verifyDevice(browser, base, snap, relations, size, full) {
     assert.equal(painted.level,'sectors');
     await page.screenshot({path:path.join(output,`overview-${width}x${height}.png`)});
     if (full) {
+      await chineseGlyphs(page);
+      record('distinct-rasterized-Chinese-glyphs',true);
       await preview(page,'overview');
+      const fullscreen=page.locator('#universeFullscreen');
+      await fullscreen.click();
+      await page.waitForFunction(()=>document.querySelector('#universeFullscreen').getAttribute('aria-pressed')==='true');
+      await fullscreen.click();
+      await page.waitForFunction(()=>document.querySelector('#universeFullscreen').getAttribute('aria-pressed')==='false');
+      await frame(page);
       const sector=await pickSector(page);
       await page.locator('[data-zoom="home"]').click(); await frame(page);
       record('actual-canvas-sector-hit',sector);
@@ -252,7 +278,7 @@ async function verifyDevice(browser, base, snap, relations, size, full) {
       await searchStock(page,stock);
       record('actual-related-company-expansion-'+width,peer);
     } else assert.match(await page.locator('#universeRelated').innerText(),/未|无|不足|待|资料|记录|缺/);
-    const metrics={width,height,devicePixelRatio:full?2:1,startupMs,searchMs,painted};
+    const metrics={width,height,clock:fileBacked?'fixed_at_actual_build':'live',devicePixelRatio:full?2:1,startupMs,searchMs,painted};
     if (full) {
       await page.screenshot({path:path.join(output,'selected-research.png')});
       await preview(page,'selected');
@@ -303,6 +329,16 @@ async function verifyDevice(browser, base, snap, relations, size, full) {
       assert.ok((await page.locator('#universeLayers').innerText()).trim().length>4);
       await page.locator('button[data-mode="events"]').click();
       assert.equal(await app.getAttribute('data-mode'),'events');
+      const layer=page.locator('#universeLayers'), eventButtons=layer.locator('[data-event-id]');
+      const eventIds=await eventButtons.evaluateAll(buttons=>buttons.map(b=>b.dataset.eventId));
+      const known=snap.events.find(e=>eventIds.includes(e.id));
+      if(known){
+        await eventButtons.nth(eventIds.indexOf(known.id)).click();
+        await layer.locator('a[href="'+known.url+'"]').first().waitFor();
+        assert.equal(await app.getAttribute('data-selected'),known.symbol);
+        assert.ok((await layer.innerText()).includes(known.publishedDate));
+        record('event-links-to-real-publisher-and-disclosing-stock',known.id);
+      }
       const range=page.locator('#universeDate');
       await range.focus(); await range.press('Home'); await range.press('ArrowRight'); await frame(page);
       const replayDate=await app.getAttribute('data-date');
@@ -310,8 +346,11 @@ async function verifyDevice(browser, base, snap, relations, size, full) {
       assert.equal(await app.getAttribute('data-historical'),'true');
       assert.ok(await page.locator('#universeRadar').isDisabled());
       assert.equal(await page.locator('#universeInspector .evidence-label').count(),0);
-      const events=await page.locator('[data-event-id][data-observed-date]').evaluateAll(items=>items.map(el=>el.dataset.observedDate));
-      for(const date of events)assert.ok(date.slice(0,10)<=replayDate,'Future event appeared in historical view');
+      const events=await page.locator('[data-event-id][data-observed-date]').evaluateAll(items=>items.map(el=>el.dataset.eventId));
+      for(const id of events){
+        const source=snap.events.find(e=>e.id===id);
+        assert.ok(source && source.publishedDate<=replayDate && Date.parse(source.observedAt)<=Date.parse(replayDate+'T23:59:59.999+08:00'), 'Future or unrecorded event appeared in historical view');
+      }
       const speed=page.locator('#universeSpeed'), rates=await speed.locator('option').evaluateAll(options=>options.map(o=>o.value));
       assert.ok(rates.length>=2);
       await speed.selectOption(rates.at(-1));
@@ -431,7 +470,7 @@ try {
   if(server)await auditSources(snap);
   browser=await chromium.launch(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{});
   for (const [size,full] of [[[1194,834],true],[[1024,768],false],[[1440,900],false],[[390,844],false]]) {
-    await verifyDevice(browser,base,snap,relations,size,full);
+    await verifyDevice(browser,base,snap,relations,size,full,Boolean(server));
   }
   await scalingFixture(browser,base);
   const calendarReply=await fetch(new URL('data/calendar.json',base),{cache:'no-store',signal:AbortSignal.timeout(30000)});
