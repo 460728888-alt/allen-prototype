@@ -14,11 +14,42 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             scripts/collect-live-news.mjs
-            scripts/live-news-shape-probe.mjs
+            live-news-collector.test.js
             official-filing.js
             package.json
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - run: node scripts/live-news-shape-probe.mjs
+      - run: node --test live-news-collector.test.js
+      - name: Validate actual official output and targeted coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' '["600276.SS","000858.SZ","301310.SZ","688525.SS"]' > "$RUNNER_TEMP/priority.json"
+          node scripts/collect-live-news.mjs "$RUNNER_TEMP/news.json" "$RUNNER_TEMP/previous.json" "$RUNNER_TEMP/priority.json"
+          node --input-type=module - "$RUNNER_TEMP/news.json" <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const result = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+          assert.notEqual(result.state, 'failed');
+          assert.ok(result.markets.sse.acceptedEvents > 0);
+          assert.ok(result.markets.szse.acceptedEvents > 0);
+          assert.ok(result.coverage.latest.sse.acceptedEvents > 0);
+          assert.ok(result.coverage.latest.szse.acceptedEvents > 0);
+          for (const issuer of ['600276.SS','301310.SZ','688525.SS']) {
+            assert.notEqual(result.coverage.priority[issuer].state, 'failed');
+            assert.ok(result.coverage.priority[issuer].acceptedEvents > 0);
+            assert.ok(result.events.some(item => item.symbol === issuer));
+          }
+          assert.equal(result.coverage.priority['000858.SZ'].state,'ok');
+          assert.equal(result.coverage.priority['000858.SZ'].providerRows,0);
+          assert.equal(result.coverage.priority['000858.SZ'].providerTotal,0);
+          const exact = Object.fromEntries([...new Set(result.events.map(event => event.symbol))].map(issuer => [issuer,
+              result.events.filter(item => item.symbol === issuer).map(item => ({id:item.id,kind:item.kind,sourceDate:item.sourceDate}))]));
+          console.log('LIVE_NEWS_REAL_V2=' + JSON.stringify({state: result.state, generatedAt: result.generatedAt,
+            counts: {events: result.events.length, issuers: Object.keys(exact).length, sse: result.markets.sse.acceptedEvents,
+              szse: result.markets.szse.acceptedEvents, star: result.events.filter(event => event.symbol.startsWith('688')).length},
+            firstPriority: result.events.filter(event => event.symbol === '600276.SS').slice(0,2),
+            priorities: result.coverage.priority}));
+          JS
