@@ -1,4 +1,4 @@
-name: Test the actual market homepage
+name: Verify the published market homepage
 on:
   push:
     branches: ['test/home-star-atlas-acceptance']
@@ -27,41 +27,47 @@ jobs:
           fc-match -f '%{family}\n' ':lang=zh-cn' | grep -i 'Noto'
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
           if ! command -v google-chrome >/dev/null; then npx playwright install chromium; fi
-      - name: Open the redesigned homepage on iPad and phone
-        run: |
-          export CHROME_BIN="$(command -v google-chrome || true)"
-          HOME_UNIVERSE_VISUAL_PREVIEW=1 node scripts/home-universe-check.mjs
-      - name: Capture the actual first screen at native viewport width
-        if: ${{ !cancelled() }}
-        run: |
-          node --input-type=module <<'JS'
-          import fs from 'node:fs';
-          for (const name of ['home-ipad','home-phone']) {
-            const file='test-results/home-universe/'+name+'.jpg';
-            if (!fs.existsSync(file)) continue;
-            const jpeg=fs.readFileSync(file).toString('base64');
-            const chunks=jpeg.match(/.{1,6400}/g)||[];
-            chunks.forEach((value,i)=>console.log('HOME_ATLAS_JPEG '+name+' '+i+'/'+chunks.length+' '+value));
-          }
-          JS
-      - name: Verify original research views and minute chart
-        if: ${{ !cancelled() }}
+      - name: Open the public homepage on iPad and phone
+        env:
+          HOME_UNIVERSE_BASE_URL: https://460728888-alt.github.io/allen-prototype/
         run: |
           set -euo pipefail
-          export CHROME_BIN="$(command -v google-chrome)"
-          for script in browser-check minute-page-check; do
-            SCRIPT_NAME="$script" node --input-type=module <<'JS' | awk '!/^PERSONAL_PREVIEW_IMAGE /'
-          import {chromium} from 'playwright';
-          const launch=chromium.launch.bind(chromium);
-          chromium.launch=options=>launch({...options,executablePath:process.env.CHROME_BIN});
-          await import('./scripts/'+process.env.SCRIPT_NAME+'.mjs');
-          JS
+          for attempt in {1..20}; do
+            if curl -fsS --max-time 12 "${HOME_UNIVERSE_BASE_URL}personal-app.js?release=$GITHUB_RUN_ID-$attempt" -o "$RUNNER_TEMP/served-personal-app.js" && cmp -s personal-app.js "$RUNNER_TEMP/served-personal-app.js"; then break; fi
+            sleep 7
           done
+          cmp personal-app.js "$RUNNER_TEMP/served-personal-app.js"
+          export CHROME_BIN="$(command -v google-chrome || true)"
+          node scripts/home-universe-check.mjs
+      - name: Check the published reminder shortcut and original navigation
+        env:
+          HOME_UNIVERSE_BASE_URL: https://460728888-alt.github.io/allen-prototype/
+        run: |
+          export CHROME_BIN="$(command -v google-chrome || true)"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({executablePath:process.env.CHROME_BIN});
+          try {
+            const page=await browser.newPage({viewport:{width:1194,height:834},hasTouch:true,locale:'zh-CN'});
+            const base=process.env.HOME_UNIVERSE_BASE_URL;
+            const response=await page.goto(base+'#buyReminders',{waitUntil:'domcontentloaded'});
+            assert.equal(response.status(),200);
+            const verdict=page.locator('#buyReminderVerdict');
+            await verdict.waitFor();
+            await page.waitForFunction(()=>{const r=document.querySelector('#buyReminderVerdict')?.getBoundingClientRect();return r&&r.top>=0&&r.top<innerHeight;});
+            const reminder=await verdict.innerText();
+            await page.locator('header nav a.universe-link').click();
+            await page.waitForFunction(()=>['ready','stale','unverified'].includes(document.querySelector('#universe')?.dataset.state));
+            await page.goto(base,{waitUntil:'domcontentloaded'});
+            await page.waitForFunction(()=>['ready','stale','unverified'].includes(document.querySelector('#homeUniverse')?.dataset.state));
+            const state=await page.locator('#homeUniverse').getAttribute('data-state');
+            console.log('PUBLIC_HOME_SHORTCUTS='+JSON.stringify({base,reminder,state,stockSearch:await page.locator('#searchInput').isVisible()}));
+          } finally {await browser.close();}
+          JS
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: market-home-preview
-          path: |
-            test-results/universe
-            test-results/home-universe
+          name: live-home-browser-evidence
+          path: test-results/home-universe/
           retention-days: 7
