@@ -44,6 +44,63 @@ def apply_cost(row):
     return (1 + row["rawReturn"]) * (1 - 0.0015) / (1 + 0.0015) - 1
 
 
+def contrast_fixed_development_rule(core, feature_names):
+    # This fixed development-only rule uses daily bars through the signal date, after close.
+    fields = ("ret20", "ret5", "volume5vs20", "range5vs20")
+    assert len(set(feature_names)) == len(feature_names) and set(fields).issubset(feature_names)
+    columns = [feature_names.index(field) for field in fields]
+    selected = []
+    missing = 0
+    for row in core:
+        features = row.get("features")
+        if not isinstance(features, list) or len(features) != len(feature_names):
+            missing += 1
+            continue
+        values = [features[index] for index in columns]
+        if not all(type(value) in (float, int) and math.isfinite(value) for value in values):
+            missing += 1
+            continue
+        ret20, ret5, volume_ratio, range_ratio = values
+        if volume_ratio <= 0 or range_ratio < 0:
+            missing += 1
+            continue
+        if ret20 > 0 and ret5 <= 0 and volume_ratio <= 0.90 and range_ratio <= 0.65:
+            selected.append(row)
+
+    def evaluate(rows):
+        if not rows:
+            return {"rows": 0, "dates": 0, "positiveRatio": None,
+                    "dateWeightedPositiveRatio": None, "dateWeightedAssumed30bps": None}
+        positive_by_date = equal_weight_by_date(rows, lambda row: int(row["rawReturn"] > 0))
+        net_by_date = equal_weight_by_date(rows, apply_cost)
+        return {"rows": len(rows), "dates": len(net_by_date),
+                "positiveRatio": mean(int(row["rawReturn"] > 0) for row in rows),
+                "dateWeightedPositiveRatio": mean(positive_by_date.values()),
+                "dateWeightedAssumed30bps": mean(net_by_date.values())}
+
+    chosen_dates = {row["date"] for row in selected}
+    same_dates = [row for row in core if row["date"] in chosen_dates]
+    selection = evaluate(selected)
+    matched_base = evaluate(same_dates)
+    excess = (selection["dateWeightedAssumed30bps"] - matched_base["dateWeightedAssumed30bps"]
+              if chosen_dates else None)
+    quarters = []
+    for quarter in range(1, 5):
+        in_quarter = lambda row: (int(row["date"][5:7]) - 1) // 3 + 1 == quarter
+        sub = evaluate([row for row in selected if in_quarter(row)])
+        baseline = evaluate([row for row in same_dates if in_quarter(row)])
+        sub["sameDayExcess30bps"] = (sub["dateWeightedAssumed30bps"] - baseline["dateWeightedAssumed30bps"]
+                                    if sub["dates"] else None)
+        quarters.append({"quarter": quarter, **sub})
+
+    return {"ruleVersion": "fixed-trend-pullback-volume-range-20261202",
+            "rule": {"ret20GreaterThan": 0, "ret5AtMost": 0,
+                     "volume5vs20AtMost": 0.90, "range5vs20AtMost": 0.65},
+            "featureUnavailableRows": missing, "baseline": evaluate(core), "selected": selection,
+            "baselineOnSelectedDates": matched_base, "sameDayExcess30bps": excess,
+            "quarters": quarters, "simulatedExecutable": False, "finalTestOpened": False}
+
+
 def main():
     published = json.loads(Path("long-training-review.json").read_text())
     with zipfile.ZipFile(sys.argv[1]) as archive:
@@ -120,6 +177,10 @@ def main():
         a, b = daily[published_pair["a"]], daily[published_pair["b"]]
         assert set(a) == set(b) and len(a) == 233
         same(mean(a[date] - b[date] for date in a), published_pair["difference"])
+
+    rule = contrast_fixed_development_rule(core, dataset["protocol"]["featureNames"])
+    same(rule["baseline"]["dateWeightedAssumed30bps"], core_net)
+    print("FIXED_RULE_DEVELOPMENT " + json.dumps(rule, sort_keys=True, allow_nan=False))
 
     print("FROZEN_SAMPLE_REVIEW " + json.dumps({
         "state": "same_cohort_metrics_reproduced", "datasetSha256": EXPECTED_DATASET,
