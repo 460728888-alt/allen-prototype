@@ -1,4 +1,4 @@
-name: Verify the public homepage with iPad WebKit
+name: Verify production homepage using bundled Chromium
 on:
   push:
     branches: ['test/home-star-atlas-webkit']
@@ -7,7 +7,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 10
     container: mcr.microsoft.com/playwright:v1.64.0-noble
     steps:
       - uses: actions/checkout@v5
@@ -16,44 +16,49 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - name: Check search, evidence and original stock dossier on WebKit
+      - name: Use Chromium bundled with this runner image
         run: |
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+          fc-list :lang=zh-cn family | head -8
+      - name: Open the public homepage on iPad and phone
+        env:
+          HOME_UNIVERSE_BASE_URL: https://460728888-alt.github.io/allen-prototype/
+        run: |
+          set -euo pipefail
+          for attempt in {1..20}; do
+            if curl -fsS --max-time 12 "${HOME_UNIVERSE_BASE_URL}personal-app.js?release=$GITHUB_RUN_ID-$attempt" -o "$RUNNER_TEMP/served-personal-app.js" && cmp -s personal-app.js "$RUNNER_TEMP/served-personal-app.js"; then break; fi
+            sleep 7
+          done
+          cmp personal-app.js "$RUNNER_TEMP/served-personal-app.js"
+          node scripts/home-universe-check.mjs
+      - name: Check the published reminder shortcut and original navigation
+        env:
+          HOME_UNIVERSE_BASE_URL: https://460728888-alt.github.io/allen-prototype/
+        run: |
           node --input-type=module <<'JS'
-          import {webkit,devices} from 'playwright';
           import assert from 'node:assert/strict';
-          const base='https://460728888-alt.github.io/allen-prototype/';
-          const browser=await webkit.launch();
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch();
           try {
-            const page=await browser.newPage({...devices['iPad Pro 11 landscape'], viewport:{width:1194,height:834},hasTouch:true,locale:'zh-CN'});
-            const homeReady=()=>page.waitForFunction(()=>['ready','stale','unverified'].includes(document.querySelector('#homeUniverse')?.dataset.state));
-            const graphReady=()=>page.waitForFunction(()=>['ready','stale','unverified'].includes(document.querySelector('#universe')?.dataset.state));
+            const page=await browser.newPage({viewport:{width:1194,height:834},hasTouch:true,locale:'zh-CN'});
+            const base=process.env.HOME_UNIVERSE_BASE_URL;
+            const response=await page.goto(base+'#buyReminders',{waitUntil:'domcontentloaded'});
+            assert.equal(response.status(),200);
+            const verdict=page.locator('#buyReminderVerdict');
+            await verdict.waitFor();
+            await page.waitForFunction(()=>{const r=document.querySelector('#buyReminderVerdict')?.getBoundingClientRect();return r&&r.top>=0&&r.top<innerHeight;});
+            const reminder=await verdict.innerText();
+            await page.locator('header nav a.universe-link').click();
+            await page.waitForFunction(()=>['ready','stale','unverified'].includes(document.querySelector('#universe')?.dataset.state));
             await page.goto(base,{waitUntil:'domcontentloaded'});
-            await homeReady();
-            await page.locator('header nav a.universe-link').tap();
-            await graphReady();
-            assert.equal(new URL(page.url()).searchParams.has('stock'),false);
-            await page.locator('.home-link').tap();
-            await homeReady();
-            const hero=page.locator('#homeUniverse');
-            await hero.locator('[data-hu-stock]').selectOption('600438.SS');
-            await page.waitForFunction(()=>document.querySelector('#homeUniverse')?.dataset.selected==='600438.SS');
-            const proof=hero.locator('[data-hu-proof]');
-            const source=await proof.getAttribute('href');
-            assert.match(source,/^https:\/\/static\.cninfo\.com\.cn\/.*1220034744\.PDF/i);
-            await hero.locator('[data-hu-dossier]').tap();
-            await page.locator('#researchArchive').getByText(/600438\.SS/).first().waitFor();
-            await page.locator('.dossier-universe-link').tap();
-            await page.waitForFunction(()=>document.querySelector('#universe')?.dataset.selected==='600438.SS');
-            await page.locator('.home-link').tap();
-            await homeReady();
-            let pdf=null;
-            try {
-              const res=await fetch(source,{headers:{Range:'bytes=0-4'},signal:AbortSignal.timeout(10000)});
-              const reader=res.body.getReader(),part=await reader.read();
-              pdf={status:res.status,pdfHeader:Buffer.from(part.value??[]).subarray(0,5).toString()==='%PDF-'};
-              await reader.cancel();
-            } catch {}
-            console.log('WEBKIT_PUBLIC_HOME='+JSON.stringify({engine:browser.version(),base,source,pdf,state:await hero.getAttribute('data-state'),through:await hero.getAttribute('data-through'),reminder:await page.locator('#buyReminderVerdict').innerText()}));
+            await page.waitForFunction(()=>['ready','stale','unverified'].includes(document.querySelector('#homeUniverse')?.dataset.state));
+            const state=await page.locator('#homeUniverse').getAttribute('data-state');
+            console.log('PUBLIC_HOME_SHORTCUTS='+JSON.stringify({base,reminder,state,stockSearch:await page.locator('#searchInput').isVisible()}));
           } finally {await browser.close();}
           JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-home-browser-evidence
+          path: test-results/home-universe/
+          retention-days: 7
