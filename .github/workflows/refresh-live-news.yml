@@ -7,6 +7,11 @@ on:
       - '.github/workflows/refresh-live-news.yml'
       - 'scripts/collect-live-news.mjs'
       - 'scripts/live-news-priorities.mjs'
+      - 'scripts/build-reminder-notices.mjs'
+  workflow_run:
+    workflows: ['Refresh public market files']
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: '3-58/5 0-13 * * 1-5'
     - cron: '13,43 14-15 * * 1-5'
@@ -18,11 +23,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -43,7 +50,7 @@ jobs:
             *) exit "$remote_status" ;;
           esac
           priority_file="$RUNNER_TEMP/allen-live-news/priorities.json"
-          if ! node scripts/live-news-priorities.mjs "$priority_file"; then
+          if ! node scripts/live-news-priorities.mjs "$priority_file" "$feed_file"; then
             echo "Public priorities unavailable; collecting the recent market bulletin sample."
             echo '[]' > "$priority_file"
           fi
@@ -54,13 +61,16 @@ jobs:
             if(feed.schema!==1 || feed.source!=="巨潮资讯" || !Array.isArray(feed.events)) process.exit(1);
             console.log("OFFICIAL_NEWS_SYNC="+JSON.stringify({state:feed.state, observedAt:feed.generatedAt, markets:feed.markets, events:feed.events.length}));
           ' "$feed_file"
+          notice_file="$RUNNER_TEMP/allen-live-news/buy-review-notices.json"
+          node scripts/build-reminder-notices.mjs "$feed_file" "$notice_file"
           if [[ "$remote_status" == 0 ]]; then
             git switch --detach FETCH_HEAD
           else
             git switch --orphan news-feed
           fi
           cp "$feed_file" news.json
-          git add -- news.json
+          cp "$notice_file" buy-review-notices.json
+          git add -- news.json buy-review-notices.json
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

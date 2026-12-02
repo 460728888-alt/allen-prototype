@@ -1,11 +1,11 @@
 // Public, separate data branch. Watching stocks and saved notes stay in the browser.
 export const NEWS_URL='https://raw.githubusercontent.com/460728888-alt/allen-prototype/refs/heads/news-feed/news.json';
 const interval=90_000;
-const staleAfter=22*60_000;
+export const NEWS_FRESHNESS_MS=22*60_000;
 const exchanges={sse:'.SS',szse:'.SZ'};
 const day=(stamp)=>new Date(stamp+8*60*60_000).toISOString().slice(0,10);
 const isoTime=(value)=>typeof value==='string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(value) ? Date.parse(value) : NaN;
-const empty=()=>({state:'loading',observedAt:null,recentCount:0,coveredMarkets:[],events:[]});
+const empty=()=>({state:'loading',observedAt:null,recentCount:0,coveredMarkets:[],issuerChecks:{},events:[]});
 function officialLink(value){
  try{
   const u=new URL(value);
@@ -32,21 +32,62 @@ export function normalizeNewsFeed(feed,now=Date.now()){
  }
  const coveredMarkets=Object.keys(exchanges).filter((market)=>
   ['ok','partial'].includes(feed.markets?.[market]?.state));
- const items=feed.events.map(e=>normalizeItem(e,Math.min(now,generated),now)).filter(Boolean);
+ const uncertain=new Set();
+ const items=[];
+ for(const raw of feed.events){
+  const item=normalizeItem(raw,Math.min(now,generated),now);
+  if(item)items.push(item);
+  else uncertain.add(raw?.symbol);
+ }
  const ids=new Map();
  for(const item of items){
   const key=item.symbol+':'+item.id;
   const previous=ids.get(key);
   if(!previous) ids.set(key,item);
-  else if(previous.url!==item.url || previous.title!==item.title || previous.kind!==item.kind) ids.set(key,{...previous,kind:'review'});
+  else if(previous.url!==item.url || previous.title!==item.title || previous.kind!==item.kind){
+   uncertain.add(item.symbol);
+   ids.set(key,{...previous,kind:'review'});
+  }
+ }
+ const recentCount=ids.size;
+ const issuerCounts=new Map();
+ for(const item of ids.values()) issuerCounts.set(item.symbol,(issuerCounts.get(item.symbol)||0)+1);
+ // A previously verified official risk can disappear from the latest exchange page.
+ const history=Array.isArray(feed.firstSeenHistory)?feed.firstSeenHistory:[];
+ for(const row of history.slice(0,180)){
+  if(row?.kind!=='risk')continue;
+  const item=normalizeItem(row,Math.min(now,generated),now);
+  if(!item)continue;
+  const key=item.symbol+':'+item.id, current=ids.get(key);
+  if(current?.kind==='risk'&&current.title===item.title&&current.url===item.url)continue;
+  if(current)uncertain.add(item.symbol);
+  ids.set(key,{...item,previousOnly:true,wasReview:true});
  }
  const events=[...ids.values()].sort((a,b)=>b.sourceDate.localeCompare(a.sourceDate)||b.observedAt.localeCompare(a.observedAt));
- const stale=now-generated>staleAfter;
+ const stale=now-generated>NEWS_FRESHNESS_MS;
  const failed=feed.state==='failed'||coveredMarkets.length===0;
+ const issuerChecks={};
+ if(!failed&&!stale&&feed.through===day(generated)&&feed.since===day(generated-86_400_000)){
+  for(const [symbol,lookup] of Object.entries(feed.coverage?.priority??{})){
+   const own=Object.keys(exchanges).find(key=>symbol.endsWith(exchanges[key]));
+   if(!/^(?:6\d{5}\.SS|[03]\d{5}\.SZ)$/.test(symbol)||!coveredMarkets.includes(own)||uncertain.has(symbol))continue;
+   if(lookup?.state==='ok'&&lookup.error===null&&lookup.requestedPages===1&&lookup.receivedPages===1&&
+    Number.isInteger(lookup.providerRows)&&lookup.providerRows>=0&&lookup.providerRows<=30&&
+    lookup.providerTotal===lookup.providerRows&&lookup.acceptedEvents===lookup.providerRows&&
+    (issuerCounts.get(symbol)||0)===lookup.acceptedEvents)issuerChecks[symbol]=feed.generatedAt;
+  }
+ }
  return {
   state:failed?'unavailable':stale?'stale':feed.state==='partial'||coveredMarkets.length<2||items.length!==feed.events.length?'partial':'ready',
-  observedAt:feed.generatedAt,recentCount:events.length,coveredMarkets:failed||stale?[]:coveredMarkets,events
+  observedAt:feed.generatedAt,recentCount,coveredMarkets:failed||stale?[]:coveredMarkets,issuerChecks,events
  };
+}
+export function hasCurrentIssuerCheck(view,symbol,now=Date.now()){
+ const stamp=now instanceof Date?now.getTime():now, observed=isoTime(view?.observedAt);
+ const own=Object.keys(exchanges).find(key=>typeof symbol==='string'&&symbol.endsWith(exchanges[key]));
+ return ['ready','partial'].includes(view?.state)&&Array.isArray(view.coveredMarkets)&&view.coveredMarkets.includes(own)&&
+  Number.isFinite(stamp)&&Number.isFinite(observed)&&stamp>=observed&&stamp-observed<=NEWS_FRESHNESS_MS&&
+  Object.hasOwn(view.issuerChecks??{},symbol)&&view.issuerChecks[symbol]===view.observedAt;
 }
 export function newsImpact(view,symbol){
  const items=view.events.filter(item=>item.symbol===symbol && item.kind!=='info');
@@ -66,7 +107,7 @@ export function createLiveNews({render=()=>{},fetchImpl=globalThis.fetch,now=Dat
  function view(){
   const stamp=now();
   const normalized=feed?normalizeNewsFeed(feed,stamp):empty();
-  const events=normalized.events.map(item=>({...item,wasReview:known.get(item.symbol+':'+item.id)?.wasReview===true}));
+  const events=normalized.events.map(item=>({...item,wasReview:item.wasReview===true||known.get(item.symbol+':'+item.id)?.wasReview===true}));
   const currentKeys=new Set(events.map(item=>item.symbol+':'+item.id));
   const history=[];
   for(const [key,item] of known){
@@ -74,7 +115,7 @@ export function createLiveNews({render=()=>{},fetchImpl=globalThis.fetch,now=Dat
    if(!currentKeys.has(key)) history.push({...item,previousOnly:true});
   }
   return {...normalized,state:failed?'unavailable':normalized.state,
-   coveredMarkets:failed?[]:normalized.coveredMarkets,events:[...events,...history]};
+   coveredMarkets:failed?[]:normalized.coveredMarkets,issuerChecks:failed?{}:normalized.issuerChecks,events:[...events,...history]};
  }
  async function refresh(force=false){
   if(flight) return flight;
@@ -94,7 +135,7 @@ export function createLiveNews({render=()=>{},fetchImpl=globalThis.fetch,now=Dat
     for(const item of update.events.filter(x=>x.kind!=='info')){
      const key=item.symbol+':'+item.id;
      const decision=item.kind==='risk'?newsImpact(update,item.symbol):null;
-     const wasReview=known.get(key)?.wasReview || (decision?.status==='review' && decision.item?.id===item.id);
+     const wasReview=item.wasReview===true || known.get(key)?.wasReview || (decision?.status==='review' && decision.item?.id===item.id);
      known.set(key,{...item,wasReview});
     }
    }catch{failed=true}
