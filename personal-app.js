@@ -677,6 +677,7 @@ async function detail(s){
 async function open(symbol,id=null,reminderId=null){
  const selection=++state.selection,epoch=state.epoch,market=state.market;
  state.stock=symbol;state.recordId=id;state.reminderId=id?null:reminderId;state.later=false;state.page='dossier';state.detail=null;state.researchCurrent=null;state.researchLoading=true;state.researchError=null;render();
+ if(reminderContext())$('#researchArchive')?.scrollIntoView({block:'start'});
  const s=bySymbol(symbol),active=()=>selection===state.selection&&epoch===state.epoch&&state.market===market&&state.stock===symbol;
  if(!s){state.researchLoading=false;render();if(!id)notice('不在当前覆盖范围，不编造行情。',true);return}
  await Promise.allSettled([
