@@ -71,7 +71,7 @@ export function markIssuerChecked(feed, generatedAt, date) {
     }}}};
 }
 
-export async function assertBuyReminders({open,navigate,geometry,firstScreen,through,instant,results}) {
+export async function assertBuyReminders({open,navigate,geometry,firstScreen,through,instant,calendar,results}) {
   const current = '[data-buy-alert-symbol="'+symbol+'"][data-buy-alert-state="current"]';
   const anyCurrent = '#buyReminders [data-buy-alert-state="current"]';
   for (const [width,height] of [[1194,834],[390,844]]) {
@@ -84,6 +84,8 @@ export async function assertBuyReminders({open,navigate,geometry,firstScreen,thr
       assert.match(await panel.innerText(),/合成样本甲/);
       assert.match(await card.innerText(),/142\.63/);
       assert.match(await panel.innerText(),new RegExp(through));
+      const next = calendar.sessions[calendar.sessions.indexOf(through)+1];
+      if(next)assert.ok((await panel.innerText()).includes(next),'Next trading day is shown with its full exchange-calendar date');
       // Today this symbol is no longer in the short candidate list.
       assert.equal(await page.locator('[data-horizon-card="'+symbol+'"]').count(),0);
       assert.equal(await card.count(),1);
@@ -102,6 +104,21 @@ export async function assertBuyReminders({open,navigate,geometry,firstScreen,thr
       assert.deepEqual(remote,[]);
       results.push({case:'confirmed-rule-survives-ranking-and-acknowledged-reload',width,height,passed:true});
     } finally {await sample.context.close()}
+  }
+  for(const mode of ['buy-tracking','buy-tracking-short-calendar']) {
+    const pending = await open(1194,834,mode);
+    try {
+      const {page} = pending;
+      await page.locator('#buyReminderVerdict').filter({hasText:/等/}).waitFor();
+      const panelText = await page.locator('#buyReminders').innerText();
+      assert.ok(panelText.includes('合成样本甲'));
+      assert.equal(await page.locator(anyCurrent).count(),0);
+      const confirmDate = calendar.sessions[calendar.sessions.indexOf(through)+3];
+      if(mode==='buy-tracking' && confirmDate)assert.ok(panelText.includes('最早 '+confirmDate),panelText);
+      else assert.doesNotMatch(panelText,/最早 *[0-9]{4}-[0-9]{2}-[0-9]{2}/);
+      assert.deepEqual(pending.errors,[]);
+      results.push({case:mode,width:1194,height:834,passed:true});
+    } finally {await pending.context.close()}
   }
   const missed = await open(1194,834,'buy-historical');
   try {
@@ -143,10 +160,18 @@ export async function assertBuyReminders({open,navigate,geometry,firstScreen,thr
     assert.match(await page.locator('#buyReminders').innerText(),/公告|风险/);
     // A published feed from another score batch cannot be presented as a fresh trigger.
     f.disclosures = markIssuerChecked({...f.disclosures,events:[]},new Date(instant-5_000).toISOString(),through);
+    const coherentFeed = f.buyReminders;
     f.buyReminders = {...f.buyReminders, scoreGeneratedAt:new Date(instant-3_000).toISOString()};
     await page.reload({waitUntil:'networkidle'});
     assert.equal(await page.locator(anyCurrent).count(),0);
     assert.match(await page.locator('#buyReminders').innerText(),/等待|暂停|未核验|未同步|无法|核对/);
+    // Once the feed is published for this score batch, returning to the tab must
+    // recover without the user pressing refresh or downloading all 1,200 rows.
+    f.buyReminders = coherentFeed;
+    const marketReads = f.requests['market.json'];
+    await page.evaluate(()=>{window.__newsTestOffset=301_000;window.dispatchEvent(new Event('focus'))});
+    await page.locator(current).waitFor();
+    assert.equal(f.requests['market.json'],marketReads);
     assert.deepEqual(errors,[]);
     assert.deepEqual(remote,[]);
     results.push({case:'stale-issuer-check-or-mismatched-reminder-feed-blocks-current',passed:true});

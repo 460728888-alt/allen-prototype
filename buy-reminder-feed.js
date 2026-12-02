@@ -22,6 +22,12 @@ export function validBuyReminderFeed(feed) {
       !date(feed.dataThrough) || !(stamp(feed.marketGeneratedAt) <= stamp(feed.scoreGeneratedAt)) ||
       !(stamp(feed.scoreGeneratedAt) <= stamp(feed.generatedAt)) ||
       !validBuyReminderLedger(feed.ledger) || !Array.isArray(feed.current)) return false;
+  const sourceTime = stamp(feed.marketGeneratedAt), builtTime = stamp(feed.generatedAt);
+  if (feed.ledger.records.some(record =>
+    record.lastCheckedDate > feed.dataThrough || (record.pendingDate && record.pendingDate > feed.dataThrough) ||
+    stamp(record.firstSeenAt) > builtTime || stamp(record.marketGeneratedAt) > sourceTime ||
+    (record.confirmedAt && stamp(record.confirmedAt) > builtTime) ||
+    record.checks.some(check => stamp(check.marketGeneratedAt) > sourceTime))) return false;
   const derived = currentBuyConfirmations(feed.ledger, feed.dataThrough);
   return derived.length === feed.current.length && derived.every((row, i) =>
     signalKeys.every(key => row[key] === feed.current[i]?.[key]));

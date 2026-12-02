@@ -81,17 +81,19 @@ async function open(width,height,mode='active'){
  if(mode==='training-missing')await page.route('**/training-review.json*',route=>route.fulfill({status:503,json:{error:'synthetic-training-review-outage'}}));
  if(mode==='long-training-missing')await page.route('**/long-training-review.json*',route=>route.fulfill({status:503,json:{error:'synthetic-long-review-outage'}}));
  const f=fixture(mode);
- if(mode==='buy-confirmed'||mode==='buy-historical')setUpConfirmedReminder(f,dates,calendar,mode==='buy-historical'?4:3);
+ const reminderDays={'buy-confirmed':3,'buy-historical':4,'buy-tracking':0,'buy-tracking-short-calendar':0};
+ if(Object.hasOwn(reminderDays,mode))setUpConfirmedReminder(f,dates,calendar,reminderDays[mode]);
  f.requests={};
  f.disclosures={schema:1,source:'巨潮资讯',state:'partial',generatedAt:new Date(instant-5_000).toISOString(),
   markets:{sse:{state:'partial'},szse:{state:'partial'}},events:[]};
- if(mode==='buy-confirmed'||mode==='buy-historical')f.disclosures=markIssuerChecked(f.disclosures,f.disclosures.generatedAt,through);
+ if(Object.hasOwn(reminderDays,mode))f.disclosures=markIssuerChecked(f.disclosures,f.disclosures.generatedAt,through);
  await page.route(url=>url.href.startsWith(NEWS_URL+'?'),route=>f.disclosures?
   route.fulfill({json:f.disclosures,headers:{'access-control-allow-origin':'*'}}):
   route.fulfill({status:503,headers:{'access-control-allow-origin':'*'}}));
  await page.route('**/data/**',async route=>{
   const pathname=new URL(route.request().url()).pathname,key=pathname.slice(pathname.indexOf('/data/')+6);
   f.requests[key]=(f.requests[key]||0)+1;
+  if(key==='calendar.json'&&mode==='buy-tracking-short-calendar')return route.fulfill({json:{...calendar,validThrough:through,sessions:calendar.sessions.filter(date=>date<=through)}});
   if(key==='buy-reminders.json')return route.fulfill({json:f.buyReminders||reminderFeed(f,new Date(instant).toISOString())});
   if(key==='history-study.json'&&mode==='study-missing')return route.fulfill({status:503,json:{error:'synthetic-study-outage'}});
   if(key==='opportunities.json'){
@@ -563,7 +565,7 @@ try{
   assert.deepEqual(mixed.errors,[]);
   results.push({case:'close-batch-recovers-after-index-publishes',passed:true});
  }finally{await mixed.context.close()}
- await assertBuyReminders({open,navigate,geometry,firstScreen,through,instant,results});
+ await assertBuyReminders({open,navigate,geometry,firstScreen,through,instant,calendar,results});
  const actual=await browser.newContext({viewport:{width:1194,height:834}});try{
   const page=await actual.newPage(),errors=[];await page.route(url=>url.href.startsWith(NEWS_URL+'?'),route=>route.fulfill({status:503,headers:{'access-control-allow-origin':'*'}}));page.on('pageerror',error=>errors.push(error.message));await page.goto(base+prefix,{waitUntil:'networkidle'});await page.locator('#searchInput').waitFor();await geometry(page);
   await previewFold(page,'real-home-ipad');

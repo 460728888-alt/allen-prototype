@@ -1,14 +1,12 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { normalizeNewsFeed } from '../live-news.js';
+import { NEWS_FRESHNESS_MS, normalizeNewsFeed } from '../live-news.js';
 import { buyReminderView } from '../buy-reminders.js';
 import { isCurrentReminderFeed } from '../buy-reminder-feed.js';
 import { assessData } from '../personal-domain.js';
 import { reviewPublishedQuotes } from '../source-integrity-review.js';
 import { applyCandidatePriceAudit } from '../candidate-price-review.js';
 import { calendarExpectation } from '../lib/data-contract.js';
-
-const newsLifetime = 22 * 60_000;
 
 // A compact public copy of the same view that the homepage presents. Only a
 // fresh issuer-specific disclosure check can unlock a price confirmation.
@@ -30,7 +28,7 @@ export function buildReminderNotices({ market, status, calendar, opportunities, 
   const nextSession = calendar.sessions.find(date => date > expectation.expected);
   const calendarLimit = Date.parse(calendar.validThrough + 'T23:59:59+08:00');
   const endOfBatch = nextSession ? Date.parse(nextSession + 'T15:05:00+08:00') : calendarLimit;
-  const endOfNews = Date.parse(news.observedAt) + newsLifetime;
+  const endOfNews = Date.parse(news.observedAt) + NEWS_FRESHNESS_MS;
   const expiry = Math.min(endOfBatch, endOfNews, calendarLimit);
   if (!Number.isFinite(expiry) || expiry <= now.getTime()) return base;
   const view = buyReminderView(feed.ledger, { ...context, index: opportunities, news, acknowledged: {} });

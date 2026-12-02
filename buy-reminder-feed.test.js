@@ -95,3 +95,18 @@ test('an earlier confirmation under same-day review cannot be sent again as a cu
   assert.equal(currentBuyConfirmations({records:[item]}, day).length, 1);
   assert.deepEqual(currentBuyConfirmations({records:[{...item, pendingDate:day}]}, day), []);
 });
+
+test('a plausible record from a future collection cannot appear in an earlier public batch', () => {
+  const sources = fixture(), feed = buildBuyReminderFeed(null, sources);
+  const rec = {id:symbol + '@' + day, name:'合成股票', symbol, triggerDate:day, breakout:10,
+    invalidation:9, triggerClose:10, triggerVolume:200, priorAverageVolume:100, state:'tracking',
+    pendingDate:null, firstSeenAt:now.toISOString(), marketGeneratedAt:at, scoreVersion:'horizon-research-1',
+    lastCheckedDate:day, heldDays:0, checks:[], confirmationDate:null, confirmedAt:null, endReason:null};
+  assert.ok(validBuyReminderFeed({...feed, ledger:{version:1,records:[rec]}}));
+  for (const patch of [
+    {lastCheckedDate:'2026-12-03'}, {pendingDate:'2026-12-03'},
+    {firstSeenAt:'2026-12-03T08:00:00Z'}, {marketGeneratedAt:'2026-12-02T07:27:00Z'}
+  ]) {
+    assert.equal(validBuyReminderFeed({...feed, ledger:{version:1,records:[{...rec,...patch}]}}), false);
+  }
+});
