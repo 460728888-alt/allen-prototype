@@ -1,0 +1,26 @@
+name: Check frozen five-session research
+on:
+  push:
+    branches: [research/frozen-sample-review-2026-12-02]
+    paths: ['scripts/audit-frozen-study.py', '.github/workflows/frozen-sample-review.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the pinned development artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "460728888-alt/allen-prototype"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/13726081098/zip" > "$RUNNER_TEMP/allen-development.zip"
+          echo "a23f36efe9e508627e2450aa5b3327aa360e4c41d0a3eb8f4640324234c65e68  $RUNNER_TEMP/allen-development.zip" | sha256sum --check
+      - name: Recompute published metrics on the shared dates and stocks
+        run: python3 scripts/audit-frozen-study.py "$RUNNER_TEMP/allen-development.zip"
