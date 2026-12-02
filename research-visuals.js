@@ -19,3 +19,9 @@ export function structurePriceDiagram(close, breakout, invalidation) {
     '<i class="break" style="left:'+position(breakout)+'%"></i><i class="close" style="left:'+position(close)+'%"></i></div>'+
     '<div class="structure-key"><span>┆ 失效 '+price(invalidation)+'</span><span>│ 突破 '+price(breakout)+'</span><b>▾ 收盘 '+price(close)+'</b></div></figure>';
 }
+
+export function stageDistributionBar(count,total) {
+  if (!Number.isSafeInteger(total) || total<=0 || !Number.isSafeInteger(count) || count<0 || count>total) return '';
+  const label='本阶段 '+count+' 只，共 '+total+' 条结构线索';
+  return '<span class="stage-distribution" role="img" aria-label="'+label+'" title="'+label+'"><i style="width:'+(100*count/total)+'%"></i></span>';
+}

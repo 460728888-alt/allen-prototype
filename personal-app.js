@@ -1,4 +1,4 @@
-import {coverageStrip,structurePriceDiagram} from './research-visuals.js';
+import {coverageStrip,structurePriceDiagram,stageDistributionBar} from './research-visuals.js';
 import {bindCandleInspector,restoreCandleSelections} from './chart-inspector.js';
 import {bindChartViewport,chartViewport,restoreChartViewports} from './chart-viewport.js';
 import {aggregateChartCandles} from './chart-periods.js';
@@ -369,7 +369,7 @@ function map(){
  const visible=[...groups.values()].reduce((total,stocks)=>total+stocks.length,0);
  const ended=state.saved.research.filter(r=>r.status==='invalidated'||r.status==='closed');
  const displayCount=count=>canJudge?count+' 只':'未核验';
- const stageLinks=lanes.map(([id,label])=>'<li><a href="#opportunity-stage-'+id+'"><span>'+esc(label)+'</span><strong>'+displayCount(groups.get(id).length)+'</strong></a></li>').join('');
+ const stageLinks=lanes.map(([id,label])=>'<li><a href="#opportunity-stage-'+id+'"><span>'+esc(label)+'</span><strong>'+displayCount(groups.get(id).length)+'</strong>'+stageDistributionBar(groups.get(id).length,canJudge?visible:null)+'</a></li>').join('');
  const stagePanels=lanes.map(([id,label,hint])=>{
   const stocks=groups.get(id),heading='opportunity-stage-'+id+'-heading';
   return '<section class="opportunity-lane" id="opportunity-stage-'+id+'" aria-labelledby="'+heading+'">'+
@@ -388,7 +388,7 @@ function map(){
   '<p class="opportunity-map-total"><strong>'+(canJudge?visible+' 只':'待核验')+'</strong><span>价格结构线索</span></p></div>'+
   banner()+'<section class="opportunity-map-overview" aria-labelledby="opportunity-map-stages">'+
   '<div class="opportunity-map-overview-head"><h2 id="opportunity-map-stages">本批阶段分布</h2><div class="opportunity-map-shortcuts"><a href="#searchInput">查找股票</a><a href="#opportunity-map-events">公告线索</a></div></div>'+
-  '<p>按当前可核验的日线归类。阶段不代表完整先后关系，也不对应上涨概率。</p>'+
+  '<p>条长表示该阶段占本批结构线索的比例。点击阶段看个股，阶段可倒退或失效。</p>'+
   '<ul class="opportunity-map-stage-links" aria-label="按当前阶段查看">'+stageLinks+'</ul></section>'+
   '<div class="opportunity-map-body"><div class="opportunity-map-lanes">'+stagePanels+'</div><aside class="opportunity-map-sidebar" aria-label="查找与复核">'+
   '<section class="card opportunity-map-search">'+search()+'</section>'+records+
