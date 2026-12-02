@@ -33,6 +33,7 @@ function leadTrend(stock, drawTrend){
 function leadCard(row, view, drawTrend){
  const s=row.stock||{},r=row.research||{},stage=row.stage||{};
  const phase=phases.includes(stage.id)?stage.id:'paused';
+ const evidence=array(r.support).map(text).find(Boolean);
  return '<article class="card horizon-card horizon-lead" data-horizon-card="'+esc(s.symbol)+'">'+
   '<div class="horizon-lead-summary"><div class="lead-state"><span class="lead-label">'+(r.reviewCandidate?'优先复核':'当前研究')+
   '</span><span class="pill '+phase+'">'+esc(stage.label||'阶段待核验')+'</span></div>'+
@@ -40,7 +41,8 @@ function leadCard(row, view, drawTrend){
   (finite(s.price)?s.price.toFixed(2):'未核验')+'</b><span>参考价</span></div>'+
   leadTrend(s,drawTrend)+'<p class="lead-audit" data-candidate-price-audit>'+esc(candidatePriceLabel(s))+'</p></div>'+
   '<div class="horizon-lead-decision"><dl class="lead-conditions">'+
-  '<div data-lead-reason><dt>为什么关注</dt><dd>'+esc(r.reason||'研究理由未取得，等待核验。')+'</dd></div>'+
+  '<div data-lead-reason><dt>为什么关注</dt><dd>'+esc(r.reason||'研究理由未取得，等待核验。')+
+  (evidence?'<small class="lead-proof">'+esc(evidence)+'</small>':'')+'</dd></div>'+
   '<div data-lead-confirmation><dt>还差什么</dt><dd>'+esc(r.confirmation||'确认条件未取得。')+'</dd></div>'+
   '<div class="lead-risk" data-lead-invalidation><dt>何时放弃</dt><dd>'+esc(r.invalidation||'失效条件未取得。')+'</dd></div>'+
   '</dl><div class="lead-actions"><button class="primary" data-lead-archive data-horizon-context="'+esc(view.horizon)+'" data-stock="'+
