@@ -1,11 +1,11 @@
-import {buyReminderView,validBuyReminderLedger} from './buy-reminders.js';
-import {isCurrentReminderFeed} from './buy-reminder-feed.js';
+import {buyReminderView} from './buy-reminders.js';
+import {isCurrentReminderFeed,validBuyReminderFeed} from './buy-reminder-feed.js';
 
 const seenPrefix='allen.buy-reminder.read.v1:';
 const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const price=value=>Number.isFinite(value)&&value>0?value.toFixed(2)+' 元':'待核对';
 const tradeDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value??'')?value:'日期待核对';
-const readable=feed=>feed?.schema===1&&feed.version==='daily-buy-reminders-1'&&validBuyReminderLedger(feed.ledger);
+const readable=feed=>validBuyReminderFeed(feed);
 const stamp=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 
 function current(input){
@@ -51,7 +51,7 @@ export function createBuyReminderPanel(){
   return '<section id="buyReminders" class="buy-reminders" aria-label="短线买入条件提醒">'+content(input)+'</section>';
  }
  function content(input){
-  const valid=readable(input.feed),usable=valid&&current(input);
+  const usable=current(input),valid=usable||readable(input.feed);
   const assessment=usable?input.assessment:{...input.assessment,canJudge:false};
   const view=buyReminderView(valid?input.feed.ledger:null,{market:input.market,assessment,index:input.index,
    calendar:input.calendar,now:input.now,news:input.news,acknowledged:{}});
