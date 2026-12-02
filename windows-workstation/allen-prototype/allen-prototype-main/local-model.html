@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>本机 Chronos 研究</title>
+  <link rel="stylesheet" href="./personal.css">
+</head>
+<body>
+  <main class="shell">
+    <a href="./">返回研究台</a>
+    <h1>本机 Chronos 研究</h1>
+    <p>使用本机已保存的日线计算价格中位数和 10%–90% 分位区间。研究结果以显示的数据截止日为准。</p>
+    <form id="forecast">
+      <label>股票代码 <input name="symbol" required pattern="[0-9]{6}\.(SS|SZ)" placeholder="600036.SS"></label>
+      <button type="submit">运行模型</button>
+    </form>
+    <p id="status" role="status"></p>
+    <ul id="result"></ul>
+  </main>
+  <script type="module" src="./local-model.js"></script>
+</body>
+</html>
