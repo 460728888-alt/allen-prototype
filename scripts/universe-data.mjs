@@ -58,7 +58,8 @@ export function industryEvidence(stock, entry, bundle, asOf) {
   return {industry:c.industry.trim(), source:{provider:c.source.provider,url:url.href,observedAt:c.observedAt}};
 }
 
-// Take turns across verified industries, preserving source pool order within each industry.
+// Allocate analyst-selected evidence examples, an industry-comparison core, then sector breadth.
+// Only sector counts and security identifiers influence the comparison core.
 export function chooseSample(candidates, reminderSymbols=[], limit=200) {
   const bySymbol=new Map(candidates.map(x=>[x.stock.symbol,x]));
   if (bySymbol.size!==candidates.length || !Number.isInteger(limit) || limit<=0) throw Error('星图样本参数无效');
@@ -69,16 +70,36 @@ export function chooseSample(candidates, reminderSymbols=[], limit=200) {
   }
   const groups=new Map();
   for(const candidate of candidates){
-    if(selected.has(candidate.stock.symbol))continue;
     const key=candidate.sector.industry;
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(candidate);
   }
   const sectors=[...groups.keys()].sort();
+  const coreBudget=Math.floor(limit*0.32);
+  if(coreBudget>=8){
+    const comparisonGroups=sectors.filter(k=>groups.get(k).length>=5)
+      .sort((a,b)=>groups.get(b).length-groups.get(a).length||(a<b?-1:1)).slice(0,8);
+    let used=0;
+    for(const sector of comparisonGroups){
+      const peers=[...groups.get(sector)].sort((a,b)=>a.stock.symbol.localeCompare(b.stock.symbol));
+      const target=Math.min(8,peers.length,coreBudget-used);
+      if(target<5)break;
+      let count=peers.filter(item=>selected.has(item.stock.symbol)).length;
+      for(const item of peers){
+        if(count>=target||selected.size>=limit)break;
+        if(!selected.has(item.stock.symbol)){selected.set(item.stock.symbol,item);count++;}
+      }
+      used+=count;
+    }
+  }
+  // Start the breadth pass with unrepresented industries to maximize coverage.
+  const alreadyRepresented=new Set([...selected.values()].map(item=>item.sector.industry));
+  const order=[...sectors.filter(k=>!alreadyRepresented.has(k)),...sectors.filter(k=>alreadyRepresented.has(k))];
+  const remaining=new Map(order.map(key=>[key,groups.get(key).filter(item=>!selected.has(item.stock.symbol))]));
   for(let i=0;selected.size<limit;i++){
     let added=0;
-    for(const sector of sectors){
-      const item=groups.get(sector)[i];
+    for(const sector of order){
+      const item=remaining.get(sector)[i];
       if(!item)continue;
       selected.set(item.stock.symbol,item);added++;
       if(selected.size>=limit)break;
