@@ -48,6 +48,9 @@ test('sector activity pairs changes in matched issuers and never claims actual t
   assert.equal(bankRow.pairedActivityCoverage,1); assert.equal(partial.shifts.length,0);
   assert.equal(bankRow.amount,null); assert.equal(bankRow.amountCoverage,1);
   assert.ok(partial.rows.every(row=>row.sampleSharePct===null));
+  assert.ok(Math.abs(bankRow.observedSharePct - 100/3) < 1e-10);
+  assert.equal(partial.coverage.amounts,3);
+  assert.equal(bankRow.observedAmount,data.stocks[1].series.amount.at(-1));
   // An explicit numeric zero is different from an absent amount.
   data.stocks[0].series.amount[dates.length-1] = 0;
   assert.equal(sectorRotation(data,today).coverage.amounts,4);

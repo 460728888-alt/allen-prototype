@@ -134,6 +134,23 @@ async function searchStock(page, stock) {
   await frame(page);
 }
 
+async function chineseGlyphs(page) {
+  const differs=await page.evaluate(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=64;canvas.height=64;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.font='44px '+getComputedStyle(document.querySelector('h1')).fontFamily;
+    ctx.fillStyle='#fff';
+    const pixels=glyph=>{
+      ctx.clearRect(0,0,64,64);ctx.fillText(glyph,2,52);
+      return ctx.getImageData(0,0,64,64).data.filter((_,i)=>i%4===3);
+    };
+    const [a,b,c]=['股','星','图'].map(pixels);
+    return [b,c].every(mask=>mask.reduce((diff,pixel,i)=>diff+Number(Math.abs(pixel-a[i])>30),0)>20);
+  });
+  assert.equal(differs,true,'Chinese labels painted as the same missing glyph; install a Simplified Chinese font on the runner before visual acceptance');
+}
+
 async function auditCanvas(page) {
   const result = await page.locator('#universeCanvas').evaluate(canvas=>{
     const context = canvas.getContext('2d');
@@ -230,6 +247,8 @@ async function verifyDevice(browser, base, snap, relations, size, full, fileBack
     assert.equal(painted.level,'sectors');
     await page.screenshot({path:path.join(output,`overview-${width}x${height}.png`)});
     if (full) {
+      await chineseGlyphs(page);
+      record('distinct-rasterized-Chinese-glyphs',true);
       await preview(page,'overview');
       const fullscreen=page.locator('#universeFullscreen');
       await fullscreen.click();
@@ -288,6 +307,35 @@ async function verifyDevice(browser, base, snap, relations, size, full, fileBack
       await showFilters(page);
       const relationsPanel=page.locator('#universeRelations');
       for(const kind of modes)assert.ok(await relationsPanel.locator('[data-kind="'+kind+'"]').count());
+      const contract=relations.supplyChain.find(e=>e.evidence?.url && snap.stocks.some(s=>s.symbol===e.from));
+      if(contract){
+        const issuer=snap.stocks.find(s=>s.symbol===contract.from);
+        await searchStock(page,issuer);
+        const evidence=page.locator('#universeRelated details').filter({has:page.locator('a[href="'+contract.evidence.url+'"]')}).first();
+        await evidence.locator('summary').click();
+        assert.ok((await evidence.innerText()).includes(contract.evidence.publishedAt));
+        assert.ok((await evidence.innerText()).includes(contract.evidence.quote));
+        record('supplier-contract-evidence-preserves-issued-source-and-date',contract.id);
+      }
+      const stable=new Set(relations.coMovement.filter(e=>e.status==='consistent'&&Number.isFinite(e.adjustedCorrelation)).flatMap(e=>[e.from,e.to]));
+      const uncertain=relations.coMovement.flatMap(e=>[e.from,e.to]).find(s=>!stable.has(s));
+      if(uncertain){
+        await searchStock(page,snap.stocks.find(s=>s.symbol===uncertain));
+        for(const kind of modes.filter(k=>k!=='coMovement')){
+          const toggle=relationsPanel.locator('input[data-kind="'+kind+'"]');
+          if(await toggle.isEnabled())await toggle.uncheck();
+        }
+        await frame(page);
+        assert.equal(await canvas.getAttribute('data-visible-edges'),'0');
+        assert.equal(await page.locator('#universeRelated [data-related-symbol]').count(),0);
+        assert.match(await page.locator('#universeInspector').innerText(),/原始相关样本|收益率相关系数/);
+        record('insufficient-or-unstable-pairs-stay-auditable-without-implying-an-edge',uncertain);
+        for(const kind of modes.filter(k=>k!=='coMovement')){
+          const toggle=relationsPanel.locator('input[data-kind="'+kind+'"]');
+          if(await toggle.isEnabled())await toggle.check();
+        }
+      }
+      await searchStock(page,stock);
       const sectorSelect=page.locator('#universeSector');
       const chosen=snap.stocks.find(s=>s.industry && s.industry!==stock.industry);
       if(chosen){

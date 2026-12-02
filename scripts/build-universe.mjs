@@ -11,7 +11,7 @@ const directory=join(root,'data','universe');
 const read=async file=>JSON.parse(await fs.readFile(file,'utf8'));
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const pipeline=['scripts/build-universe.mjs','scripts/build-universe-snapshot.mjs','scripts/universe-data.mjs',
-  'scripts/universe-sizing.mjs','universe-relations.js','universe-layers.js','universe-evidence.json','opportunity-index.js','live-news.js',
+  'scripts/universe-sizing.mjs','scripts/universe-amount-cache.mjs','universe-relations.js','universe-layers.js','universe-evidence.json','opportunity-index.js','live-news.js',
   'candidate-price-review.js','source-integrity-review.js','personal-domain.js','lib/data-contract.js'];
 const assets=['snapshot','relations'];
 async function priorManifest() {
@@ -63,7 +63,7 @@ async function build() {
     try {
       const others=(await fs.readdir(directory).catch(error=>{if(error.code==='ENOENT')return [];throw error}))
         .filter(name=>!['snapshot.json','relations.json','manifest.json'].includes(name));
-      if(others.length)throw Error('保留星图目录中未识别的文件，暂停更新');
+      for (const name of others) await fs.cp(join(directory,name),join(output,name),{recursive:true,verbatimSymlinks:true});
       try {await fs.rename(directory,backup);moved=true}catch(error){if(error.code!=='ENOENT')throw error}
       await fs.rename(output,directory);
     } catch (error) {

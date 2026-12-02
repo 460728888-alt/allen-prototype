@@ -1,3 +1,4 @@
+import { retainAmountHistory } from './scripts/universe-amount-cache.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { alignSeries, chooseSample, industryEvidence, researchMarks, volumeRatio } from './scripts/universe-data.mjs';
@@ -86,4 +87,33 @@ test('optional source outage keeps missing dimensions null and index coverage em
  const q=await collectDimensions([{symbol,rawBars:new Map()}],dates,{fetchImpl:async()=>{throw Error('offline fixture')},clock:()=>now.getTime()});
  assert.equal(q.dims.get(symbol).amount,null);assert.equal(q.dims.get(symbol).marketCap,null);
  assert.deepEqual(q.dims.get(symbol).amounts,[null,null,null,null]);assert.deepEqual(q.indices,[]);
+});
+
+test('retain actual reported turnovers on transport failure; preserve date-specific provenance and reject corrections',()=>{
+ const first='2026-11-30',last='2026-12-01',next='2026-12-02',d1=[first,last],d2=[first,last,next];
+ const raw={open:10,high:11,low:9,close:10,volume:1999},mk=days=>({rawBars:new Map(days.map(d=>[d,{...raw}])),close:days.map(()=>10),volume:days.map(()=>1999)});
+ const prevAt='2026-12-01T10:00:00Z',nowAt=new Date('2026-12-02T10:30:00Z');
+ const src={provider:'东方财富不复权日线成交额',observedAt:prevAt,url:'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=1.600809&klt=101&fqt=0&beg=20261130&end=20261201'};
+ const filled={amounts:[19999,20001],amount:20001,amountSource:src,historyAmountSource:src,historyUnavailable:false};
+ const issuer={symbol,source};
+ const a=retainAmountHistory({stock:issuer,series:mk(d1),dates:d1,dim:filled,marketAt:prevAt,now:new Date(prevAt)});
+ const prior={schema:1,version:'a-share-universe-1',dataThrough:last,dates:d1,generatedAt:prevAt,marketGeneratedAt:prevAt};
+ const previous={symbol,priceSource:source,historyAmountSource:src,amountSource:src,amountEvidence:a.evidence,series:{close:[10,10],volume:[1999,1999],amount:[19999,20001]}};
+ const blank=(length=3)=>({amounts:Array(length).fill(null),amount:null,amountSource:null,historyAmountSource:null,historyUnavailable:true,quoteUnavailable:true});
+ const run=(dim,series=mk(d2),old=previous,config={})=>retainAmountHistory({stock:issuer,series,dates:d2,dim,prior,priorStock:old,marketAt:nowAt.toISOString(),now:nowAt,...config});
+ const complete=blank(),b=run(complete);
+ assert.deepEqual(complete.amounts,[19999,20001,null]);
+ assert.equal(complete.amount,null);assert.equal(b.retained,2);assert.equal(b.evidence.sources.length,1);
+ assert.deepEqual(b.evidence.sources[0],src);
+ const revised=mk(d2);revised.rawBars.get(last).open=9.9;
+ const partial=blank();assert.equal(run(partial,revised).retained,1);
+ assert.deepEqual(partial.amounts,[19999,null,null]);
+ const rejected=blank();rejected.historyUnavailable=false;assert.equal(run(rejected).retained,0);
+ const oldFormat={...previous,amountEvidence:null};
+ assert.equal(run(blank(),mk(d2),oldFormat).retained,0);
+ const same=blank(2);run(same,mk(d1),oldFormat,{dates:d1,marketAt:prevAt});assert.deepEqual(same.amounts,[19999,20001]);
+ const invalidSource={...oldFormat,amountSource:{...src,url:src.url.replace('600809','600111')}};
+ const other=blank(2);run(other,mk(d1),invalidSource,{dates:d1,marketAt:prevAt});assert.deepEqual(other.amounts,[19999,null]);
+ const conflict=blank(2);conflict.quoteUnavailable=false;
+ run(conflict,mk(d1),oldFormat,{dates:d1,marketAt:prevAt});assert.deepEqual(conflict.amounts,[19999,null]);
 });

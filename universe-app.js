@@ -159,6 +159,7 @@ function drawTrace(stock){
   });
   ctx.stroke();
 }
+const drawableRelation=e=>e.kind!=='coMovement'||(e.status==='consistent'&&finite(e.adjustedCorrelation));
 function relatedRows(){
   if(!selected||!rels().schema)return [];
   return relationsForStock(rels(),selected,day()).filter(row=>activeKinds.has(row.kind)&&bySymbol.has(row.from===selected?row.to:row.from));
@@ -202,10 +203,11 @@ function stockPanel(stock,q,edges){
   const markers=latest()&&currentHealth()&&Array.isArray(q.markers)?q.markers:[];
   const priority={supplyChain:0,competition:1,concept:2,coMovement:3,industry:4};
   const order=[...edges].sort((a,b)=>priority[a.kind]-priority[b.kind]||(Math.abs(b.adjustedCorrelation??0)-Math.abs(a.adjustedCorrelation??0)));
-  const statEdges=order.filter(x=>x.kind==='coMovement'),activeStat=statEdges.find(x=>x.from===peer||x.to===peer)||statEdges[0];
+  const statEdges=order.filter(x=>x.kind==='coMovement').sort((a,b)=>Number(drawableRelation(b))-Number(drawableRelation(a))),activeStat=statEdges.find(x=>x.from===peer||x.to===peer)||statEdges[0];
   const sign=signClass(q.changePct),src=stock.priceSource??{},isrc=stock.industrySource??{};
   const selectedIndustry=sectorName(sectorOf(stock));
-  const relationList=order.slice(0,18).map(e=>{
+  const supported=order.filter(drawableRelation);
+  const relationList=supported.slice(0,18).map(e=>{
     const other=e.from===selected?e.to:e.from,ev=e.evidence;
     const strength=finite(e.adjustedCorrelation)&&e.kind==='coMovement'?' · '+fmt(e.adjustedCorrelation):'';
     const path=e.kind==='supplyChain'?stockName(e.from)+' → '+stockName(e.to):e.label||kinds[e.kind]?.name;
@@ -227,9 +229,9 @@ function stockPanel(stock,q,edges){
     '<section><h3>量价结构</h3>'+(markers.length?markers.map(m=>'<span class="evidence-label">'+escape(m.label)+'</span>').join('')+'<p>'+escape(next)+'</p><p class="dim">研究标记 '+escape(day())+' · 原条件与失效参考见研究档案。</p>':
     '<p class="dim">'+(latest()&&currentHealth()?'本期没有可展示的结构证据。':'未保存该日研究判断，量价研究标记暂停。')+'</p>')+'</section>'+
     '<section><h3>股票关系</h3><div id="universeRelated">'+(relationList||'<p class="dim">'+(latest()?'已选图层暂无可核验关系。':'该日暂缺当时已取得且有出处的股票关系。')+'</p>')+'</div>'+
-    (edges.length>18?'<p class="dim">列出 '+Math.min(18,edges.length)+' 条，共 '+edges.length+' 条；可切换图层。</p>':'')+
+    (supported.length>18?'<p class="dim">列出 '+Math.min(18,supported.length)+' 条，共 '+supported.length+' 条；可切换图层。</p>':'')+
     '<p class="dim">行业分类 '+trustedLink(isrc.url,sourceName(isrc))+' · '+when(isrc.observedAt)+'</p></section>'+
-    '<section><h3>行情联动验证</h3>'+peerChoice+statsPanel(activeStat)+'</section>';
+    '<section><h3>行情联动验证</h3>'+(statEdges.length?'<p class="dim">只为调整后相关在分期检验中较一致的股票连线。原始统计可在此对照。</p>':'')+peerChoice+statsPanel(activeStat)+'</section>';
 }
 function eventSymbolPanel(event,impact){
   const next=impact.outcomes||[];
@@ -252,9 +254,9 @@ function layerPanel(rotation,events,impact){
     const rows=rotation?.rows??[],flows=rotation?.shifts??[];
     target.innerHTML='<section><h2>板块活跃度迁移</h2><p class="dim">按当前行业归组。箭头比较放量股票占比的变化；资金实际去向缺少逐笔流向证据。</p>'+
       (flows.length?'<p>'+flows.slice(0,3).map(f=>escape(f.from)+' → '+escape(f.to)+' <span class="dim">活跃占比 '+signed(f.toChangePp??f.changePp,' 点')+'</span>').join('　')+'</p>':'<p class="dim">所选日期暂无可配对的活跃度变化。</p>')+
-      '<div class="layer-table"><table><thead><tr><th>行业</th><th>活跃占比</th><th>占比变化</th><th>相对强弱</th><th>成交额</th><th>成交额覆盖</th><th>成交额变化</th><th>占样本成交额</th></tr></thead><tbody>'+
-      rows.map(row=>'<tr><td><button data-sector="'+escape(row.industry)+'">'+escape(row.industry)+'</button></td><td>'+ (finite(row.activityPct)?fmt(row.activityPct,1)+'%':'未取得') +'</td><td>'+signed(row.activityChangePp,' 点')+'</td><td>'+signed(row.relativePct,' 点')+'</td><td>'+money(row.amount)+'</td><td>'+escape(row.amountCoverage??'未知')+'/'+escape(row.count??'未知')+'</td><td>'+signed(row.amountChangePct)+'</td><td>'+(finite(row.sampleSharePct)?fmt(row.sampleSharePct,1)+'%':'未取得')+'</td></tr>').join('')+
-      '</tbody></table></div><p class="dim">活跃占比取量比至少 1.5 倍的股票。相对强弱与样本等权日涨跌比较。行业成交额仅在相应覆盖口径内展示。</p></section>';
+      '<div class="layer-table"><table><thead><tr><th>行业</th><th>活跃占比</th><th>占比变化</th><th>相对强弱</th><th>成交额</th><th>成交额覆盖</th><th>成交额变化</th><th>占已核验成交额</th><th>占全样本成交额</th></tr></thead><tbody>'+
+      rows.map(row=>'<tr><td><button data-sector="'+escape(row.industry)+'">'+escape(row.industry)+'</button></td><td>'+ (finite(row.activityPct)?fmt(row.activityPct,1)+'%':'未取得') +'</td><td>'+signed(row.activityChangePp,' 点')+'</td><td>'+signed(row.relativePct,' 点')+'</td><td>'+money(row.amount)+'</td><td>'+escape(row.amountCoverage??'未知')+'/'+escape(row.count??'未知')+'</td><td>'+signed(row.amountChangePct)+'</td><td>'+(finite(row.observedSharePct)?fmt(row.observedSharePct,1)+'%':'未取得')+'</td><td>'+(finite(row.sampleSharePct)?fmt(row.sampleSharePct,1)+'%':'未取得')+'</td></tr>').join('')+
+      '</tbody></table></div><p class="dim">活跃占比取量比至少 1.5 倍的股票。相对强弱与样本等权日涨跌比较。已核验成交额覆盖 '+escape(rotation?.coverage?.amounts??'未知')+'/'+escape(rotation?.coverage?.selected??'未知')+' 只。已核验占比以这些股票的实际成交额为分母，全样本占比要求所有样本均有数据。</p></section>';
   }else{
     const e=events.find(i=>i.id===selectedEvent),dayLabel=day();
     target.innerHTML='<section><h2>新闻冲击波</h2><p class="dim">显示截至 '+escape(dayLabel)+' 已观察到的样本公司消息。直接关联以披露主体为准。</p>'+
@@ -288,7 +290,7 @@ function render(){
   const visible=stocks.filter(s=>matchFilters(s,q.get(s.symbol),cm)),allowed=new Set(visible.map(s=>s.symbol));
   if(selected&&!allowed.has(selected)){selected=null;peer=null;app.dataset.selected=''}
   const edges=selected?relatedRows():[];
-  const allGraphEdges=edges.filter(e=>allowed.has(e.from)&&allowed.has(e.to));
+  const allGraphEdges=edges.filter(e=>drawableRelation(e)&&allowed.has(e.from)&&allowed.has(e.to));
   const rotation=mode==='rotation'?sectorRotation(snap(),day()):null;
   const eventSnapshot=mode==='events'?eventsAtDate():snap();
   const events=mode==='events'?visibleEvents(eventSnapshot,day()).filter(e=>allowed.has(e.symbol)):[];
