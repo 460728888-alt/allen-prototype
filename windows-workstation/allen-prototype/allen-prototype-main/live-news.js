@@ -124,7 +124,9 @@ export function createLiveNews({render=()=>{},fetchImpl=globalThis.fetch,now=Dat
   lastAttempt=time;
   flight=Promise.resolve().then(async()=>{
    try{
-    const feedUrl=globalThis.location?.origin==='http://127.0.0.1:8765' ? './data/local-news.json' : NEWS_URL;
+    const localHost=globalThis.location?.hostname;
+    const useLocalFeed=globalThis.location?.origin==='http://127.0.0.1:8765' || localHost?.endsWith('.ts.net');
+    const feedUrl=useLocalFeed ? './data/local-news.json' : NEWS_URL;
     const response=await fetchImpl(feedUrl+'?v='+Math.floor(time/interval),
      {cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(8000)});
     if(!response.ok) throw Error('news_feed_http');
