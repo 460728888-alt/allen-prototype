@@ -22,6 +22,6 @@
 
 ## 手机和 GitHub
 
-网站监听回环地址。手机和平板访问需要在授权的设备间建立私有网络，再只代理网站。Windows 上使用 Tailscale Serve 需要管理员及账号授权，iPhone 和 iPad 也需加入获准的 Tailnet。移动端浏览器的个人数据与本机浏览器按站点隔离。
+网站监听回环地址。Windows 设备加入 Tailnet 后，由管理员运行 `configure-mobile-access.ps1` 将网站代理到 Tailscale HTTPS。工作站校验设备域名和设备所属账号的身份头。iPhone 和 iPad 需要加入同一 Tailnet 并使用同一 Tailscale 账号。移动端浏览器的个人数据与本机浏览器按站点隔离，桌面自动备份接口仅接受本机网页。
 
 现有 GitHub Actions 继续维护 ChatGPT 读取的公开文件。本机任务只写本机。代码备份只选取部署源码。运行环境、浏览器导出、数据库、密钥和日志均属于本机工作目录，禁止进入 GitHub。
