@@ -1,0 +1,59 @@
+name: Verify software-style stock charts
+on:
+  push:
+    branches: ['test/tradable-chart-experience-2026-12-02']
+permissions:
+  contents: read
+concurrency:
+  group: verify-stock-chart-viewport
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify project, data and chart calculations
+        run: |
+          set -euo pipefail
+          mkdir -p test-logs minute-evidence
+          git ls-files -z -- '*.js' '*.mjs' | xargs -0 -n1 node --check
+          node --test *.test.js | tee test-logs/unit.log
+          node scripts/debug-public-data.mjs | tee test-logs/public.log
+      - name: Set up preinstalled Chrome and Chinese fonts
+        run: |
+          set -euo pipefail
+          google-chrome --version
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+          if [ -z "$(fc-list :lang=zh-cn family)" ]; then
+            sudo timeout 60s apt-get install -y --no-install-recommends fonts-noto-cjk || true
+          fi
+          fc-match :lang=zh-cn family
+      - name: Check tablet gestures, daily archives and minute replay
+        env:
+          LAYOUT_PREVIEW: '1'
+        run: |
+          set -euo pipefail
+          for script in browser-check minute-page-check; do
+            node --input-type=module - "$script" <<'JS' | awk '!/^PERSONAL_PREVIEW_IMAGE / && (!/^LAYOUT_JPEG / || /^LAYOUT_JPEG dossier-ipad /)' | tee "test-logs/$script.log"
+          import {chromium} from 'playwright';
+          const launch=chromium.launch.bind(chromium);
+          chromium.launch=settings=>launch({...settings,channel:'chrome'});
+          await import('./scripts/'+process.argv[2]+'.mjs');
+          JS
+          done
+      - name: Save the chart images and test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stock-chart-browser-evidence
+          path: |
+            test-logs/
+            test-results/
+            minute-evidence/
+          retention-days: 7

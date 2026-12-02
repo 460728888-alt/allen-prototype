@@ -7,6 +7,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 import {assertCandle,inspectCandle} from './chart-browser-assertions.mjs';
+import {assertStockChartGestures} from './chart-viewport-browser-assertions.mjs';
 import {dailySourceReview} from '../source-integrity-review.js';
 import {analyzeVolumeStructure} from '../lib/volume-structure.js';
 import {buildVolumeScreenProfile} from '../lib/volume-screen.js';
@@ -209,7 +210,7 @@ try{
     assert.ok(await page.locator('[data-dossier-outcome]').count());
     assert.equal(await page.locator('.dossier-cutoff time').innerText(),through);
     const chartColumn=await page.locator('.dossier-chart-column').boundingBox(),priceColumn=await page.locator('.dossier-level-column').boundingBox();
-    if(width===390)assert.ok(priceColumn.y>=chartColumn.y+chartColumn.height-1);
+    if(width<=1250)assert.ok(priceColumn.y>=chartColumn.y+chartColumn.height-1);
     else assert.ok(priceColumn.x>chartColumn.x+chartColumn.width);
     if(width===1194)await previewFold(page,'dossier-ipad');
     const touch=width<=1194;
@@ -217,9 +218,36 @@ try{
     assert.equal(await inspectCandle(page,'#researchArchive',0,{axis:true,touch}),dates.at(-60));
     await page.locator('svg.price-chart').focus();
     await page.keyboard.press('ArrowRight');await assertCandle(page,'#researchArchive',dates.at(-59));
-    await page.locator('#researchArchive svg [data-marker="breakout"] circle').click();
+    const chart=page.locator('#researchArchive [data-stock-chart]');
+    assert.ok(await chart.locator('[data-candle-tick]').count()>=4);
+    assert.equal(await chart.locator('[data-volume-bar]').count(),60);
+    assert.equal(await chart.locator('[data-candle-price]').getAttribute('visibility'),'visible');
+    await page.locator('#researchArchive svg [data-marker="breakout"] .stock-marker-dot').click();
     await page.locator('#evidenceDialog').filter({hasText:/支持证据/}).waitFor({state:'visible'});
     await page.keyboard.press('Escape');await assertCandle(page,'#researchArchive',dates.at(-59));
+    await assertStockChartGestures(page,'#researchArchive',{touch});
+    if(width===1194){
+     const dailyCount=await chart.locator('[data-candle-point]').count();
+     for(const [period,kind] of [['weekly','week'],['monthly','month']]){
+      await page.locator('[data-daily-period="'+period+'"]').tap();
+      assert.equal(await chart.getAttribute('data-chart-period'),kind);
+      assert.ok(await chart.locator('[data-candle-point]').count()<dailyCount);
+      assert.equal(await chart.locator('[data-candle-point]').last().getAttribute('data-key'),through);
+      const text=await inspectCandle(page,'#researchArchive',-1,{axis:true,touch});
+      assert.match(text,/\d{4}-\d{2}-\d{2}/);
+     }
+     await page.locator('[data-daily-period="daily"]').tap();
+     await page.locator('[data-expand-chart]').tap();
+     const dialog=page.locator('#stockChartFocus');
+     await dialog.waitFor({state:'visible'});
+     assert.equal(await dialog.locator('[data-stock-chart]').count(),1);
+     await inspectCandle(page,'#stockChartFocus',0,{axis:true,touch});
+     await screenshot(page,'stock-chart-expanded-ipad');
+     await page.locator('[data-close-chart]').tap();
+     await dialog.waitFor({state:'hidden'});
+     await assertCandle(page,'#researchArchive',dates.at(-60));
+     await geometry(page);
+    }
     await page.locator('.source-audit summary').click();assert.match(await page.locator('.source-audit').innerText(),/synthetic-primary/);assert.match(await page.locator('.source-audit').innerText(),/不是第二份独立证实/);
     for(const marker of ['pullback','compression','breakout']){await page.locator('button[data-marker="'+marker+'"]').click();const d=page.locator('#evidenceDialog');await d.waitFor({state:'visible'});const text=await d.innerText();assert.match(text,/支持证据/);assert.match(text,/疑点/);assert.match(text,/日期|截止/);assert.match(text,/计算|公式/);await page.keyboard.press('Escape')}
     const originalStage=await page.locator('#researchArchive .archive-grid > section > article:first-child > .pill').innerText();
@@ -455,6 +483,18 @@ try{
   assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
   results.push({case:'official-news-priority-change-and-failed-refresh',passed:true});
  }finally{await changed.context.close()}
+ const smallerPad=await open(1024,768);try{
+  const {page,errors,remote}=smallerPad;
+  await choose(page);
+  await page.locator('svg.price-chart').waitFor();
+  const stage=await page.locator('.dossier-chart-column').boundingBox(), card=await page.locator('.dossier-level-column').boundingBox();
+  assert.ok(stage.width>=900&&card.y>=stage.y+stage.height-1);
+  await assertStockChartGestures(page,'#researchArchive',{touch:true});
+  await screenshot(page,'stock-chart-ipad-1024');
+  await geometry(page);
+  assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
+  results.push({case:'stock-chart-ipad-1024',passed:true});
+ }finally{await smallerPad.context.close()}
  const actual=await browser.newContext({viewport:{width:1194,height:834}});try{
   const page=await actual.newPage(),errors=[];await page.route(url=>url.href.startsWith(NEWS_URL+'?'),route=>route.fulfill({status:503,headers:{'access-control-allow-origin':'*'}}));page.on('pageerror',error=>errors.push(error.message));await page.goto(base+prefix,{waitUntil:'networkidle'});await page.locator('#searchInput').waitFor();await geometry(page);
   await previewFold(page,'real-home-ipad');
