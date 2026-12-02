@@ -14,21 +14,21 @@ function current(input){
 }
 
 function reminderItem(row,group,marketSymbols){
- const label={current:'买入条件已到，复核后再决定',tracking:'已触发，等待守位',paused:'暂停复核',history:'过往记录'}[group];
+ const label={current:'放量突破，守位已确认',tracking:'已触发，等待守位',paused:'暂停复核',history:'过往记录'}[group];
  const name=escape(row.name||row.symbol),date=tradeDate(row.lastCheckedDate||row.confirmationDate||row.triggerDate);
  const key=escape(row.id);
  const confirmed=Boolean(row.confirmationDate);
  const ack=confirmed?row.read?'<span class="buy-reminder-read">已看过</span>':
   '<button type="button" class="buy-ack" data-ack-reminder="'+key+'">标为已看</button>':'';
- let basis='触发日 '+tradeDate(row.triggerDate)+'，原突破价 '+price(row.breakout);
- if(confirmed)basis+='，确认日 '+tradeDate(row.confirmationDate);
- else if(Number.isInteger(row.heldDays))basis+='，已守住 '+row.heldDays+' / 3 个交易日';
- const next=group==='current'?'下一可交易时点先核对公告、可成交价格和跳空风险。':row.displayReason;
+ let basis='触发日 '+tradeDate(row.triggerDate)+'，收盘 '+price(row.triggerClose)+'，原突破价 '+price(row.breakout)+'，成交量达到前 20 日均量的 1.5 倍。';
+ if(confirmed)basis+=' 确认日 '+tradeDate(row.confirmationDate)+'，触发后连续 3 个交易日收盘守住。';
+ else if(Number.isInteger(row.heldDays))basis+=' 已守住 '+row.heldDays+' / 3 个交易日。';
+ const next=group==='current'?'下一可成交时点先复核实际报价和公告。跳空后重新评估，停牌或无法成交就等待。':row.displayReason;
  const dossier=marketSymbols.has(row.symbol)?'<button type="button" data-horizon-context="short" data-stock="'+escape(row.symbol)+'">看个股档案</button>':'';
  return '<article class="buy-reminder-item" data-buy-alert-symbol="'+escape(row.symbol)+'" data-buy-alert-state="'+group+'">'+
   '<div class="buy-item-heading"><strong>'+name+'</strong><span>'+escape(row.symbol)+'</span><b>'+escape(label)+'</b></div>'+
   '<p>'+escape(basis)+'</p><p>'+escape(next||row.endReason||'等待下一批完整行情。')+'</p>'+
-  '<p>放弃条件：有效收盘 ≤ '+escape(price(row.invalidation))+'。<small> 最近核对 '+escape(date)+'</small></p>'+
+  '<p>守位期间，任一完整收盘低于原突破价就中断确认。收盘 ≤ 原失效价 '+escape(price(row.invalidation))+' 时，结束原结构观察。<small> 最近核对 '+escape(date)+'</small></p>'+
   '<div class="buy-item-actions">'+dossier+ack+'</div></article>';
 }
 
@@ -66,26 +66,29 @@ export function createBuyReminderPanel(){
   const card=(row,group)=>reminderItem({...row,read:marked.has(row.id)},group,marketSymbols);
   const list=(rows,group)=>rows.map(row=>card(row,group)).join('');
   const drawer=(key,title,html)=>'<details data-buy-drawer="'+key+'"><summary>'+escape(title)+'</summary>'+html+'</details>';
-  const ready=usable?view.ready:[];
+  const known=usable&&['ready','waiting'].includes(view.status);
+  const tracking=known?view.tracking:[];
+  const ready=known?[...view.ready].sort((a,b)=>Number(marked.has(a.id))-Number(marked.has(b.id))||
+   String(b.confirmationDate).localeCompare(String(a.confirmationDate))||a.symbol.localeCompare(b.symbol)||a.id.localeCompare(b.id)):[];
   let verdict,detail;
-  if(!usable||view.status==='unavailable'){
+  if(!known){
    verdict='暂时无法判断买入条件';
    detail=input.probeError||(!input.assessment?.canJudge?input.assessment?.message:
     !valid?'提醒文件尚未取得。':'提醒和当前行情尚未同步。')||view.message;
   }else if(ready.length){
-   verdict=ready.length===1?'先复核 '+(ready[0].name||ready[0].symbol):ready.length+' 只达到价格、量能和守位条件';
-   detail='收盘条件已满足，下一可成交时点仍需复核。';
+   verdict='先复核 '+(ready[0].name||ready[0].symbol)+(ready.length>1?'，另有 '+(ready.length-1)+' 只':'');
+   detail=ready.length>1?'先列未读，同一确认日按股票代码排列。':'最近一次收盘已满足量价和连续三日守位条件。';
   }else if(view.paused.some(row=>row.confirmationDate===input.assessment?.expectedThrough)){
    verdict='价格条件已到，先复核风险';
    detail=view.paused.find(row=>row.confirmationDate===input.assessment?.expectedThrough)?.displayReason;
-  }else if(view.tracking.length){
+  }else if(tracking.length){
    verdict='先等守位确认';
-   detail=(view.tracking[0].name||view.tracking[0].symbol)+' 已触及量价条件。等后续 3 个交易日收盘守住原突破价。';
+   detail=(tracking[0].name||tracking[0].symbol)+' 已触及量价条件。等后续 3 个交易日收盘守住原突破价。';
   }else{
    verdict='本次先等，没有新的买入条件提醒';
    detail=view.paused.length?'另有 '+view.paused.length+' 条暂停，原因可展开查看。':'本次可核验范围内，还没有完成放量突破和随后 3 日守位的股票。';
   }
-  const timestamp=usable?'收盘 '+tradeDate(input.feed?.dataThrough)+' · 更新 '+formatTime(input.feed?.generatedAt):
+  const timestamp=known?'收盘 '+tradeDate(input.feed?.dataThrough)+' · 更新 '+formatTime(input.feed?.generatedAt):
    valid?'上次提醒数据 '+tradeDate(input.feed.dataThrough):'';
   const recent=[...view.history].sort((a,b)=>String(b.lastCheckedDate).localeCompare(String(a.lastCheckedDate))||String(b.triggerDate).localeCompare(String(a.triggerDate)));
   const primary=ready[0];
@@ -94,11 +97,11 @@ export function createBuyReminderPanel(){
    (recent.length>historyLimit?'<button type="button" class="buy-more" data-buy-history-more>继续查看以前记录</button>':''):'<p>目前没有已结束的提醒记录。</p>';
   const settled=recent.filter(row=>row.confirmationDate&&!marked.has(row.id)).length;
   const unread=ready.filter(row=>!marked.has(row.id)).length;
-  return '<div class="buy-reminder-summary" data-buy-verdict-state="'+(ready.length?'ready':usable?'waiting':'unavailable')+'">'+
+  return '<div class="buy-reminder-summary" data-buy-verdict-state="'+(ready.length?'ready':known?'waiting':'unavailable')+'">'+
    '<div><div class="buy-reminder-kicker">短线买入条件提醒</div><h2 id="buyReminderVerdict" tabindex="-1" role="status">'+escape(verdict)+'</h2>'+
    '<p>'+escape(detail||view.message)+'</p></div><small>'+escape(timestamp)+(ready.length?' · '+unread+' 条未读':'')+'</small></div>'+
    (primary?card(primary,'current'):'')+remaining+
-   (view.tracking.length?drawer('tracking','等待确认 · '+view.tracking.length+' 只',list(view.tracking,'tracking')):'')+
+   (tracking.length?drawer('tracking','等待确认 · '+tracking.length+' 只',list(tracking,'tracking')):'')+
    (view.paused.length?drawer('paused','暂停复核 · '+view.paused.length+' 条',list(view.paused,'paused')):'')+
    '<details id="buyReminderHistory" data-buy-drawer="history"><summary>提醒记录'+(recent.length?' · '+recent.length+' 条':'')+(settled?' · '+settled+' 条确认未读':'')+'</summary>'+
    '<p>收盘更新任务会留存公开条件记录，关闭网页后也可以回来查看。已读标记保存在本机。</p>'+history+'</details>'+
