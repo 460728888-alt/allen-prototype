@@ -549,8 +549,10 @@ try{
   assert.equal(f.requests['market.json'],initial+1);
   assert.match(await page.locator('#horizonResults').innerText(),/无法完成判断/);
   f.recoveredOpportunityIndex=true;
+  const checkedStatus=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/data/status.json'));
   await page.evaluate(()=>{window.__newsTestOffset=61_000;window.dispatchEvent(new Event('focus'))});
-  await page.waitForLoadState('networkidle');
+  await (await checkedStatus).finished();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(f.requests['market.json'],initial+1);
   await page.evaluate(()=>{window.__newsTestOffset=301_000;window.dispatchEvent(new Event('focus'))});
   await page.locator('[data-period-result="short"] strong').filter({hasText:'合成样本'}).waitFor();
