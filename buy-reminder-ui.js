@@ -1,0 +1,136 @@
+import {buyReminderView,validBuyReminderLedger} from './buy-reminders.js';
+import {isCurrentReminderFeed} from './buy-reminder-feed.js';
+
+const seenPrefix='allen.buy-reminder.read.v1:';
+const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const price=value=>Number.isFinite(value)&&value>0?value.toFixed(2)+' 元':'待核对';
+const tradeDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value??'')?value:'日期待核对';
+const readable=feed=>feed?.schema===1&&feed.version==='daily-buy-reminders-1'&&validBuyReminderLedger(feed.ledger);
+const stamp=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+
+function current(input){
+ return !input.probeError&&isCurrentReminderFeed(input.feed,{market:input.market,status:input.status,
+  opportunities:input.index,assessment:input.assessment,now:input.now});
+}
+
+function reminderItem(row,group,marketSymbols){
+ const label={current:'买入条件已到，复核后再决定',tracking:'已触发，等待守位',paused:'暂停复核',history:'过往记录'}[group];
+ const name=escape(row.name||row.symbol),date=tradeDate(row.lastCheckedDate||row.confirmationDate||row.triggerDate);
+ const key=escape(row.id);
+ const confirmed=Boolean(row.confirmationDate);
+ const ack=confirmed?row.read?'<span class="buy-reminder-read">已看过</span>':
+  '<button type="button" class="buy-ack" data-ack-reminder="'+key+'">标为已看</button>':'';
+ let basis='触发日 '+tradeDate(row.triggerDate)+'，原突破价 '+price(row.breakout);
+ if(confirmed)basis+='，确认日 '+tradeDate(row.confirmationDate);
+ else if(Number.isInteger(row.heldDays))basis+='，已守住 '+row.heldDays+' / 3 个交易日';
+ const next=group==='current'?'下一可交易时点先核对公告、可成交价格和跳空风险。':row.displayReason;
+ const dossier=marketSymbols.has(row.symbol)?'<button type="button" data-horizon-context="short" data-stock="'+escape(row.symbol)+'">看个股档案</button>':'';
+ return '<article class="buy-reminder-item" data-buy-alert-symbol="'+escape(row.symbol)+'" data-buy-alert-state="'+group+'">'+
+  '<div class="buy-item-heading"><strong>'+name+'</strong><span>'+escape(row.symbol)+'</span><b>'+escape(label)+'</b></div>'+
+  '<p>'+escape(basis)+'</p><p>'+escape(next||row.endReason||'等待下一批完整行情。')+'</p>'+
+  '<p>放弃条件：有效收盘 ≤ '+escape(price(row.invalidation))+'。<small> 最近核对 '+escape(date)+'</small></p>'+
+  '<div class="buy-item-actions">'+dossier+ack+'</div></article>';
+}
+
+function formatTime(value){
+ const time=Date.parse(value);
+ return Number.isFinite(time)?stamp.format(time)+' 北京时间':'待核对';
+}
+
+export function createBuyReminderPanel(){
+ let writeError=false,historyLimit=12;
+ function moreHistory(){historyLimit+=24}
+ const ownsKey=key=>key===null||(typeof key==='string'&&key.startsWith(seenPrefix));
+ function acknowledge(id){
+  try{
+   globalThis.localStorage.setItem(seenPrefix+id,'1');
+   writeError=false;
+  }catch{writeError=true}
+ }
+ function markup(input){
+  return '<section id="buyReminders" class="buy-reminders" aria-label="短线买入条件提醒">'+content(input)+'</section>';
+ }
+ function content(input){
+  const valid=readable(input.feed),usable=valid&&current(input);
+  const assessment=usable?input.assessment:{...input.assessment,canJudge:false};
+  const view=buyReminderView(valid?input.feed.ledger:null,{market:input.market,assessment,index:input.index,
+   calendar:input.calendar,now:input.now,news:input.news,acknowledged:{}});
+  const all=[...view.ready,...view.tracking,...view.paused,...view.history];
+  let unreadable=false;
+  const marked=new Set();
+  try{
+   const storage=globalThis.localStorage;
+   for(const row of all)if(row.confirmationDate&&storage.getItem(seenPrefix+row.id)==='1')marked.add(row.id);
+  }catch{unreadable=true}
+  const marketSymbols=new Set((input.market?.stocks??[]).map(stock=>stock.symbol));
+  const card=(row,group)=>reminderItem({...row,read:marked.has(row.id)},group,marketSymbols);
+  const list=(rows,group)=>rows.map(row=>card(row,group)).join('');
+  const drawer=(key,title,html)=>'<details data-buy-drawer="'+key+'"><summary>'+escape(title)+'</summary>'+html+'</details>';
+  const ready=usable?view.ready:[];
+  let verdict,detail;
+  if(!usable||view.status==='unavailable'){
+   verdict='暂时无法判断买入条件';
+   detail=input.probeError||(!input.assessment?.canJudge?input.assessment?.message:
+    !valid?'提醒文件尚未取得。':'提醒和当前行情尚未同步。')||view.message;
+  }else if(ready.length){
+   verdict=ready.length===1?'先复核 '+(ready[0].name||ready[0].symbol):ready.length+' 只达到价格、量能和守位条件';
+   detail='收盘条件已满足，下一可成交时点仍需复核。';
+  }else if(view.paused.some(row=>row.confirmationDate===input.assessment?.expectedThrough)){
+   verdict='价格条件已到，先复核风险';
+   detail=view.paused.find(row=>row.confirmationDate===input.assessment?.expectedThrough)?.displayReason;
+  }else if(view.tracking.length){
+   verdict='先等守位确认';
+   detail=(view.tracking[0].name||view.tracking[0].symbol)+' 已触及量价条件。等后续 3 个交易日收盘守住原突破价。';
+  }else{
+   verdict='本次先等，没有新的买入条件提醒';
+   detail=view.paused.length?'另有 '+view.paused.length+' 条暂停，原因可展开查看。':'本次可核验范围内，还没有完成放量突破和随后 3 日守位的股票。';
+  }
+  const timestamp=usable?'收盘 '+tradeDate(input.feed?.dataThrough)+' · 更新 '+formatTime(input.feed?.generatedAt):
+   valid?'上次提醒数据 '+tradeDate(input.feed.dataThrough):'';
+  const recent=[...view.history].sort((a,b)=>String(b.lastCheckedDate).localeCompare(String(a.lastCheckedDate))||String(b.triggerDate).localeCompare(String(a.triggerDate)));
+  const primary=ready[0];
+  const remaining=ready.length>1?drawer('others','其余 '+(ready.length-1)+' 只已确认股票',list(ready.slice(1),'current')):'';
+  const history=recent.length?list(recent.slice(0,historyLimit),'history')+
+   (recent.length>historyLimit?'<button type="button" class="buy-more" data-buy-history-more>继续查看以前记录</button>':''):'<p>目前没有已结束的提醒记录。</p>';
+  const settled=recent.filter(row=>row.confirmationDate&&!marked.has(row.id)).length;
+  const unread=ready.filter(row=>!marked.has(row.id)).length;
+  return '<div class="buy-reminder-summary" data-buy-verdict-state="'+(ready.length?'ready':usable?'waiting':'unavailable')+'">'+
+   '<div><div class="buy-reminder-kicker">短线买入条件提醒</div><h2 id="buyReminderVerdict" tabindex="-1" role="status">'+escape(verdict)+'</h2>'+
+   '<p>'+escape(detail||view.message)+'</p></div><small>'+escape(timestamp)+(ready.length?' · '+unread+' 条未读':'')+'</small></div>'+
+   (primary?card(primary,'current'):'')+remaining+
+   (view.tracking.length?drawer('tracking','等待确认 · '+view.tracking.length+' 只',list(view.tracking,'tracking')):'')+
+   (view.paused.length?drawer('paused','暂停复核 · '+view.paused.length+' 条',list(view.paused,'paused')):'')+
+   '<details id="buyReminderHistory" data-buy-drawer="history"><summary>提醒记录'+(recent.length?' · '+recent.length+' 条':'')+(settled?' · '+settled+' 条确认未读':'')+'</summary>'+
+   '<p>收盘更新任务会留存公开条件记录，关闭网页后也可以回来查看。已读标记保存在本机。</p>'+history+'</details>'+
+   (writeError||unreadable?'<p class="buy-reminder-error" role="status">本机已读记录无法保存或读取，请检查浏览器存储权限。</p>':'');
+ }
+ function capture(panel){
+  if(!panel)return null;
+  const expanded=[...panel.querySelectorAll('details[open]')].map(node=>node.dataset.buyDrawer);
+  const active=panel.contains(document.activeElement)?document.activeElement:null;
+  const focus=active?.matches('summary')?{drawer:active.closest('details').dataset.buyDrawer}:
+   active?.dataset.ackReminder?{id:active.dataset.ackReminder}:active?.dataset.stock?{symbol:active.dataset.stock}:
+   active?.hasAttribute('data-buy-history-more')?{more:true}:null;
+  return {expanded,focus};
+ }
+ function restore(panel,previous){
+  if(!panel||!previous)return;
+  const {expanded,focus}=previous;
+  for(const node of panel.querySelectorAll('details'))if(expanded.includes(node.dataset.buyDrawer))node.open=true;
+  if(focus){
+   const el=focus.drawer?[...panel.querySelectorAll('details')].find(node=>node.dataset.buyDrawer===focus.drawer)?.querySelector('summary'):
+    focus.symbol?[...panel.querySelectorAll('[data-stock]')].find(node=>node.dataset.stock===focus.symbol):
+    focus.more?panel.querySelector('[data-buy-history-more]'):
+    [...panel.querySelectorAll('[data-ack-reminder]')].find(node=>node.dataset.ackReminder===focus.id);
+   (el||panel.querySelector('#buyReminderVerdict'))?.focus({preventScroll:true});
+  }
+ }
+ function update(panel,input){
+  const html=content(input);
+  if(panel._buyReminderHtml===html)return;
+  const previous=capture(panel);
+  panel.innerHTML=html;panel._buyReminderHtml=html;
+  restore(panel,previous);
+ }
+ return {markup,update,readable,current,ownsKey,acknowledge,moreHistory,capture,restore};
+}

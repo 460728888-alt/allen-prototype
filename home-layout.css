@@ -252,3 +252,50 @@
 .live-news-status {display:inline-block;margin-inline-start:.66rem;padding-inline-start:.66rem;border-inline-start:1px solid #d5e0eb;color:#485e73}
 @media (max-width:720px){.live-news-status {display:block;margin:.3rem 0 0;padding:0;border:0}}
 .live-dossier-news {padding:0;border:0;background:transparent}
+
+.buy-reminders {
+ margin:0 0 12px;
+ border:1px solid #bbcddd;
+ border-left:5px solid #3b6481;
+ border-radius:11px;
+ background:#fff;
+ color:#193754;
+ overflow-wrap:anywhere;
+}
+.buy-reminder-summary {
+ display:flex;
+ align-items:start;
+ justify-content:space-between;
+ gap:4px 16px;
+ padding:12px 16px 3px;
+}
+.buy-reminder-kicker,.buy-reminder-summary>small {
+ color:#476277;
+ font-size:12px;
+ line-height:1.55;
+}
+.buy-reminder-kicker {font-weight:700;letter-spacing:.04em}
+.buy-reminder-summary h2 {margin:2px 0;color:#163651;font-size:clamp(20px,2.4vw,27px);line-height:1.25}
+.buy-reminder-summary p,.buy-reminder-item p,.buy-reminders details>p {margin:4px 0;color:#3c5265;font-size:13px;line-height:1.6}
+.buy-reminder-summary[data-buy-verdict-state="ready"] {background:#fff7e6}
+.buy-reminder-summary[data-buy-verdict-state="ready"] .buy-reminder-kicker {color:#75500f}
+.buy-reminders details {margin:0 16px}
+.buy-reminders details+details {border-top:1px solid #e8edf2}
+.buy-reminders summary {min-height:44px;align-content:center;color:#24547b;font-weight:650;font-size:13px;cursor:pointer}
+.buy-reminder-item {border:1px solid #d5e0e9;border-radius:8px;margin:6px 0;padding:10px 12px;background:#f7fafc}
+.buy-reminders>.buy-reminder-item {margin:6px 16px}
+.buy-item-heading,.buy-item-actions {display:flex;align-items:center;flex-wrap:wrap;gap:4px 9px}
+.buy-item-heading strong {font-size:18px;color:#183852}
+.buy-item-heading span,.buy-reminder-item small,.buy-reminder-read {font-size:12px;color:#50657b}
+.buy-item-heading b {font-weight:650;font-size:13px;color:#485d70}
+[data-buy-alert-state="current"] {border-color:#d4be8a;background:#fffcf4}
+[data-buy-alert-state="current"] .buy-item-heading b {color:#725313}
+.buy-item-actions {margin-top:5px}
+.buy-item-actions button,.buy-reminders .buy-more {padding:3px 12px;min-height:44px;font-size:13px}
+.buy-reminder-error {padding:0 16px 8px;color:#80471b;font-size:13px}
+@media(max-width:650px){
+ .buy-reminder-summary {padding:10px 12px 2px;display:block}
+ .buy-reminder-summary>small {display:block}
+ .buy-reminders details {margin:0 12px}
+ .buy-reminders>.buy-reminder-item {margin:6px 12px}
+}
