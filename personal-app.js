@@ -1,4 +1,7 @@
-import {coverageStrip,structurePriceDiagram,stageDistributionBar} from './research-visuals.js';
+import {renderMarketScope} from './market-scope-ui.js';
+import {renderReminderEvidence} from './reminder-evidence.js';
+import {publicReviewLink,readPublicReviewLink} from './public-review-link.js';
+import {structurePriceDiagram,stageDistributionBar} from './research-visuals.js';
 import {bindCandleInspector,restoreCandleSelections} from './chart-inspector.js';
 import {bindChartViewport,chartViewport,restoreChartViewports} from './chart-viewport.js';
 import {aggregateChartCandles} from './chart-periods.js';
@@ -150,24 +153,31 @@ function healthPanel(){
 }
 
 function banner(compact=false){
- const a=state.assessment||{},c=a.coverage||state.status?.coverage||{},fail=a.batchMismatch?[]:[...(Array.isArray(state.status?.sourceFailures)?state.status.sourceFailures:[]),...(Array.isArray(state.status?.failures)?state.status.failures:[])];
- const batchAlert=state.status?.integrityReviewed?state.status.message:fail.find(f=>f.code==='repeated_open_batch')?.message;
+ const a=state.assessment||{},c=a.coverage||state.status?.coverage||{};
+ const scope=renderMarketScope(a,state.status);
+ const failures=a.batchMismatch?[]:[...(Array.isArray(state.status?.sourceFailures)?state.status.sourceFailures:[]),
+  ...(Array.isArray(state.status?.failures)?state.status.failures:[])];
+ const failed=state.status?.state==='failed';
+ const batchAlert=scope.batchAlert||(state.status?.integrityReviewed?state.status.message:
+  failures.find(f=>f.code==='repeated_open_batch')?.message);
  const quoteAlert=state.candidateAudit?.mismatch?state.status.sourceFailures?.find(f=>f.code==='independent_candidate_ohlc_mismatch')?.message:null;
  const waiting=waitingForClosingData(a),title=waiting?'等待收盘行情':a.title||'数据待核验';
- const coverage=(waiting?'上次快照可判断 ':'可判断 ')+n(c.usable)+'／'+n(c.poolSize)+' · 请求失败 '+n(c.failed)+' · 不足 '+n(c.insufficient)+' · 过期 '+n(c.stale);
- const fullCoverage='目标 '+n(c.targetRequested)+' · 股票池 '+n(c.poolSize)+' · 请求 '+n(c.requested)+' · 返回 '+n(c.returned)+' · '+coverage+' · 未请求 '+n(c.notRequested)+' · 合格候选：未判定';
- const reason=esc(waiting?'等 '+a.expectedThrough+' 的完整收盘行情发布后重新判断。':a.message||state.status?.message||'')+(c.fallback?' 当前为备用样本，不是全市场覆盖。':'');
+ const through=failed?state.status?.dataThrough:a.batchMismatch?null:a.dataThrough||state.market.dataThrough;
+ const previous=failed&&state.market.dataThrough&&(state.market.dataThrough!==through||state.market.generatedAt!==state.status?.generatedAt)?state.market.dataThrough:null;
+ const reason=esc(waiting?'等 '+a.expectedThrough+' 的完整收盘行情发布后重新判断。':a.message||state.status?.message||'')+(c.fallback?' 当前为备用样本。':'');
  return '<section class="data-banner'+(compact?' home-data-banner':'')+'" role="status"><div class="data-banner-summary"><div class="row">'+
- '<span class="pill '+esc(a.state)+'">'+esc(title)+'</span><b>数据截止 '+esc(a.dataThrough||state.market.dataThrough||'未知')+'</b>'+
+ '<span class="pill '+esc(a.state)+'">'+esc(title)+'</span><b>'+(failed?(through?'任务标注截止 ':'本次行情截止 '):'数据截止 ')+esc(through||(failed?'未取得':'未核验'))+'</b>'+
  ((!compact||waiting)?'<span>'+(waiting?'等待日期 ':'应有完整日线 ')+esc(a.expectedThrough||'未核验')+'</span>':'')+'</div>'+
- (compact?'<div class="home-data-actions">'+button('数据复核','data-tool="health"','home-health')+button(waiting?'重新读取行情':'刷新数据','data-refresh','home-refresh')+'</div>':'')+'</div><p class="data-banner-coverage">'+(a.canJudge?coverageStrip(c):'')+(compact?coverage:fullCoverage)+
- (compact?'<span class="live-news-status" id="liveNewsStatus">'+newsStatus(liveNews.view())+'</span>':'')+'</p>'+
+ (compact?'<div class="home-data-actions">'+button('数据复核','data-tool="health"','home-health')+button(waiting?'重新读取行情':'刷新数据','data-refresh','home-refresh')+'</div>':'')+'</div>'+
+ '<p class="data-banner-coverage">'+scope.summary+(compact?'<span class="live-news-status" id="liveNewsStatus">'+newsStatus(liveNews.view())+'</span>':'')+'</p>'+
+ (previous?'<p>上次行情快照 '+esc(previous)+'</p>':'')+
  ((!compact||!a.canJudge||c.fallback)?'<p>'+reason+'</p>':'')+
  (batchAlert?'<p class="warning">'+esc(batchAlert)+'</p>':'')+(quoteAlert?'<p class="warning">'+esc(quoteAlert)+'</p>':'')+
- '<details><summary>查看来源、更新时间和失败原因</summary>'+
- (compact?'<p>'+fullCoverage+'</p><p>应有完整日线 '+esc(a.expectedThrough||'未核验')+'。'+reason+'</p>':'')+
- '<p>池来源 '+esc(c.poolSource||'未知')+'；本次尝试 '+esc(state.status?.attemptedAt||'尚未执行')+'；发布 '+esc(state.market.generatedAt||'尚未生成')+'</p>'+
- fail.slice(0,15).map(f=>'<p>'+esc(f.symbol||f.source||'数据源')+' · '+esc(f.code||'')+' · '+esc(f.message||f.reason||'未返回原因')+'</p>').join('')+
+ '<details><summary>查看来源、更新时间和失败原因</summary>'+scope.details+
+ '<p>应有完整日线 '+esc(a.expectedThrough||'未核验')+' · 合格候选：未判定</p>'+
+ '<p>股票池来源 '+esc(c.poolSource||'未知')+' · 本次尝试 '+esc(state.status?.attemptedAt||'未核验')+
+ ' · 行情文件发布 '+esc(state.market.generatedAt||'未取得')+'</p>'+
+ failures.slice(0,15).map(f=>'<p>'+esc(f.symbol||f.source||'数据源')+' · '+esc(f.code||'')+' · '+esc(f.message||f.reason||'未返回原因')+'</p>').join('')+
  '<p>按收盘后发布文件更新。交易日历覆盖至 '+esc(state.calendar?.validThrough||'未核验')+'。</p>'+
  (compact?'':button('查看全部异常股票与获取过程','data-tool="health"','link'))+'</details></section>';
 }
@@ -316,7 +326,7 @@ function reminderContext(){
 function reminderDossierSection(){
  const id=reminderContext();
  if(!id)return '';
- return '<section id="dossierBuyReminder" class="buy-reminders dossier-reminder" data-dossier-buy-reminder="'+esc(id)+'">'+
+ return '<section id="dossierBuyReminder" class="buy-reminders dossier-reminder" tabindex="-1" data-dossier-buy-reminder="'+esc(id)+'">'+
   buyPanel.dossier(buyReminderInputs(),id,state.stock)+'</section>';
 }
 function updateBuyPanel(){
@@ -497,6 +507,7 @@ function archiveView(){
 function dossier(){
  const {r,current,view:s,later,visible,a,e}=archiveView();
  const reminder=reminderDossierSection();
+ if(reminder&&!state.stock)return '<section id="researchArchive">'+reminder+'<p>请从买前提醒重新选择记录。</p>'+button('回到买前提醒','data-reminder-home')+'</section>';
  if(!s&&reminder)return '<section id="researchArchive">'+reminder+'<p>本批股票池未覆盖该股，当前行情和滚动研究暂不可用。</p></section>';
  if(!s)return title('DOSSIER / LINK EVIDENCE','先选择一只股票')+search()+empty('尚未选择研究对象','从机会卡或搜索进入研究档案。');
 
@@ -637,7 +648,7 @@ function library(){
 }
 function validation(){
  return '<section class="hero"><div><div class="eyebrow">VALIDATION / FAIR COMPARISON</div><h1>用同条件结果检验上涨机会。</h1><p>补齐已有五日研究的成本、同日对照和季度检验。事后重建不代表当时预测，高正比例不代表稳定赚钱。</p></div><div class="conditions"><p>对标 Zacks Rank 的公开验证方式；市场、周期和成本不同，当前不能声称预测超过它。</p><p>模型与正式策略仍待验证，不生成未经支持的概率。</p></div></section>'+
- '<article class="card compact"><h2>原研究的独立复算</h2><p>已取得原冻结文件并核对校验值。6,944 条共同样本和 50,858 条扩展样本的概率误差与原报告一致。现有结果不足以选出稳定领先的模型，最终测试待开展。</p><a href="https://github.com/460728888-alt/allen-prototype/actions/runs/46781107377" target="_blank" rel="noopener noreferrer">查看复算证据 ↗</a></article>'+
+ renderReminderEvidence(buyReminderInputs())+'<article class="card compact"><h2>原研究的独立复算</h2><p>已取得原冻结文件并核对校验值。6,944 条共同样本和 50,858 条扩展样本的概率误差与原报告一致。现有结果不足以选出稳定领先的模型，最终测试待开展。</p><a href="https://github.com/460728888-alt/allen-prototype/actions/runs/46781107377" target="_blank" rel="noopener noreferrer">查看复算证据 ↗</a></article>'+
  renderForwardScoreStudy(state.forwardStudy)+
  '<article class="card compact" id="horizonEvidence"><h2>短、中、长期实测</h2><p class="muted">2025 年 32 股开发样本，次日开盘入场，按来回 0.30% 的成本情景计算。</p><ul><li><b>短期。</b>5 日四条件比同日对照高 0.47 个百分点。加缩量回踩确认后，信号从 588 减至 100，同日差约 0.01 个百分点。</li><li><b>中期。</b>现行 70 分门槛在 20、40、60 日均落后于同日对照，暂用于研究排序。</li><li><b>长期。</b>120 日价格条件只有 9 条可评，历史当时可得的财报仍待补齐。</li></ul><a href="https://github.com/460728888-alt/allen-prototype/actions/runs/46785381371" target="_blank" rel="noopener noreferrer">查看各周期实测 ↗</a></article>'+
  renderLongReview(state.longReview)+renderTrainingReview(state.trainingReview)+renderStudyPanel(state.study,{costBps:state.studyCostBps,groupId:state.studyGroup,audit:state.studyAudit})+renderBenchmarkCard()+banner();
@@ -704,6 +715,7 @@ function toolContent(){
 }
 function tools(){return title('RESEARCH TOOLS / KEEP THE ENTRANCES','全部研究工具','可用状态逐项公开')+'<p class="muted">本地记录、浏览器计算和公开数据文件可用；公司概况、财报关键值与公告索引已接入；完整财务分析、行业比较和AI仍需逐项验证。</p><div class="tool-grid">'+toolsList.map(([id,t,status])=>'<article class="card"><span class="pill">'+status+'</span><h3>'+t+'</h3>'+button('打开 ↗','data-tool="'+id+'"','link')+'</article>').join('')+'</div><div id="toolContent" style="margin-top:20px">'+toolContent()+'</div>'}
 function render(){
+ clearDepartedReviewLink();
  document.querySelectorAll('nav [data-page]').forEach(b=>{
   const active=b.dataset.page===state.page;
   b.classList.toggle('selected',active);
@@ -843,8 +855,52 @@ $('#stockChartFocus').addEventListener('close',event=>{
  }
  body.replaceChildren();
 });
+// Only public review records can have a permanent address. Private notes stay in the local store.
+function clearDepartedReviewLink(){
+ const here=readPublicReviewLink(new URL(location.href));
+ if(!here || (state.page===here.page && (here.page!=='dossier'||state.reminderId===here.id)))return;
+ const url=new URL(location.href);
+ url.searchParams.delete('stock');url.searchParams.delete('reminder');url.hash='';
+ history.replaceState(null,'',url);
+}
+function focusReviewTarget(route){
+ const id=route.page==='home'?'buyReminderVerdict':route.page==='validation'?'reminderEvidence':'dossierBuyReminder';
+ const target=document.getElementById(id);
+ if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'start'});}
+}
+async function showPublicReview(route){
+ if(route.page==='dossier' && route.symbol){
+  state.horizon='short';
+  const opening=open(route.symbol,null,route.id);
+  focusReviewTarget(route);
+  await opening;
+  return;
+ }
+ ++state.selection;
+ state.page=route.page;state.recordId=null;state.reminderId=route.id||null;
+ if(route.page==='dossier')state.stock=null;
+ render();focusReviewTarget(route);
+}
+function navigatePublicReview(url){
+ const route=readPublicReviewLink(url);
+ if(!route)return;
+ if(location.href!==url.href){
+  if(state.page==='home'&&!readPublicReviewLink(new URL(location.href)))history.replaceState({...history.state,allenReviewOrigin:true},'',location.href);
+  history.pushState({allenPublicReview:true},'',url);
+ }
+ return showPublicReview(route);
+}
+window.addEventListener('popstate',event=>{
+ const route=readPublicReviewLink(new URL(location.href));
+ if(route)void showPublicReview(route);
+ else if(event.state?.allenReviewOrigin)void showPublicReview({page:'home'});
+});
+
 document.addEventListener('click',async event=>{
  const b=event.target.closest('button,[data-marker]');if(!b)return;const d=b.dataset;
+ if(b.hasAttribute('data-reminder-evidence')){await navigatePublicReview(publicReviewLink(location.href,'validation'));return}
+ if(b.hasAttribute('data-reminder-home')){await navigatePublicReview(publicReviewLink(location.href,'home'));return}
+ if(d.openReminder&&d.stock){await navigatePublicReview(publicReviewLink(location.href,'dossier',d.stock,d.openReminder));return}
  if(d.ackReminder){buyPanel.acknowledge(d.ackReminder);updateBuyPanel();return}
  if(b.hasAttribute('data-buy-history-more')){buyPanel.moreHistory();updateBuyPanel();return}
  if(d.horizon&&Object.hasOwn(HORIZONS,d.horizon)){state.horizon=d.horizon;state.horizonLimit=6;renderHorizonArea(b.id);return}
@@ -927,14 +983,16 @@ window.addEventListener('storage',event=>{
 try{local=createPersonalStore();saved()}catch(error){state.storeError=error.message;local={read(){throw error}}}
 liveNews.start();
 const requestedStock=new URLSearchParams(location.search).get('stock');
-if(location.hash==='#dossier' && /^\d{6}\.(SS|SZ)$/.test(requestedStock??'')){
+const landingReview=readPublicReviewLink(new URL(location.href));
+if(landingReview){
+ state.page=landingReview.page;state.stock=landingReview.symbol||null;state.reminderId=landingReview.id||null;
+}else if(location.hash==='#dossier' && /^\d{6}\.(SS|SZ)$/.test(requestedStock??'')){
  state.page='dossier';
  state.stock=requestedStock;
 }
 if(state.page==='home')syncHomeBatch(prepareHome());
 refresh(false).then(()=>{
- if(state.page==='home' && location.hash==='#buyReminders')
-  $('#buyReminderVerdict')?.scrollIntoView({block:'start'});
+ if(landingReview && state.page===landingReview.page && (state.page!=='dossier'||state.reminderId===landingReview.id))focusReviewTarget(landingReview);
  if(requestedStock&&state.stock===requestedStock&&!bySymbol(requestedStock))notice('当前股票池未覆盖这个代码，无法打开研究档案。',true);
 }).catch(error=>{
  const problem=empty('无法完成判断',error.message);
