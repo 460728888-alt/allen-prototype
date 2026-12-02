@@ -32,6 +32,7 @@ const kinds = {
 let publication, stocks=[], bySymbol=new Map(), sectors=[], dateIndex=0, selected=null;
 let mode='network', selectedEvent=null, peer=null, timer=null, refreshFlight=false, lastFetch=0, epochKey=null;
 let graph, recentFrames=new Map(), requestedSymbol=new URL(location.href).searchParams.get('stock');
+let visibleList=[],listLimit=60;
 const activeKinds=new Set(Object.keys(kinds));
 const liveNews=createLiveNews({render:()=>{if(publication&&mode==='events')render()}});
 function eventsAtDate(){
@@ -159,7 +160,7 @@ function drawTrace(stock){
   ctx.stroke();
 }
 function relatedRows(){
-  if(!selected||!latest()||!rels().schema)return [];
+  if(!selected||!rels().schema)return [];
   return relationsForStock(rels(),selected,day()).filter(row=>activeKinds.has(row.kind)&&bySymbol.has(row.from===selected?row.to:row.from));
 }
 function facts(items){
@@ -225,7 +226,7 @@ function stockPanel(stock,q,edges){
     '<a id="universeDossier" class="action-link" href="./?stock='+encodeURIComponent(stock.symbol)+'#dossier">打开'+(latest()?'':'最新')+'研究档案 ↗</a></section>'+
     '<section><h3>量价结构</h3>'+(markers.length?markers.map(m=>'<span class="evidence-label">'+escape(m.label)+'</span>').join('')+'<p>'+escape(next)+'</p><p class="dim">研究标记 '+escape(day())+' · 原条件与失效参考见研究档案。</p>':
     '<p class="dim">'+(latest()&&currentHealth()?'本期没有可展示的结构证据。':'未保存该日研究判断，量价研究标记暂停。')+'</p>')+'</section>'+
-    '<section><h3>股票关系</h3><div id="universeRelated">'+(relationList||'<p class="dim">'+(latest()?'已选图层暂无可核验关系。':'历史关系缺少当时存档，仅展示可核对的历史行情。')+'</p>')+'</div>'+
+    '<section><h3>股票关系</h3><div id="universeRelated">'+(relationList||'<p class="dim">'+(latest()?'已选图层暂无可核验关系。':'该日暂缺当时已取得且有出处的股票关系。')+'</p>')+'</div>'+
     (edges.length>18?'<p class="dim">列出 '+Math.min(18,edges.length)+' 条，共 '+edges.length+' 条；可切换图层。</p>':'')+
     '<p class="dim">行业分类 '+trustedLink(isrc.url,sourceName(isrc))+' · '+when(isrc.observedAt)+'</p></section>'+
     '<section><h3>行情联动验证</h3>'+peerChoice+statsPanel(activeStat)+'</section>';
@@ -240,6 +241,7 @@ function eventSymbolPanel(event,impact){
   const paths=impact.indirect||[];
   return '<h3>'+escape(event.title)+'</h3><p>直接涉及 '+escape(stockName(event.symbol))+' · '+trustedLink(event.url,event.source||'原始来源')+'</p>'+
     '<p class="dim">披露日期 '+escape(event.publishedDate||'未取得')+' · 首次取得 '+when(event.observedAt)+'</p>'+
+    '<p class="dim">'+escape(impact.reason||'相关影响需继续核对。')+'</p>'+
     (paths.length?'<details class="disclosure"><summary>可能的间接路径 · '+paths.length+' 条</summary>'+paths.map(r=>'<p>'+escape(stockName(r.via||event.symbol))+' → '+escape(stockName(r.symbol))+' · '+trustedLink(r.evidence?.url,r.evidence?.title||r.relation||'产业链证据')+'</p>').join('')+'</details>':'<p class="dim">暂无有出处的间接产业链路径。</p>')+
     (returns?'<details class="disclosure"><summary>关联公司随后价格变化</summary><p>由观测后首个合资格收盘开始计算。'+(impact.anchorDate?'基准收盘 '+escape(impact.anchorDate)+'。':'')+'</p>'+returns+'</details>':'<p class="dim">事件后的可核对收盘样本尚未齐备。</p>');
 }
@@ -295,15 +297,19 @@ function render(){
   const business=rels().supplyChain||[];
   const impact=event?eventImpact(eventSnapshot,event,day(),business):null;
   const dayEvents=mode==='events'?visibleEvents(eventSnapshot,day(),{dayOnly:true}):[];
+  const pathSymbols=new Set((impact?.indirect||[]).map(r=>r.symbol));
+  const graphEdges=mode==='network'?allGraphEdges:mode==='events'&&event?business.filter(e=>
+    (e.from===event.symbol&&pathSymbols.has(e.to)||e.to===event.symbol&&pathSymbols.has(e.from))&&allowed.has(e.from)&&allowed.has(e.to)):[];
+  document.querySelector('[data-zoom="links"]').hidden=!graphEdges.length;
   const nodes=stocks.map(s=>{const v=q.get(s.symbol);return {symbol:s.symbol,name:s.name,sectorId:sectorOf(s),changePct:v.changePct,volumeRatio:v.volumeRatio,amount:v.amount,marketCap:v.marketCap,opportunity:canMark&&s.opportunity===true}});
   const sizeBy=$('universeSize').value,knownSize=visible.filter(s=>finite(q.get(s.symbol)?.[sizeBy])&&q.get(s.symbol)[sizeBy]>0).length;
-  graph.update({nodes,sectors,edges:mode==='network'?allGraphEdges:[],sizeBy,visibleSymbols:[...allowed],selected,
+  graph.update({nodes,sectors,edges:graphEdges,sizeBy,visibleSymbols:[...allowed],selected,
     sectorFlows:rotation?.shifts??[],eventSymbols:mode==='events'?(impact?.direct??dayEvents.map(e=>e.symbol)).filter(x=>allowed.has(x)):[],
     indirectSymbols:(impact?.indirect||[]).map(r=>r.symbol).filter(x=>allowed.has(x))});
   $('graphEmpty').hidden=visible.length>0;$('graphEmpty').textContent=visible.length?'':'当前筛选没有匹配股票，可清除筛选。';
   $('universeVisible').textContent=visible.length+' 只可见';
   $('universeListCount').textContent='· '+visible.length;
-  $('universeList').innerHTML=visible.map(s=>'<button type="button" class="lookup" data-symbol="'+escape(s.symbol)+'">'+escape(s.name)+' <small>'+escape(s.symbol.split('.')[0])+'</small></button>').join('');
+  visibleList=visible;renderVisibleList();
   $('universeScale').textContent='大小按'+(sizeBy==='amount'?'成交额':'总市值')+'绘制，'+knownSize+'/'+visible.length+' 只有值；其余按统一参考大小。'+(historical?'按当前行业分类回看历史。':'点选股票展开有出处的关系。');
   if(selected){$('universeInspector').innerHTML=stockPanel(bySymbol.get(selected),q.get(selected),edges);drawTrace(bySymbol.get(selected))}
   else $('universeInspector').innerHTML=sampleOverview(visible,q);
@@ -312,6 +318,12 @@ function render(){
   $('universeLatest').disabled=latest();$('universeDate').setAttribute('aria-valuetext',day());
   $('universeReplayNote').textContent=historical?'历史行情重建 · 当前样本与行业分类':'已发布的最近收盘';
   $('universeFirstDate').textContent=snap().dates[0];$('universeLastDate').textContent=snap().dates.at(-1);
+}
+function renderVisibleList(){
+  const target=$('universeList');
+  if(!target.closest('details').open){target.textContent='';return}
+  target.innerHTML=visibleList.slice(0,listLimit).map(s=>'<button type="button" class="lookup" data-symbol="'+escape(s.symbol)+'">'+escape(s.name)+' <small>'+escape(s.symbol.split('.')[0])+'</small></button>').join('')+
+    (visibleList.length>listLimit?'<button type="button" id="universeListMore">显示更多股票</button>':'');
 }
 function stop(){
   if(timer)clearTimeout(timer);
@@ -392,6 +404,7 @@ app.addEventListener('click',ev=>{
   if(button.dataset.mode){setMode(button.dataset.mode);return}
   if(button.dataset.zoom){
     if(button.dataset.zoom==='home'){selected=null;peer=null;$('universeSector').value='';render();graph.reset()}
+    else if(button.dataset.zoom==='links')graph.fitConnections();
     else graph.zoomBy(button.dataset.zoom==='in'?1.5:1/1.5);
     return;
   }
@@ -405,6 +418,7 @@ app.addEventListener('click',ev=>{
     return;
   }
   switch(button.id){
+    case 'universeListMore':listLimit+=60;renderVisibleList();break;
     case 'universeRetry':void refresh(true);break;
     case 'universeReset':showReset();break;
     case 'universeFullscreen':toggleFull();break;
@@ -430,6 +444,7 @@ app.addEventListener('change',ev=>{
   }
   if(['universeSize','universeConcept','universeDirection','universeRadar'].includes(el.id))render();
 });
+$('universeList').closest('details').addEventListener('toggle',renderVisibleList);
 document.addEventListener('fullscreenchange',reflectFull);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&app.classList.contains('expanded')){app.classList.remove('expanded');reflectFull()}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else void refresh()});

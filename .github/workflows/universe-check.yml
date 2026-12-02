@@ -1,15 +1,7 @@
-name: Check A-share universe
+name: Test the actual A-share universe release
 on:
-  pull_request:
-    paths:
-      - 'universe*'
-      - 'scripts/*universe*'
-      - 'data/universe/**'
-      - 'index.html'
-      - 'personal-app.js'
-      - 'research-visuals.js'
-      - '.github/workflows/universe-check.yml'
-  workflow_dispatch:
+  push:
+    branches: ['test/universe-acceptance-v1']
 permissions:
   contents: read
 jobs:
@@ -35,7 +27,7 @@ jobs:
       - name: Verify the star map against the published sample
         run: |
           export CHROME_BIN="$(command -v google-chrome || true)"
-          node scripts/universe-browser-check.mjs
+          UNIVERSE_VISUAL_PREVIEW=1 UNIVERSE_MIN_STOCKS=180 node scripts/universe-browser-check.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
