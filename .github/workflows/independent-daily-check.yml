@@ -1,0 +1,55 @@
+name: Validate candidate day-price checks
+on:
+  push:
+    branches: [feat/independent-daily-check-v1]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: |
+          node --check scripts/build-opportunities.mjs
+          node --test daily-source-check.test.js
+      - name: Fetch real public raw daily comparison for the archived release
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
+          import {HORIZONS} from './opportunity-index.js';
+          import {checkCandidateDailyPrices,selectDailyCheckCandidates} from './daily-source-check.js';
+          const read = path => JSON.parse(readFileSync(path,'utf8'));
+          const calendar = read('data/calendar.json');
+          const index = read('data/opportunities.json');
+          const samples = [...new Set(Object.values(selectDailyCheckCandidates(index)).flat())];
+          assert.ok(samples.length > 0 && samples.length <= 18);
+          const controls = ['600036.SS','000858.SZ'];
+          const symbols = [...new Set([...samples,...controls])];
+          const details = Object.fromEntries(symbols.map(symbol=>[symbol,read('data/stocks/'+symbol+'.json')]));
+          const candidate = await checkCandidateDailyPrices({index,details,calendar});
+          const knownPeriod = {state:'ok',score:80,reviewCandidate:true,requiredBars:HORIZONS.short.bars,availableBars:260,components:[{points:80,max:100}]};
+          const checks = await checkCandidateDailyPrices({index:{...index,items:controls.map(symbol=>({
+            symbol,research:{periods:{short:knownPeriod}},
+          }))},details,calendar});
+          const result = {candidate,knownHistoricalControls:checks};
+          mkdirSync('test-logs',{recursive:true});
+          writeFileSync('test-logs/independent-day-check.json',JSON.stringify(result,null,2)+'\n');
+          console.log('CANDIDATE_DAY_PRICE_CHECK='+JSON.stringify({...candidate,rows:undefined}));
+          console.log('HISTORICAL_DAY_PRICE_CONTROLS='+JSON.stringify(checks));
+          assert.ok(candidate.counts.requested > 0 && candidate.counts.match > 0,'No independent quote matched a sampled candidate');
+          assert.equal(checks.rows['600036.SS'].state,'match');
+          assert.equal(checks.rows['000858.SZ'].state,'mismatch');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-day-price-evidence
+          path: test-logs/independent-day-check.json
+          retention-days: 7
