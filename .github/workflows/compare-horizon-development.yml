@@ -1,0 +1,30 @@
+name: Compare frozen development windows
+on:
+  push:
+    branches: [research/multi-horizon-development-2026-12-02]
+    paths: ['scripts/compare-horizon-development.py', '.github/workflows/compare-horizon-development.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the frozen research artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/13726081098/zip" > "$RUNNER_TEMP/allen-development.zip"
+          echo "a23f36efe9e508627e2450aa5b3327aa360e4c41d0a3eb8f4640324234c65e68  $RUNNER_TEMP/allen-development.zip" | sha256sum --check
+      - name: Measure historical outcomes within each development window
+        run: python3 scripts/compare-horizon-development.py "$RUNNER_TEMP/allen-development.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ashare-multi-horizon-development
+          path: comparison/ashare-horizon-development.json
+          retention-days: 30
