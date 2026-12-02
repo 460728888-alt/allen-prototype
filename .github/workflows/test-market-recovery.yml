@@ -1,0 +1,72 @@
+name: Verify closing market recovery
+on:
+  push:
+    branches: ['test/market-refresh-recovery-2026-12-02']
+permissions:
+  contents: read
+concurrency:
+  group: verify-market-recovery
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Check JavaScript, dayline data and scheduled readiness
+        run: |
+          set -euo pipefail
+          mkdir -p test-logs
+          git ls-files -z -- '*.js' '*.mjs' | xargs -0 -n1 node --check
+          node --test *.test.js | tee test-logs/unit.log
+          node scripts/debug-public-data.mjs | tee test-logs/public.log
+          node scripts/market-refresh-readiness.mjs | tee test-logs/readiness.log
+      - name: Set up Chrome
+        run: |
+          set -euo pipefail
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+          if [ -z "$(fc-list :lang=zh-cn family)" ]; then
+            sudo timeout 60s apt-get install -y --no-install-recommends fonts-noto-cjk || true
+          fi
+      - name: Check the published homepage with actual daily market data
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'JS' | tee test-logs/live-browser.log
+          import assert from 'node:assert/strict';
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({channel:'chrome',headless:true});
+          const page=await browser.newPage({viewport:{width:1194,height:834},hasTouch:true});
+          try {
+            await page.goto('https://460728888-alt.github.io/allen-prototype/',{waitUntil:'domcontentloaded'});
+            const cutoff=page.locator('.data-banner-summary').getByText('数据截止 2026-12-02',{exact:true});
+            await cutoff.waitFor({state:'visible',timeout:45000});
+            const periods=await page.locator('[data-period-result] strong').allTextContents();
+            const coverage=await page.locator('.data-banner-coverage').innerText();
+            assert.equal(periods.length,3);
+            assert.ok(periods.every(name=>name&&!/暂不判断|等待收盘|暂无/.test(name)),JSON.stringify(periods));
+            assert.match(coverage,/可判断 [1-9]\d*/);
+            console.log('LIVE_CLOSE_RECOVERY='+JSON.stringify({date:'2026-12-02',periods,coverage}));
+          } finally {await browser.close();}
+          JS
+      - name: Check waiting, automatic recovery and complete site interactions
+        if: always() && !cancelled()
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'JS' | awk '!/^PERSONAL_PREVIEW_IMAGE /' | tee test-logs/browser.log
+          import {chromium} from 'playwright';
+          const launch=chromium.launch.bind(chromium);
+          chromium.launch=settings=>launch({...settings,channel:'chrome'});
+          await import('./scripts/browser-check.mjs');
+          JS
+      - name: Save verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: market-recovery-evidence
+          path: test-logs/
+          retention-days: 7

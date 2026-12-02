@@ -12,7 +12,9 @@ const phases=['trend','pullback','compression','trigger','follow','paused','inva
 function options(items,value){return items.map(([id,label])=>'<option value="'+esc(id)+'"'+(String(id)===String(value)?' selected':'')+'>'+esc(label)+'</option>').join('');}
 function periodTile(item, view, blocked){
  const active=item.id===view.horizon;
- const result=Object.hasOwn(item,'priorityTop')&&!item.priorityTop
+ const result=view.awaitingClose
+  ?{action:'等待收盘行情',detail:'待 '+view.awaitingClose+' 日线'}
+  :Object.hasOwn(item,'priorityTop')&&!item.priorityTop
   ?{action:'暂缓优先关注',detail:'先复核公告'}
   :describePeriod(item.priorityTop?{...item,top:item.priorityTop}:item,blocked);
  return '<article class="horizon-period'+(active?' is-active':'')+'">'+
@@ -66,7 +68,7 @@ function researchCard(row,horizon,newsFor){
  return '<article class="card horizon-card" data-horizon-card="'+esc(s.symbol)+'"><div class="horizon-card-top"><span class="pill '+phase+'">'+esc(stage.label||'阶段待核验')+'</span><span class="horizon-candidate-label">'+esc(conclusion.action)+'</span></div><div class="horizon-card-heading"><div><h3>'+esc(s.name||s.symbol)+'</h3><small>'+esc(s.symbol)+'</small></div><button class="horizon-score" data-horizon-score="'+esc(s.symbol)+'"'+(ready?'':' disabled')+' aria-label="'+esc((s.name||s.symbol)+'的排序依据')+'"><span>看排序依据</span></button></div><p class="horizon-reason">'+esc(conclusion.reason)+'</p><div class="horizon-support">'+list(r.support,'支持证据尚不足。',2)+'</div><dl class="horizon-conditions"><dt>等什么</dt><dd>'+esc(conclusion.wait)+'</dd><dt>主要疑点</dt><dd>'+esc(array(r.doubt).map(text).filter(Boolean)[0]||'疑点尚未核验，不能视为没有风险。')+'</dd><dt>何时放弃</dt><dd>'+esc(conclusion.stop)+'</dd></dl><div class="horizon-card-bottom"><small>数据截止 '+esc(s.dataThrough||r.windowThrough||'未知')+'<br>参考价格 '+(finite(s.price)?s.price.toFixed(2):'未核验')+'<br><span data-candidate-price-audit>'+esc(candidatePriceLabel(s))+'</span></small><button class="primary" data-stock="'+esc(s.symbol)+'">打开研究档案 ↗</button></div></article>';
 }
 function emptyPanel(state,message){
- const copy={unavailable:['无法完成判断','失败、过期或评分文件未通过核验，不能解释成没有机会。'],insufficient:['本周期数据不足，暂不评分','缺失值不按0处理；可以切换其他周期，或核对数据状态。'],empty:['本周期暂无达到研究条件的股票','只针对本次可评范围，可以继续等待，不强行凑推荐。'],filtered_empty:['当前筛选没有匹配','可调整研究分过滤、阶段或重置筛选；这不代表市场没有机会。']};
+ const copy={awaiting_close:['等待收盘行情','完整收盘行情通过核验后，首页会更新。'],unavailable:['无法完成判断','失败、过期或评分文件未通过核验，不能解释成没有机会。'],insufficient:['本周期数据不足，暂不评分','缺失值不按0处理；可以切换其他周期，或核对数据状态。'],empty:['本周期暂无达到研究条件的股票','只针对本次可评范围，可以继续等待，不强行凑推荐。'],filtered_empty:['当前筛选没有匹配','可调整研究分过滤、阶段或重置筛选；这不代表市场没有机会。']};
  const [heading,body]=copy[state]||['名单暂不可读取','列表数据不完整，暂停展示，不填入虚构股票。'];
  return '<section class="horizon-empty" role="status"><h3>'+esc(heading)+'</h3><p>'+esc(message||body)+'</p>'+(message?'<small>'+esc(body)+'</small>':'')+'</section>';
 }
@@ -85,7 +87,7 @@ export function renderHorizonHome(view,{drawTrend,filterOpen=false,newsFor=()=>n
   (current&&!blocked?'<span>可评分 '+count(current.scored)+'／'+count(current.total)+'</span>':'')+'</div>'+
   '<div id="horizonResults">'+(lead?leadCard(lead,v,drawTrend,newsFor):ready
    ?'<section class="horizon-empty" role="status"><h3>当前暂缓优先关注</h3><p>先复核公告。原研究排序见下方。</p></section>'
-   :emptyPanel(v.state,v.message))+
+   :emptyPanel(v.awaitingClose?'awaiting_close':v.state,v.message))+
   '<details id="advancedHorizon" class="horizon-filter-details"'+(filterOpen?' open':'')+'><summary>调整筛选</summary>'+filters(v,disabled)+'</details>'+
   (rest.length?'<div class="horizon-list-heading secondary-list-heading"><h3>同周期其他股票</h3><span>展示 '+resultCount+'</span></div><div class="horizon-cards">'+rest.map(row=>researchCard(row,v.horizon,newsFor)).join('')+'</div>':'')+
   (ready&&v.hasMore?'<button class="horizon-more" data-horizon-more>显示更多股票</button>':'')+

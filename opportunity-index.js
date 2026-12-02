@@ -1,4 +1,4 @@
-import {assessData,stockQuality,stageOf} from './personal-domain.js';
+import {assessData,stockQuality,stageOf,waitingForClosingData} from './personal-domain.js';
 import {buildHorizonResearch,requiredFinancialPeriod} from './horizon-score.js';
 export const OPPORTUNITY_VERSION='horizon-opportunities-1';
 export const HORIZONS={short:{label:'短期',window:'5—10个交易日',bars:61},medium:{label:'中期',window:'20—60个交易日',bars:120},long:{label:'长期',window:'120—250个交易日',bars:251}};
@@ -60,6 +60,10 @@ export function selectHorizonView(index,{market,assessment,now=new Date(),horizo
  const base={state:'unavailable',message:'无法完成判断，评分数据尚未核验，不能解释为没有机会。',horizon:h,label:HORIZONS[h].label,filters,
   rows:[],totalMatches:0,shownCount:0,hasMore:false,coverage:index?.coverage||{poolSize:market?.stocks?.length||0,priceUsable:0},indexMeta:meta,overview:[]};
  const unavailable=message=>({...base,message,overview:Object.entries(HORIZONS).map(([id,d])=>({id,...d,candidateCount:null,scored:0,total:base.coverage.poolSize,top:null,reason:message}))});
+ if(waitingForClosingData(assessment))return {
+  ...unavailable('当前只发布到 '+assessment.dataThrough+'，等待 '+assessment.expectedThrough+' 的完整收盘行情。'),
+  awaitingClose:assessment.expectedThrough
+ };
  if(!assessment?.canJudge)return unavailable(assessment?.title==='无法完成判断'?'无法完成判断：行情失败或不足，暂停推荐关注。':(assessment?.title||'数据未核验')+'，暂停推荐关注。');
  if(!index||index.schema!==1||index.version!==OPPORTUNITY_VERSION||index.scoreVersion!=='horizon-research-1'
   ||index.kind!=='unvalidated_research_score'||index.probabilitiesEnabled!==false||index.qualified!==null||index.formalStrategyChanged!==false
