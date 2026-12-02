@@ -1,6 +1,7 @@
 import {bindCandleInspector,candlePoint,inspectableCandles,restoreCandleSelections} from './chart-inspector.js';
 import {selectHorizonView,HORIZONS,validPeriod,periodCurrent} from './opportunity-index.js';
 import {renderHorizonHome,renderScoreDetails} from './horizon-ui.js';
+import {describeCandidate} from './decision-summary.js';
 import {renderLongReview} from './long-training-review.js';
 import {renderTrainingReview} from './training-review.js';
 import {createPersonalStore} from './personal-store.js';
@@ -337,18 +338,22 @@ function dossier(){
  const through=s.dataThrough?'<time datetime="'+esc(s.dataThrough)+'">'+esc(s.dataThrough)+'</time>':'未核验';
  const quote=stockQuality(s,a).canJudge?'收盘价 '+fmt(s.price)+' 元':'收盘价未核验';
  const ended=visible?.status==='closed';
- const inactive=ended||stage.id==='invalid';
- const paused=stage.id==='paused';
+ const cycle=state.horizon,period=s.horizonResearch?.periods?.[cycle];
+ const hasCycle=!r&&stockQuality(s,a).canJudge&&(cycle!=='long'||longDataCurrent())
+  &&(cycle!=='short'||stage.id!=='invalid')&&periodCurrent(period,cycle,new Date());
+ const scoped=hasCycle?describeCandidate({stock:s,research:period,stage},cycle):null;
+ const inactive=ended||(!scoped&&stage.id==='invalid');
+ const paused=!scoped&&stage.id==='paused';
  const outcomes={
   paused:['暂停判断',stage.reason],
   invalid:['这条观察已失效',visible?.status==='invalidated'?'档案已记录失效。':'已触及这条观察的失效条件。'],
   trigger:['已触及条件，继续等确认',visible?'收盘价已达到原来的观察价位。':'价格和成交量已达到初步条件。']
  };
- const [outcome,why]=ended?['这条观察已结束','结果见下方时间记录。']:outcomes[stage.id]||['继续等待',e.reason];
- const confirmation=inactive?'这条观察已经停止。':paused?'等可靠的完整日线，再重新判断。':e.confirmation;
+ const [outcome,why]=scoped?[scoped.action,scoped.reason]:ended?['这条观察已结束','结果见下方时间记录。']:outcomes[stage.id]||['继续等待',e.reason];
+ const confirmation=scoped?scoped.wait:inactive?'这条观察已经停止。':paused?'等可靠的完整日线，再重新判断。':e.confirmation;
  const stop=l.invalidation??l.stop;
- const invalidation=paused?'现有资料不足，暂时无法判断是否失效。':inactive?why:e.invalidation;
- const canShowStop=!paused&&!inactive&&finite(stop)&&stop>0;
+ const invalidation=scoped?scoped.stop:paused?'现有资料不足，暂时无法判断是否失效。':inactive?why:e.invalidation;
+ const canShowStop=!scoped&&!paused&&!inactive&&finite(stop)&&stop>0;
  const controls=r
   ?'<div class="timebar" aria-label="档案时间">'+button('当时判断','data-time="original" aria-pressed="'+!later+'"')
    +button('后来结果','data-time="later" aria-pressed="'+!!later+'"')+'</div>'
@@ -364,7 +369,7 @@ function dossier(){
  </div>`;
  const decision=`<section class="dossier-brief" aria-label="个股结论" data-dossier-outcome="${ended?'ended':esc(stage.id)}">
   <article class="dossier-status">
-   <h2>${r?(later?'后来结论':'当时结论'):'当前结论'}</h2>
+   <h2>${r?(later?'后来结论':'当时结论'):scoped?HORIZONS[cycle].label+'结论':'当前结论'}</h2>
    <p class="dossier-stage">${esc(outcome)}</p>
    <p>${esc(why)}</p>
    <div class="dossier-date-price">
@@ -401,7 +406,7 @@ function dossier(){
   ['止损条件参考',l.stop],['T1结构参考',l.target1],['T1风险收益比',l.rr1],['T2参考（未启用）',l.target2]
  ].map(([label,value])=>`<dt>${label}</dt><dd>${fmt(value)}</dd>`).join('');
  const levels=`<article class="card compact dossier-levels">
-  <h2>关键价位</h2>
+  <h2>${scoped&&cycle!=='short'?'短线结构价位':'关键价位'}</h2>
   <dl class="levels">${levelRows}</dl>
   <small>此前20根完整日线不含判断日。T1＋1.5配置不兼容，合格候选未判定，T2未启用；目标价不是收益承诺。</small>
   ${button(r?'另建一条独立研究':'保存原始研究','data-save-research '+(!canSave?'disabled':''),'primary')}

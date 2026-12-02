@@ -159,6 +159,14 @@ try{
     assert.equal(await page.locator('.horizon-period-switch[aria-pressed="true"]').count(),1);
     assert.equal(await middle.getAttribute('aria-pressed'),'true');
     assert.match(await page.locator('#horizonAnnouncement').textContent(),/中期显示/);
+    if(width===1194){
+     await page.locator('[data-lead-archive]').click();
+     const result=page.locator('.dossier-brief');
+     await result.waitFor();
+     assert.match(await result.innerText(),/中期结论[\s\S]*继续观察走势[\s\S]*60 日均价/);
+     assert.match(await page.locator('.dossier-levels h2').innerText(),/短线结构价位/);
+     await navigate(page,'home');
+    }
     for(const period of ['short','medium','long']){
      await page.locator('[data-horizon="'+period+'"]').click();assert.equal(await page.locator('[data-horizon="'+period+'"]').getAttribute('aria-pressed'),'true');
      const scoreButton=page.locator('[data-horizon-score]').first();
