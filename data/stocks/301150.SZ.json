@@ -2,21 +2,22 @@
   "symbol": "301150.SZ",
   "code": "301150",
   "name": "中一科技",
-  "price": 27.170000076293945,
-  "changePct": -2.090089815156959,
+  "price": 27.90999984741211,
+  "changePct": 2.723591347222043,
   "currency": "CNY",
   "exchange": "SHZ",
   "industry": null,
-  "dataThrough": "2026-12-01",
+  "dataThrough": "2026-12-02",
   "data": {
     "version": "daily-contract-1",
     "state": "insufficient",
     "reasons": [
-      "日线价格关系异常"
+      "日线价格关系异常",
+      "同源批次开盘价疑似复制：2026-12-02 开盘价与 2026-11-27 一致，639/640 只（99.8%）。暂停判断，等待独立行情核对。"
     ],
-    "dataThrough": "2026-12-01",
-    "fetchedAt": "2026-12-01T07:35:16.209Z",
-    "expectedThrough": "2026-12-01",
+    "dataThrough": "2026-12-02",
+    "fetchedAt": "2026-12-02T07:26:11.381Z",
+    "expectedThrough": "2026-12-02",
     "corporateActions": [
       {
         "type": "dividends",
@@ -40,24 +41,17 @@
     "priceBasis": "judgment_day_raw",
     "anchorFactor": 1,
     "volumeBasis": "source_volume_split_check",
-    "judgmentAsOf": "2026-12-01T07:34:56.419Z",
-    "complete": false
+    "judgmentAsOf": "2026-12-02T07:25:46.226Z",
+    "complete": false,
+    "sourceIntegrity": {
+      "state": "quarantined",
+      "code": "repeated_open_batch",
+      "comparedThrough": "2026-11-27",
+      "matches": 639,
+      "checked": 640
+    }
   },
-  "levels": {
-    "version": "range20-1",
-    "state": "unavailable",
-    "reason": "日线价格关系异常",
-    "planType": "breakout",
-    "priceBasis": "judgment_day_raw",
-    "tick": 0.01,
-    "dataThrough": "2026-12-01",
-    "entry": null,
-    "stop": null,
-    "target1": null,
-    "target2": null,
-    "rr1": null,
-    "rr2": null
-  },
+  "levels": null,
   "structure": null,
   "profile": null,
   "strategy": {
@@ -75,13 +69,6 @@
   "probability": null,
   "detailPath": "data/stocks/301150.SZ.json",
   "miniHistory": [
-    {
-      "date": "2026-11-04",
-      "close": 29.850000381469727,
-      "volume": 18038386,
-      "complete": true,
-      "missingSession": false
-    },
     {
       "date": "2026-11-05",
       "close": 30.799999237060547,
@@ -214,11 +201,18 @@
       "volume": 13391059,
       "complete": true,
       "missingSession": false
+    },
+    {
+      "date": "2026-12-02",
+      "close": 27.90999984741211,
+      "volume": 12117017,
+      "complete": true,
+      "missingSession": false
     }
   ],
   "source": {
     "provider": "Yahoo Finance / query1.finance.yahoo.com",
-    "fetchedAt": "2026-12-01T07:35:16.209Z",
+    "fetchedAt": "2026-12-02T07:26:11.381Z",
     "quoteBasis": "provider_daily_quote_anchored_at_judgment_day",
     "historicalQuoteScaleVerified": false,
     "note": "提供方可能修订历史报价；严格历史报价尺度未独立核验",
@@ -226,9 +220,9 @@
       {
         "host": "query1.finance.yahoo.com",
         "requested": true,
-        "checkedAt": "2026-12-01T07:35:16.211Z",
+        "checkedAt": "2026-12-02T07:26:11.382Z",
         "state": "insufficient",
-        "dataThrough": "2026-12-01",
+        "dataThrough": "2026-12-02",
         "reasons": [
           "日线价格关系异常"
         ]
@@ -236,9 +230,9 @@
       {
         "host": "query2.finance.yahoo.com",
         "requested": true,
-        "checkedAt": "2026-12-01T07:35:16.256Z",
+        "checkedAt": "2026-12-02T07:26:11.455Z",
         "state": "insufficient",
-        "dataThrough": "2026-12-01",
+        "dataThrough": "2026-12-02",
         "reasons": [
           "日线价格关系异常"
         ]
@@ -250,18 +244,6 @@
     "retrySkipped": null
   },
   "history": [
-    {
-      "time": 1762392600,
-      "date": "2025-11-06",
-      "complete": true,
-      "open": 30.243066789235648,
-      "high": 31.435749965205666,
-      "low": 30.093979733483817,
-      "close": 30.66192626953125,
-      "volume": 12149760,
-      "adjustmentFactor": 0.9939035945020135,
-      "scaleFactor": 0.9939035945020135
-    },
     {
       "time": 1762479000,
       "date": "2025-11-07",
@@ -3362,11 +3344,23 @@
       "time": 1796088600,
       "date": "2026-12-01",
       "complete": true,
-      "open": 23.510000228881836,
+      "open": 27.299999237060547,
       "high": 28.049999237060547,
       "low": 26.8799991607666,
       "close": 27.170000076293945,
       "volume": 13391059,
+      "adjustmentFactor": 1,
+      "scaleFactor": 1
+    },
+    {
+      "time": 1796175000,
+      "date": "2026-12-02",
+      "complete": true,
+      "open": 23.510000228881836,
+      "high": 28.450000762939453,
+      "low": 27.200000762939453,
+      "close": 27.90999984741211,
+      "volume": 12117017,
       "adjustmentFactor": 1,
       "scaleFactor": 1
     }
@@ -3385,5 +3379,5 @@
     "items": [],
     "message": "尚未自动采集公告正文；事件不等于价格确认"
   },
-  "generatedAt": "2026-12-01T07:35:17.868Z"
+  "generatedAt": "2026-12-02T07:26:13.030Z"
 }
