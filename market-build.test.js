@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadMarketCalendar} from './lib/market-calendar.js';
-import {buildMarket,normalizeStock,fetchPool,FALLBACK} from './market-build.js';
+import {buildMarket,normalizeStock,fetchPool,FALLBACK,detectRepeatedOpenBatches} from './market-build.js';
 const calendar=loadMarketCalendar(),now=new Date('2026-10-29T08:30:00Z'),sessions=calendar.sessions.filter(d=>d<='2026-10-29');
 function chart(symbol='600036.SS',length=125){const days=sessions.slice(-length),close=days.map((_,i)=>100+i*.04+(i%5)*.05);return {meta:{symbol,currency:'CNY',exchangeName:'SHH'},timestamp:days.map(d=>Date.parse(d+'T09:30:00+08:00')/1000),indicators:{quote:[{open:close.map(v=>v-.1),high:close.map(v=>v+1),low:close.map(v=>v-1),close,volume:close.map(()=>100000)}],adjclose:[{adjclose:[...close]}]}}}
 const pool={rows:[{symbol:'600036.SS',name:'合成样本甲'},{symbol:'000001.SZ',name:'合成样本乙'}],source:'synthetic_test_only',fallback:false,sourceFailures:[]};
@@ -102,4 +102,71 @@ test('history requests explicitly ask for adjusted close and sufficient long-win
  const urls=[];await run({fetchImpl:async url=>{urls.push(new URL(url));return fakeFetch(url)}});
  assert(urls.every(u=>u.searchParams.get('includeAdjustedClose')==='true'));
  assert(urls.every(u=>Number(u.searchParams.get('period2'))-Number(u.searchParams.get('period1'))===550*86400));
+});
+
+async function repeatedOpenBatch({sampleCount=25,repeated=20,controls=true,invalid=true}={}){
+ const rows=Array.from({length:sampleCount},(_,i)=>({symbol:String(300000+i)+'.SZ',name:'合成深市样本'}));
+ if(controls)rows.push({symbol:'600036.SS',name:'合成沪市对照'},{symbol:'600519.SS',name:'合成沪市对照'});
+ return run({pool:{...pool,rows},fetchImpl:async url=>{
+  const target=new URL(url),symbol=decodeURIComponent(target.pathname.split('/').at(-1));
+  const raw=chart(symbol),q=raw.indicators.quote[0],index=rows.findIndex(row=>row.symbol===symbol);
+  if(index<repeated||symbol.endsWith('.SS'))q.open[124]=q.open[122];
+  if(index===1&&invalid)q.low[124]=q.open[124]+.1;
+  if(index===0&&target.hostname==='query1.finance.yahoo.com')return {ok:false,status:503};
+  return envelope(raw);
+ }});
+}
+
+test('repeated open is quarantined across Yahoo hosts without changing prices or the unaffected stocks',async()=>{
+ const r=await repeatedOpenBatch();
+ assert.equal(r.status.state,'partial');
+ assert.equal(r.status.coverage.returned,27);
+ assert.equal(r.status.coverage.usable,7);
+ assert.equal(r.status.coverage.insufficient,20);
+ assert.equal(r.status.coverage.failed,0);
+ assert.equal(r.status.acquisition.secondaryRequests,2);
+ assert.equal(r.status.acquisition.recovered,1);
+ assert.equal(r.status.acquisition.pausedByBatch,19);
+ assert.equal(r.status.failures.length,20);
+ assert.equal(r.status.sourceFailures.length,1);
+ assert.deepEqual(r.status.acquisition.batchChecks,[{
+  provider:'Yahoo Finance',exchange:'SZ',date:sessions.at(-1),oldDate:sessions.at(-3),sampleCount:25,matchCount:20,paused:19,
+ }]);
+ const guarded=r.details['300000.SZ'], invalid=r.details['300001.SZ'];
+ assert.equal(guarded.source.usedSecondary,true);
+ assert.equal(guarded.data.state,'insufficient');
+ assert.equal(guarded.data.complete,false);
+ assert.equal(guarded.observation,false);
+ assert.equal(guarded.levels,null);
+ assert.equal(guarded.history.at(-1).open,guarded.history.at(-3).open);
+ assert.deepEqual(guarded.data.sourceIntegrity,{state:'quarantined',code:'repeated_open_batch',comparedThrough:sessions.at(-3),matches:20,checked:25});
+ assert.deepEqual(r.market.stocks.find(s=>s.symbol===guarded.symbol).data,guarded.data);
+ assert.ok(invalid.data.reasons.includes('日线价格关系异常'));
+ assert.ok(r.status.failures.find(f=>f.symbol===invalid.symbol).message.includes('日线价格关系异常'));
+ assert.equal(r.details['300020.SZ'].data.state,'ok');
+ assert.equal(r.details['600036.SS'].data.state,'ok');
+});
+
+test('one-to-one comparisons with fewer than 20 samples or under 80 percent do not trigger the guard',async()=>{
+ for(const [sampleCount,repeated] of [[19,19],[25,19]]){
+  const r=await repeatedOpenBatch({sampleCount,repeated,controls:false,invalid:false});
+  assert.equal(r.status.state,'ok');
+  assert.equal(r.status.acquisition.pausedByBatch,0);
+  assert.deepEqual(r.status.acquisition.batchChecks,[]);
+ }
+});
+
+test('split, uncertain scale, incomplete bars and entirely flat price pairs are excluded from batch evidence',async()=>{
+ const {market,details}=await repeatedOpenBatch({sampleCount:20,repeated:20,controls:false,invalid:false});
+ assert.equal(detectRepeatedOpenBatches(market.stocks,details,sessions).length,1);
+ const first=details['300000.SZ'];
+ for(const change of [
+  stock=>stock.data.corporateActions.push({date:sessions.at(-2),type:'splits'}),
+  stock=>{stock.history.at(-3).scaleFactor=.99},
+  stock=>{stock.history.at(-3).complete=false},
+  stock=>{for(const key of ['low','high','close'])stock.history.at(-1)[key]=stock.history.at(-3)[key]},
+ ]){
+  const replaced=structuredClone(first);change(replaced);
+  assert.deepEqual(detectRepeatedOpenBatches(market.stocks,{...details,[first.symbol]:replaced},sessions),[]);
+ }
 });
