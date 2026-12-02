@@ -1,0 +1,81 @@
+name: Verify official news and research UI
+on:
+  push:
+    branches: ['test/official-news-release-2026-12-02']
+permissions:
+  contents: read
+concurrency:
+  group: verify-official-news-release
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Run project and news unit tests
+        run: |
+          set -euo pipefail
+          mkdir -p test-logs
+          git ls-files -z -- '*.js' '*.mjs' | xargs -0 -n1 node --check
+          node --test *.test.js | tee test-logs/unit.log
+      - name: Set up the preinstalled Chrome browser
+        run: |
+          set -euo pipefail
+          google-chrome --version
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+          if [ -z "$(fc-list :lang=zh-cn family)" ]; then
+            sudo timeout 60s apt-get install -y --no-install-recommends fonts-noto-cjk || true
+          fi
+          fc-match :lang=zh-cn family
+      - name: Verify iPad, mobile and desktop interactions
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'JS' | awk '!/^PERSONAL_PREVIEW_IMAGE /' | tee test-logs/browser.log
+          import {chromium} from 'playwright';
+          const launch=chromium.launch.bind(chromium);
+          chromium.launch=settings=>launch({...settings,channel:'chrome'});
+          await import('./scripts/browser-check.mjs');
+          JS
+      - name: Save browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-news-browser-evidence
+          path: |
+            test-logs/
+            test-results/
+          retention-days: 7
+
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify the official endpoint and public CORS
+        run: |
+          set -euo pipefail
+          node scripts/live-news-priorities.mjs "$RUNNER_TEMP/allen-news-priorities.json"
+          node scripts/collect-live-news.mjs "$RUNNER_TEMP/allen-news.json" "$RUNNER_TEMP/allen-news.json" "$RUNNER_TEMP/allen-news-priorities.json"
+          node --input-type=module -e '
+            import {readFileSync} from "node:fs";
+            import {normalizeNewsFeed} from "./live-news.js";
+            const feed=JSON.parse(readFileSync(process.argv[1],"utf8"));
+            const view=normalizeNewsFeed(feed);
+            const info={state:view.state, observedAt:view.observedAt, count:view.events.length, marketCounts:Object.fromEntries(view.coveredMarkets.map(m=>[m,feed.markets[m].acceptedEvents])), latestDate:view.events[0]?.sourceDate??null, priorities:feed.coverage.priority};
+            console.log("LIVE_NEWS_REAL_PROBE="+JSON.stringify(info));
+            const priorities=Object.values(info.priorities);
+            if(!view.events.length || view.coveredMarkets.length!==2 || (priorities.length && priorities.every(x=>x.state==="failed"))) process.exit(1);
+          ' "$RUNNER_TEMP/allen-news.json"
+          curl --silent --show-error --fail --max-time 20 --dump-header "$RUNNER_TEMP/allen-raw-headers" -H "Origin: https://460728888-alt.github.io" "https://raw.githubusercontent.com/460728888-alt/allen-prototype/refs/heads/main/data/research-status.json" -o /dev/null
+          awk 'tolower($0) ~ /^access-control-allow-origin: \*/ { found=1; print "NEWS_CORS_CONFIRMED=wildcard" } END { exit !found }' "$RUNNER_TEMP/allen-raw-headers"
