@@ -1,9 +1,10 @@
+import { validBuyReminderFeed } from '../buy-reminder-feed.js';
 import {validMinute} from '../intraday-engine.js';
 import {cleanOfficialFiling} from '../official-filing.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 const base='https://460728888-alt.github.io/allen-prototype/';
-const files=['index.html','personal-app.js','personal-domain.js','personal-store.js','archive-state.js','stock-fees.js','forward-study-ui.js','study-compare.js','study-panel.js','study-audit.json','training-review.js','training-review.json','long-training-review.js','long-training-review.json','research-domain.js','official-filing.js','research-ui.js','research-review.js','data-health.js','source-integrity-review.js','candidate-price-review.js','horizon-score.js','opportunity-index.js','horizon-ui.js','decision-summary.js','live-news.js','personal.css','home-layout.css','opportunity-map-layout.css','intraday-replay.html','intraday-replay.css','intraday-replay.js','intraday-engine.js','intraday-source.js','chart-inspector.js','chart-inspector.css','stock-chart.js','stock-chart.css','chart-viewport.js','chart-periods.js'];
+const files=['index.html','personal-app.js','personal-domain.js','personal-store.js','archive-state.js','stock-fees.js','forward-study-ui.js','study-compare.js','study-panel.js','study-audit.json','training-review.js','training-review.json','long-training-review.js','long-training-review.json','research-domain.js','official-filing.js','research-ui.js','research-review.js','data-health.js','source-integrity-review.js','candidate-price-review.js','horizon-score.js','opportunity-index.js','horizon-ui.js','decision-summary.js','buy-reminders.js','buy-reminder-feed.js','buy-reminder-ui.js','live-news.js','personal.css','home-layout.css','opportunity-map-layout.css','intraday-replay.html','intraday-replay.css','intraday-replay.js','intraday-engine.js','intraday-source.js','chart-inspector.js','chart-inspector.css','stock-chart.js','stock-chart.css','chart-viewport.js','chart-periods.js'];
 const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const utf8=new TextDecoder('utf-8',{fatal:true});
 const root=new URL('..',import.meta.url);
@@ -38,6 +39,13 @@ for(let attempt=0;attempt<18;attempt++){
   const opportunities=await load('data/opportunities.json');
   if(opportunities.schema!==1||opportunities.version!=='horizon-opportunities-1'||opportunities.probabilitiesEnabled!==false||opportunities.qualified!==null)throw Error('Published opportunity index unavailable');
   if(['ok','partial'].includes(opportunities.state)&&opportunities.marketGeneratedAt!==market.generatedAt)throw Error('Published score and price versions differ');
+  const reminderFeed=await load('data/buy-reminders.json');
+  if(!validBuyReminderFeed(reminderFeed))throw Error('Published buy reminder history unavailable or invalid');
+  if(['ok','partial'].includes(status.state)&&['ok','partial'].includes(opportunities.state)&&
+     (reminderFeed.dataThrough!==status.dataThrough || reminderFeed.marketGeneratedAt!==market.generatedAt ||
+      reminderFeed.scoreGeneratedAt!==opportunities.generatedAt))throw Error('Published buy reminders and market/scores are from different batches');
+  const reminderCounts={};
+  for(const record of reminderFeed.ledger.records)reminderCounts[record.state]=(reminderCounts[record.state]||0)+1;
   const researchStatus=await load('data/research-status.json'),researchIndex=await load('data/research-index.json');
   if(researchStatus.schema!==1||researchIndex.schema!==1||!researchIndex.symbols)throw Error('Published research context unavailable');
   if(['ok','partial'].includes(researchStatus.state)&&!researchStatus.preservedPrevious&&(researchStatus.generatedAt!==researchIndex.generatedAt||researchStatus.priceDataThrough!==researchIndex.priceDataThrough))throw Error('Published research status and index versions differ');
@@ -66,7 +74,7 @@ for(let attempt=0;attempt<18;attempt++){
   const minuteReplay=await load('data/intraday-replay.json');
   if(minuteReplay.schema!==1||minuteReplay.mode!=='historical_replay'||!Array.isArray(minuteReplay.rows)||minuteReplay.rows.length<3
    ||minuteReplay.rows.some(v=>!Array.isArray(v.bars)||v.bars.length<60||v.bars.some(b=>!validMinute(b))))throw Error('Published minute replay invalid');
-  console.log('PAGES_LIVE_STATUS='+JSON.stringify({page:base,checkedAt:new Date().toISOString(),sourceCommit:process.env.GITHUB_SHA||null,assets:files,forward:{batches:forward.batches.length,outcomes:forward.outcomes.length},minuteReplay:{stocks:minuteReplay.rows.length,collection:minuteReplay.collection},status:status.state,dataThrough:market.dataThrough,expectedThrough:status.expectedThrough,marketBatchAt:status.generatedAt,coverage:status.coverage,horizons:{state:opportunities.state,coverage:opportunities.coverage},sample:sample?.symbol||null,research:{state:researchStatus.state,counts:researchStatus.storedCounts,sample:researchSample,officialFilings:official?.states||null,filing}}));
+  console.log('PAGES_LIVE_STATUS='+JSON.stringify({page:base,checkedAt:new Date().toISOString(),sourceCommit:process.env.GITHUB_SHA||null,assets:files,buyReminders:{dataThrough:reminderFeed.dataThrough,records:reminderCounts,priceConfirmed:reminderFeed.current.length},forward:{batches:forward.batches.length,outcomes:forward.outcomes.length},minuteReplay:{stocks:minuteReplay.rows.length,collection:minuteReplay.collection},status:status.state,dataThrough:market.dataThrough,expectedThrough:status.expectedThrough,marketBatchAt:status.generatedAt,coverage:status.coverage,horizons:{state:opportunities.state,coverage:opportunities.coverage},sample:sample?.symbol||null,research:{state:researchStatus.state,counts:researchStatus.storedCounts,sample:researchSample,officialFilings:official?.states||null,filing}}));
   process.exit(0);
  }catch(error){finalError=error;console.log('Waiting for published files, attempt '+(attempt+1)+': '+error.message);if(attempt<17)await new Promise(resolve=>setTimeout(resolve,10000))}
 }
