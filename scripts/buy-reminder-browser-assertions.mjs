@@ -143,10 +143,18 @@ export async function assertBuyReminders({open,navigate,geometry,firstScreen,thr
     assert.match(await page.locator('#buyReminders').innerText(),/公告|风险/);
     // A published feed from another score batch cannot be presented as a fresh trigger.
     f.disclosures = markIssuerChecked({...f.disclosures,events:[]},new Date(instant-5_000).toISOString(),through);
+    const coherentFeed = f.buyReminders;
     f.buyReminders = {...f.buyReminders, scoreGeneratedAt:new Date(instant-3_000).toISOString()};
     await page.reload({waitUntil:'networkidle'});
     assert.equal(await page.locator(anyCurrent).count(),0);
     assert.match(await page.locator('#buyReminders').innerText(),/等待|暂停|未核验|未同步|无法|核对/);
+    // Once the feed is published for this score batch, returning to the tab must
+    // recover without the user pressing refresh or downloading all 1,200 rows.
+    f.buyReminders = coherentFeed;
+    const marketReads = f.requests['market.json'];
+    await page.evaluate(()=>{window.__newsTestOffset=301_000;window.dispatchEvent(new Event('focus'))});
+    await page.locator(current).waitFor();
+    assert.equal(f.requests['market.json'],marketReads);
     assert.deepEqual(errors,[]);
     assert.deepEqual(remote,[]);
     results.push({case:'stale-issuer-check-or-mismatched-reminder-feed-blocks-current',passed:true});
