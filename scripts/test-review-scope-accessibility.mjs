@@ -34,12 +34,21 @@ async function scan(page,label,selector,size,recordId){
   const result=await page.evaluate(async({selector,tags})=>{
     const scan=await window.axe.run({include:[[selector]]},{runOnly:{type:'tag',values:tags},resultTypes:['violations','incomplete','passes','inapplicable'],reporter:'v2'});
     const issue=rule=>({id:rule.id,impact:rule.impact,description:rule.help,url:rule.helpUrl,
-      nodes:rule.nodes.map(n=>({target:n.target,html:n.html,summary:n.failureSummary,
-        reasons:[...n.any,...n.all,...n.none].filter(c=>c.data).map(c=>c.data)}))});
+      nodes:rule.nodes.map(n=>{
+        const el=document.querySelector(n.target.at(-1));
+        const trail=[];
+        for(let curr=el;curr&&trail.length<9;curr=curr.parentElement){
+          const css=getComputedStyle(curr);
+          trail.push({node:curr.tagName.toLowerCase()+'.'+[...curr.classList].slice(0,3).join('.'),fg:css.color,bg:css.backgroundColor,image:css.backgroundImage,display:css.display});
+          if(css.backgroundColor.startsWith('rgb('))break;
+        }
+        return {target:n.target,html:n.html,summary:n.failureSummary,trail,
+          reasons:[...n.any,...n.all,...n.none].map(c=>({id:c.id,data:c.data,message:c.message}))};
+      })});
     return {violations:scan.violations.map(issue),incomplete:scan.incomplete.map(issue),passes:scan.passes.map(r=>r.id),inapplicable:scan.inapplicable.length};
   },{selector,tags:rules});
   const row={label,selector,size,recordId,...result};report.records.push(row);
-  console.log('REVIEW_AXE_SCOPE='+JSON.stringify({label,selector,size,recordId,passes:row.passes.length,incomplete:row.incomplete.map(i=>i.id),violations:row.violations}));
+  console.log('REVIEW_AXE_SCOPE='+JSON.stringify({label,selector,size,recordId,passes:row.passes.length,incomplete:row.incomplete,violations:row.violations}));
 }
 try{
   for(const size of [{width:1194,height:834},{width:390,height:844}]){
@@ -64,6 +73,8 @@ try{
       await lead.locator('[data-open-reminder]').click();
       const dossier=page.locator('#dossierBuyReminder');await dossier.waitFor();
       assert.equal(await dossier.getAttribute('data-dossier-buy-reminder'),id);
+      const level=dossier.locator('[data-review-invalidation]');await level.waitFor();
+      assert.ok((await level.innerText()).includes(original.invalidation.toFixed(2)));
       await scan(page,'immutable dossier','#dossierBuyReminder',size,id);
       const disclosures=dossier.locator('details');
       if(await disclosures.count()){
@@ -71,7 +82,7 @@ try{
         await scan(page,'expanded original evidence','#dossierBuyReminder',size,id);
       }
       await page.locator('[data-reminder-evidence]').click();
-      await page.locator('#reminderEvidence').waitFor();
+      await page.locator('#reminderEvidence[data-reminder-evidence-state="current"]').waitFor();
       await scan(page,'validation centre','#reminderEvidence',size,id);
       const evidenceDetails=page.locator('#reminderEvidence details');if(await evidenceDetails.count()){
         await evidenceDetails.evaluateAll(els=>els.forEach(el=>{el.open=true}));
