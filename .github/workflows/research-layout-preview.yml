@@ -31,6 +31,8 @@ jobs:
           fi
           fc-match :lang=zh-cn family
       - name: Verify the first screen and existing interactions
+        env:
+          LAYOUT_PREVIEW: '1'
         run: |
           set -euo pipefail
           mkdir -p minute-evidence
