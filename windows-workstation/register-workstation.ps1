@@ -8,7 +8,11 @@ $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
 $serverAction = New-ScheduledTaskAction -Execute $node -Argument ('"' + $server + '"') -WorkingDirectory $PSScriptRoot
-Register-ScheduledTask -TaskName 'Allen Workstation' -Action $serverAction -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $user) -Settings $settings -Principal $principal -Force
+$serverTriggers = @(
+    (New-ScheduledTaskTrigger -AtLogOn -User $user)
+    (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1))
+)
+Register-ScheduledTask -TaskName 'Allen Workstation' -Action $serverAction -Trigger $serverTriggers -Settings $settings -Principal $principal -Force
 
 function Get-LocalTime([string]$Time) {
     $date = [DateTime]::ParseExact((Get-Date -Format 'yyyy-MM-dd') + ' ' + $Time, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
