@@ -1,3 +1,4 @@
+import {builderDataDirectory} from '../local-paths.js';
 import { readFile, mkdir, writeFile, rename, rm } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -7,7 +8,7 @@ import { retainAmountHistory } from './universe-amount-cache.mjs';
 import { collectDimensions } from './universe-sizing.mjs';
 import { isCurrentReminderFeed } from '../buy-reminder-feed.js';
 
-const projectData=fileURLToPath(new URL('../data/',import.meta.url));
+const projectData=builderDataDirectory();
 const json=async path=>JSON.parse(await readFile(path,'utf8'));
 async function optional(path){try{return await json(path)}catch{return null}}
 

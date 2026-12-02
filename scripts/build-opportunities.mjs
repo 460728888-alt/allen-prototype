@@ -1,9 +1,10 @@
+import {builderDataURL} from '../local-paths.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {buildOpportunityIndex} from '../opportunity-index.js';
 import {checkCandidateDailyPrices} from '../daily-source-check.js';
 if(process.env.DATABASE_URL)throw Error('机会索引构建禁止连接数据库');
-const dir=new URL('../data/',import.meta.url),read=p=>JSON.parse(fs.readFileSync(new URL(p,dir),'utf8'));
+const dir=builderDataURL(),read=p=>JSON.parse(fs.readFileSync(new URL(p,dir),'utf8'));
 const market=read('market.json'),status=read('status.json'),calendar=read('calendar.json');
 let researchIndex=null;try{researchIndex=read('research-index.json')}catch{}
 const details={},researchBundles={},errors=[];

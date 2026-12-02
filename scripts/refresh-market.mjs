@@ -1,10 +1,11 @@
+import {builderDataDirectory} from '../local-paths.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {loadMarketCalendar} from '../lib/market-calendar.js';
 import {buildMarket} from '../market-build.js';
 if(process.env.DATABASE_URL)throw Error('公开数据构建禁止携带数据库配置');
-const directory=fileURLToPath(new URL('../data/',import.meta.url));fs.mkdirSync(directory,{recursive:true});
+const directory=builderDataDirectory();fs.mkdirSync(directory,{recursive:true});
 function write(relative,value){
  if(!/^(status|market|calendar)\.json$/.test(relative)&&!/^stocks\/\d{6}\.(SS|SZ)\.json$/.test(relative))throw Error('拒绝不受支持的输出路径');
  const file=path.join(directory,relative);fs.mkdirSync(path.dirname(file),{recursive:true});const temporary=file+'.tmp-'+process.pid;fs.writeFileSync(temporary,JSON.stringify(value,null,2)+'\n',{flag:'wx'});fs.renameSync(temporary,file);

@@ -1,9 +1,10 @@
+import {builderDataDirectory, builderDataURL} from '../local-paths.js';
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {buildResearch} from '../research-build.js';
 import {saveResearchFiles} from '../research-files.js';
 if(process.env.DATABASE_URL)throw Error('公开研究资料构建禁止携带数据库配置');
-const directory=fileURLToPath(new URL('../data/',import.meta.url)),read=file=>JSON.parse(fs.readFileSync(new URL('../data/'+file,import.meta.url),'utf8'));
+const directory=builderDataDirectory(),read=file=>JSON.parse(fs.readFileSync(new URL(file,builderDataURL()),'utf8'));
 let result;
 try{
  const market=read('market.json'),previousBundles={};

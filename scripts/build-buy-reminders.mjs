@@ -1,3 +1,4 @@
+import {builderDataURL} from '../local-paths.js';
 import fs from 'node:fs/promises';
 import { assessData } from '../personal-domain.js';
 import { reviewPublishedQuotes } from '../source-integrity-review.js';
@@ -5,7 +6,7 @@ import { applyCandidatePriceAudit } from '../candidate-price-review.js';
 import { buildBuyReminderFeed } from '../buy-reminder-feed.js';
 
 if (process.env.DATABASE_URL) throw Error('买前提醒只读取公开行情文件');
-const folder = new URL('../data/', import.meta.url);
+const folder = builderDataURL();
 const file = new URL('buy-reminders.json', folder);
 const read = async name => JSON.parse(await fs.readFile(new URL(name, folder), 'utf8'));
 const [rawStatus, rawMarket, opportunities, calendar] = await Promise.all(

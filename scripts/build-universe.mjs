@@ -1,3 +1,4 @@
+import {builderDataDirectory} from '../local-paths.js';
 import fs from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
@@ -7,7 +8,8 @@ import {relationsFromSnapshot} from '../universe-relations.js';
 import {validUniverseManifest, universeFreshness} from '../universe-publication.js';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-const directory=join(root,'data','universe');
+const publicData=builderDataDirectory();
+const directory=join(publicData,'universe');
 const read=async file=>JSON.parse(await fs.readFile(file,'utf8'));
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const pipeline=['scripts/build-universe.mjs','scripts/build-universe-snapshot.mjs','scripts/universe-data.mjs',
@@ -29,21 +31,21 @@ async function reusable(manifest,fingerprint,status,calendar) {
 }
 async function build() {
   const previous=await priorManifest();
-  const stage=await fs.mkdtemp(join(root,'.universe-build-'));
+  const stage=await fs.mkdtemp(join(publicData,'.universe-build-'));
   const output=join(stage,'next'), backup=join(stage,'previous');
   try {
-    const [status,calendar]=await Promise.all(['status','calendar'].map(n=>read(join(root,'data',n+'.json'))));
+    const [status,calendar]=await Promise.all(['status','calendar'].map(n=>read(join(publicData,n+'.json'))));
     const hash=createHash('sha256');
     for (const file of [...pipeline,'data/status.json','data/market.json','data/opportunities.json',
       'data/research-status.json','data/research-index.json','data/buy-reminders.json','data/calendar.json'])
-      hash.update(file).update('\0').update(await fs.readFile(join(root,file)));
+      hash.update(file).update('\0').update(await fs.readFile(file.startsWith('data/')?join(publicData,file.slice(5)):join(root,file)));
     const inputFingerprint=hash.digest('hex');
     if (!process.argv.includes('--refresh') && await reusable(previous,inputFingerprint,status,calendar)) {
       console.log('UNIVERSE_BUILD='+JSON.stringify({state:'current',dataThrough:previous.dataThrough,reused:true}));
       return;
     }
     await fs.mkdir(output);
-    const snapshot=await buildUniverseSnapshot({outputDir:output,newsFile:process.env.UNIVERSE_NEWS_FILE});
+    const snapshot=await buildUniverseSnapshot({outputDir:output,dataDir:publicData,newsFile:process.env.UNIVERSE_NEWS_FILE});
     const evidence=await read(join(root,'universe-evidence.json'));
     const relations=relationsFromSnapshot(snapshot,evidence);
     if (!relations || relations.dataThrough!==snapshot.dataThrough || relations.marketGeneratedAt!==snapshot.marketGeneratedAt)
