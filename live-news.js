@@ -1,7 +1,7 @@
 // Public, separate data branch. Watching stocks and saved notes stay in the browser.
 export const NEWS_URL='https://raw.githubusercontent.com/460728888-alt/allen-prototype/refs/heads/news-feed/news.json';
 const interval=90_000;
-const staleAfter=22*60_000;
+export const NEWS_FRESHNESS_MS=22*60_000;
 const exchanges={sse:'.SS',szse:'.SZ'};
 const day=(stamp)=>new Date(stamp+8*60*60_000).toISOString().slice(0,10);
 const isoTime=(value)=>typeof value==='string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(value) ? Date.parse(value) : NaN;
@@ -64,7 +64,7 @@ export function normalizeNewsFeed(feed,now=Date.now()){
   ids.set(key,{...item,previousOnly:true,wasReview:true});
  }
  const events=[...ids.values()].sort((a,b)=>b.sourceDate.localeCompare(a.sourceDate)||b.observedAt.localeCompare(a.observedAt));
- const stale=now-generated>staleAfter;
+ const stale=now-generated>NEWS_FRESHNESS_MS;
  const failed=feed.state==='failed'||coveredMarkets.length===0;
  const issuerChecks={};
  if(!failed&&!stale&&feed.through===day(generated)&&feed.since===day(generated-86_400_000)){
@@ -86,7 +86,7 @@ export function hasCurrentIssuerCheck(view,symbol,now=Date.now()){
  const stamp=now instanceof Date?now.getTime():now, observed=isoTime(view?.observedAt);
  const own=Object.keys(exchanges).find(key=>typeof symbol==='string'&&symbol.endsWith(exchanges[key]));
  return ['ready','partial'].includes(view?.state)&&Array.isArray(view.coveredMarkets)&&view.coveredMarkets.includes(own)&&
-  Number.isFinite(stamp)&&Number.isFinite(observed)&&stamp>=observed&&stamp-observed<=staleAfter&&
+  Number.isFinite(stamp)&&Number.isFinite(observed)&&stamp>=observed&&stamp-observed<=NEWS_FRESHNESS_MS&&
   Object.hasOwn(view.issuerChecks??{},symbol)&&view.issuerChecks[symbol]===view.observedAt;
 }
 export function newsImpact(view,symbol){
