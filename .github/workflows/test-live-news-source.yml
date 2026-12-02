@@ -1,0 +1,34 @@
+name: Test official disclosure availability
+on:
+  push:
+    branches: ['test/official-news-source-2026-12-02']
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Run unit tests before probing
+        run: node --test live-news.test.js live-news-collector.test.js
+      - name: Verify the official endpoint and public CORS
+        run: |
+          set -euo pipefail
+          node scripts/collect-live-news.mjs "$RUNNER_TEMP/allen-news.json"
+          node --input-type=module -e '
+            import {readFileSync} from "node:fs";
+            import {normalizeNewsFeed} from "./live-news.js";
+            const feed=JSON.parse(readFileSync(process.argv[1],"utf8"));
+            const view=normalizeNewsFeed(feed);
+            const info={state:view.state, observedAt:view.observedAt, count:view.events.length, marketCounts:Object.fromEntries(view.coveredMarkets.map(m=>[m,feed.markets[m].acceptedEvents])), latestDate:view.events[0]?.sourceDate??null};
+            console.log("LIVE_NEWS_REAL_PROBE="+JSON.stringify(info));
+            if(!view.events.length || view.coveredMarkets.length!==2) process.exit(1);
+          ' "$RUNNER_TEMP/allen-news.json"
+          curl --silent --show-error --fail --max-time 20 --dump-header "$RUNNER_TEMP/allen-raw-headers" -H "Origin: https://460728888-alt.github.io" "https://raw.githubusercontent.com/460728888-alt/allen-prototype/refs/heads/main/data/research-status.json" -o /dev/null
+          awk 'tolower($0) ~ /^access-control-allow-origin: \*/ { found=1; print "NEWS_CORS_CONFIRMED=wildcard" } END { exit !found }' "$RUNNER_TEMP/allen-raw-headers"
