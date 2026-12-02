@@ -1,4 +1,6 @@
-import {bindCandleInspector,candlePoint,inspectableCandles,restoreCandleSelections} from './chart-inspector.js';
+import {bindCandleInspector,restoreCandleSelections} from './chart-inspector.js';
+import {bindChartViewport,chartViewport,restoreChartViewports} from './chart-viewport.js';
+import {aggregateChartCandles} from './chart-periods.js';
 import {selectHorizonView,HORIZONS,validPeriod,periodCurrent} from './opportunity-index.js';
 import {renderHorizonHome,renderScoreDetails} from './horizon-ui.js';
 import {describeCandidate} from './decision-summary.js';
@@ -20,7 +22,7 @@ import {calculateStockFees} from './stock-fees.js';
 import {renderForwardScoreStudy} from './forward-study-ui.js';
 const $=s=>document.querySelector(s),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const finite=x=>typeof x==='number'&&Number.isFinite(x),fmt=x=>finite(x)?x.toFixed(2):'未核验',pct=x=>finite(x)?(x*100).toFixed(2)+'%':'未核验',n=x=>Number.isInteger(x)?String(x):'未核验';
-const state={page:'home',stock:null,recordId:null,later:false,detail:null,researchCache:new Map(),researchCurrent:null,researchIndex:null,researchStatus:null,researchLoading:false,researchError:null,market:{stocks:[]},status:null,calendar:null,assessment:null,study:null,studyAudit:null,trainingReview:null,longReview:null,opportunityIndex:null,candidateAudit:null,forwardStudy:null,horizon:'short',horizonMinimum:70,horizonStage:'all',horizonWatch:false,horizonQuery:'',horizonLimit:6,horizonDue:null,studyCostBps:30,studyGroup:'legacy_observation',search:'',healthQuery:'',healthReason:'',healthPage:1,tool:'all',epoch:0,selection:0,saved:{watchlist:[],research:[],notes:[],portfolio:[],riskBudget:null},storeError:null};
+const state={page:'home',stock:null,recordId:null,later:false,detail:null,researchCache:new Map(),researchCurrent:null,researchIndex:null,researchStatus:null,researchLoading:false,researchError:null,market:{stocks:[]},status:null,calendar:null,assessment:null,study:null,studyAudit:null,trainingReview:null,longReview:null,opportunityIndex:null,chartPeriod:'daily',candidateAudit:null,forwardStudy:null,horizon:'short',horizonMinimum:70,horizonStage:'all',horizonWatch:false,horizonQuery:'',horizonLimit:6,horizonDue:null,studyCostBps:30,studyGroup:'legacy_observation',search:'',healthQuery:'',healthReason:'',healthPage:1,tool:'all',epoch:0,selection:0,saved:{watchlist:[],research:[],notes:[],portfolio:[],riskBudget:null},storeError:null};
 let local,horizonComposing=false;
 const detailReader=createStockDetailReader(readJSON);
 const liveNews=createLiveNews({render:updateLiveNews});
@@ -362,47 +364,47 @@ function map(){
   '<section class="card opportunity-map-search">'+search()+'</section>'+records+
   '<div id="opportunity-map-events">'+eventRadar(3)+'</div></aside></div></section>';
 }
+const chartPeriods={daily:'日 K',weekly:'周 K',monthly:'月 K'};
 function chart(s){
  if(s.data?.sourceIntegrity?.state==='quarantined')return empty('行情源异常，暂停显示 K 线','原始行情保留。待独立来源核验后再研究该批价格。');
- const history=Array.isArray(s?.history)?s.history:Array.isArray(s?.miniHistory)?s.miniHistory:[];
- const rows=history.slice(-60);
- if(rows.some(r=>!r||!finite(r.close)||r.close<=0||r.missingSession))return empty('图表存在缺失交易日','保留缺口，暂停连续绘制；不压缩日期或补成0。');
- if(rows.length<2)return empty('图表数据不足','不把缺失价格补成0。');
- const hasPrice=value=>finite(value)&&value>0;
- const conflictingPrices=rows.some(({open,high,low,close})=>
+ const history=Array.isArray(s.history)?s.history:Array.isArray(s.miniHistory)?s.miniHistory:[];
+ const daily=history.filter(row=>!row?.date||!s.dataThrough||row.date<=s.dataThrough);
+ const recent=daily.slice(-60),hasPrice=value=>finite(value)&&value>0;
+ if(recent.some(row=>!row||!hasPrice(row.close)||row.missingSession))return empty('图表存在缺失交易日','对应日期的行情待核验，暂停展示连续 K 线。');
+ if(recent.length<2)return empty('图表数据不足','等完整日线发布后再看。');
+ const conflictingPrices=recent.some(({open,high,low,close})=>
   (hasPrice(high)&&[open,low,close].some(value=>hasPrice(value)&&value>high))||
   (hasPrice(low)&&[open,high,close].some(value=>hasPrice(value)&&value<low)));
- if(conflictingPrices)return empty('日线价格存在冲突，暂停绘制','行情来源给出的开盘价、最高价、最低价或收盘价相互矛盾。下方可查看本次获取过程。');
- const w=740,left=43,right=18,top=18,bottom=201,volumeLine=263;
- const lo=Math.min(...rows.map(r=>hasPrice(r.low)?r.low:r.close))*.985;
- const hi=Math.max(...rows.map(r=>hasPrice(r.high)?r.high:r.close))*1.015;
- const x=i=>left+i*(w-left-right)/(rows.length-1),y=p=>bottom-(p-lo)/(hi-lo||1)*(bottom-top);
- const maxVolume=Math.max(1,...rows.map(r=>finite(r.volume)?r.volume:0)),width=Math.max(2,320/rows.length);
- let svg='<svg class="price-chart" viewBox="0 0 740 269" role="group" tabindex="0" data-candle-focus aria-label="历史价格、成交量和研究标记。可用左右方向键查看日期。">';
- for(let i=0;i<4;i++){
-  const p=lo+(hi-lo)*i/3;
-  svg+='<line class="grid-line" x1="'+left+'" x2="723" y1="'+y(p)+'" y2="'+y(p)+'"/><text x="0" y="'+(y(p)+3)+'">'+fmt(p)+'</text>';
- }
- rows.forEach((r,i)=>{
-  const center=x(i),color=hasPrice(r.open)?(r.close<r.open?'#438b7e':'#b66a65'):'#586f86';
-  if(hasPrice(r.high)&&hasPrice(r.low))svg+='<line x1="'+center+'" x2="'+center+'" y1="'+y(r.high)+'" y2="'+y(r.low)+'" stroke="'+color+'"/>';
-  if(hasPrice(r.open))svg+='<rect x="'+(center-width/2)+'" y="'+Math.min(y(r.open),y(r.close))+'" width="'+width+'" height="'+Math.max(1,Math.abs(y(r.open)-y(r.close)))+'" fill="'+color+'"/>';
-  else svg+='<circle cx="'+center+'" cy="'+y(r.close)+'" r="2" fill="'+color+'"/>';
-  if(finite(r.volume)&&r.volume>0){
-   const height=38*r.volume/maxVolume;
-   svg+='<rect x="'+(center-width/2)+'" y="'+(volumeLine-height)+'" width="'+width+'" height="'+height+'" fill="'+color+'" opacity=".42"/>';
-  }
-  svg+=candlePoint(r,center,i);
- });
- const references=[[s.levels?.breakout,'突破参考'],[s.levels?.invalidation??s.levels?.stop,'失效参考']];
- for(const [price]of references)if(hasPrice(price)&&price>lo&&price<hi)svg+='<line class="reference" x1="43" x2="723" y1="'+y(price)+'" y2="'+y(price)+'"/>';
- for(const [i,key,label,number]of [[Math.max(0,rows.length-21),'pullback','回调','1'],[Math.max(0,rows.length-6),'compression','收窄','2'],[rows.length-1,'breakout','突破','3']]){
-  const center=x(i),priceY=y(rows[i].close);
-  svg+='<g class="marker" data-marker="'+key+'" role="button" tabindex="0" aria-label="查看'+label+'依据"><circle cx="'+center+'" cy="'+priceY+'" r="6"/><text x="'+Math.min(724,center+7)+'" y="'+Math.max(13,priceY-10)+'">'+number+'</text></g>';
- }
- return inspectableCandles(svg+'</svg>',rows,{key:s.chartKey,left:left-8,right:w-right+8,top:2,bottom:volumeLine+5})+
-  '<div class="candle-reference">'+references.filter(([price])=>hasPrice(price)).map(([price,label])=>'<span>'+label+' '+fmt(price)+'</span>').join('')+'<span>下方柱为成交量</span></div>'+
-  '<small>价格涨跌使用红/绿，研究阶段使用独立文字标签。历史行情不等于历史预测。'+(rows.some(r=>!finite(r.volume)||r.volume<=0)?' 量能存在缺失或零值，暂停量能判断。':'')+'</small>';
+ if(conflictingPrices)return empty('日线价格存在冲突，暂停绘制','下方可查看本次行情的获取过程。');
+
+ const period=state.chartPeriod,isDaily=period==='daily';
+ const rows=isDaily?daily:aggregateChartCandles(daily,period,state.calendar?.sessions);
+ if(!rows.length)return empty('本周期数据不足','可以切换到日 K 查看已发布的交易日。');
+ const references=[
+  {value:s.levels?.breakout,label:'突破参考',kind:'breakout'},
+  {value:s.levels?.invalidation??s.levels?.stop,label:'失效参考',kind:'invalidation'}
+ ].filter(row=>hasPrice(row.value));
+ const last=daily.length-1;
+ const pullbackStart=Math.max(0,daily.length-20);
+ let pullback=pullbackStart;
+ for(let i=pullbackStart+1;i<=last;i++)if(hasPrice(daily[i].low)&&(!hasPrice(daily[pullback].low)||daily[i].low<daily[pullback].low))pullback=i;
+ const markers=isDaily?[
+  {index:pullback,key:'pullback',label:'回调低点依据',number:'1'},
+  {index:last-1,key:'compression',label:'收窄窗口截至日',number:'2'},
+  {index:last,key:'breakout',label:'判断日突破依据',number:'3'}
+ ]:[];
+ const periodType={daily:'day',weekly:'week',monthly:'month'}[period];
+ return chartViewport(rows,{key:s.chartKey+(isDaily?'':':'+period),kind:'daily',period:periodType,references,markers,showAverages:isDaily})+
+  (references.length?'<div class="candle-reference">'+references.map(row=>'<span>'+row.label+' '+fmt(row.value)+'</span>').join('')+'</div>':'')+
+  (!isDaily?'<small class="chart-period-note">由已发布日线合成。只覆盖部分交易日的周期会标注「未完整」。</small>':'');
+}
+function expandedStockChart(){
+ const modal=$('#stockChartFocus'),chart=$('#dailyKlineSlot [data-stock-chart]');
+ if(!modal||!chart||modal.open)return;
+ modal.querySelector('.stock-chart-focus-body').replaceChildren(chart);
+ $('#stockChartFocusTitle').textContent=($('#researchArchive h1')?.innerText||'个股')+' K 线';
+ modal.showModal();
+ restoreChartViewports(modal);
 }
 function archiveView(){
  const r=record(),current=state.detail||bySymbol(state.stock),later=r&&state.later;
@@ -474,12 +476,18 @@ function dossier(){
   </article>
  </section>`;
  const chartKey='daily:'+s.symbol+':'+(r?r.id+':'+(later?'later':'original'):'current');
+ const chartContent=chart({...s,levels:l,chartKey});
+ const priceChartAvailable=chartContent.includes('data-stock-chart');
  const priceChart=`<article class="card compact dossier-chart">
   <span class="pill ${esc(stage.id)}">${esc(stage.label)}</span>
-  <h2>价格、成交量与研究标记</h2>
-  ${chart({...s,levels:l,chartKey})}
+  <div class="dossier-chart-heading">
+   <h2>价格与成交量</h2>
+   <div class="chart-periods" role="group" aria-label="K 线周期">${Object.entries(chartPeriods).map(([id,label])=>button(label,'data-daily-period="'+id+'" aria-pressed="'+(state.chartPeriod===id)+'"')).join('')}</div>
+   ${button('放大看图','data-expand-chart'+(priceChartAvailable?'':' disabled'))}
+  </div>
+  <div id="dailyKlineSlot">${chartContent}</div>
   <div class="chartkeys">${button('① 回调依据','data-marker="pullback"')}${button('② 收窄依据','data-marker="compression"')}${button('③ 突破为何待确认','data-marker="breakout"')}</div>
-  <small>来源 ${esc(source(s))} · 此快照内的提供方历史日线，未保存的判断不事后补成预测。</small>
+  <small>来源 ${esc(source(s))} · ${s.data?.priceBasis==='judgment_day_raw'?'历史价格按判断日口径展示':'对应已发布快照'} · 截止 ${esc(s.dataThrough||'待核验')}</small>
   ${fetchAudit(s)}
  </article>`;
  const facts=e.support.map(f=>`<div class="fact"><h3>${esc(f.title)}</h3><p>${esc(f.text)}</p><small>${esc(f.date)} · ${esc(f.formula)}</small></div>`).join('');
@@ -620,6 +628,15 @@ function render(){
   if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
  });
  $('#app').innerHTML=(state.market.dataKind==='synthetic'?'<p class="test-label">合成测试数据 · 非真实行情或模型成绩</p>':'')+(state.storeError?'<p class="warning">本地记录暂不可读取：'+esc(state.storeError)+'；原数据未清空。</p>':'')+({home,map,dossier,library,validation,tools}[state.page]||home)();
+ const chartModal=$('#stockChartFocus'),newChart=$('#dailyKlineSlot [data-stock-chart]');
+ if(chartModal?.open){
+  const body=chartModal.querySelector('.stock-chart-focus-body'),previous=body.firstElementChild;
+  if(newChart&&previous?.dataset.stockChart===newChart.dataset.stockChart){
+   body.replaceChildren(newChart);
+   restoreChartViewports(chartModal);
+  }else chartModal.close();
+ }
+ restoreChartViewports($('#app'));
  restoreCandleSelections($('#app'));
 }
 async function detail(s){
@@ -664,6 +681,16 @@ window.addEventListener('focus',recheck);document.addEventListener('visibilitych
 function download(name,text,type='application/json'){const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 async function change(fn,text){try{if(state.storeError)throw Error(state.storeError);const result=await fn();saved();render();notice(typeof text==='function'?text(result):text);return result}catch(error){notice('保存失败：'+error.message+'；没有确认保存成功，原始记录不覆盖。',true);return null}}
 bindCandleInspector();
+bindChartViewport();
+$('#stockChartFocus').addEventListener('close',event=>{
+ const body=event.currentTarget.querySelector('.stock-chart-focus-body'),chart=body.firstElementChild,slot=$('#dailyKlineSlot');
+ if(chart&&slot&&!slot.querySelector('[data-stock-chart]')){
+  slot.prepend(chart);
+  restoreChartViewports(slot);
+  $('[data-expand-chart]')?.focus({preventScroll:true});
+ }
+ body.replaceChildren();
+});
 document.addEventListener('click',async event=>{
  const b=event.target.closest('button,[data-marker]');if(!b)return;const d=b.dataset;
  if(d.horizon&&Object.hasOwn(HORIZONS,d.horizon)){state.horizon=d.horizon;state.horizonLimit=6;renderHorizonArea(b.id);return}
@@ -672,6 +699,12 @@ document.addEventListener('click',async event=>{
  if(b.hasAttribute('data-horizon-more')){state.horizonLimit+=12;renderHorizonArea();return}
  if(d.horizonScore){showHorizonScore(d.horizonScore);return}
  if(d.archiveHorizon&&Object.hasOwn(HORIZONS,d.archiveHorizon)){showHorizonScore(null,d.archiveHorizon);return}
+ if(b.hasAttribute('data-close-chart')){$('#stockChartFocus').close();return}
+ if(b.hasAttribute('data-expand-chart')){expandedStockChart();return}
+ if(d.dailyPeriod&&Object.hasOwn(chartPeriods,d.dailyPeriod)){
+  if(state.chartPeriod!==d.dailyPeriod){state.chartPeriod=d.dailyPeriod;renderKeepingNote();$('[data-daily-period="'+d.dailyPeriod+'"]')?.focus({preventScroll:true});}
+  return;
+ }
  if(b.hasAttribute('data-close')){$('#evidenceDialog').close();return}if(d.marker){showEvidence(d.marker);return}
  if(b.hasAttribute('data-refresh')){b.disabled=true;void liveNews.refresh(true);try{await refresh()}catch(error){notice('读取失败：'+error.message,true)}finally{b.disabled=false}return}
  if(d.researchId){saved();const r=state.saved.research.find(r=>r.id===d.researchId);if(r)await open(r.symbol,r.id);return}

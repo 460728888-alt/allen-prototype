@@ -23,6 +23,30 @@ const testDate='2026-12-01', now=timeAt(testDate,601)+5000;
 function mockRows(last){
  return Array.from({length:last-570},(_,i)=>[stamp(testDate,571+i),10,10.01,10.03,9.98,1000]);
 }
+async function assertMinutePlot(page, selector, count, {forecast=false}={}){
+ const plot=page.locator(selector+' [data-candle-inspector]');
+ const values=await plot.evaluate(node=>{
+  const points=[...node.querySelectorAll('[data-candle-point]')].map(el=>({
+   x:Number(el.dataset.x),volume:Number(el.dataset.volume)
+  }));
+  const volumes=[...node.querySelectorAll('[data-volume-bar]')].map(el=>({
+   center:Number(el.getAttribute('x'))+Number(el.getAttribute('width'))/2,
+   height:Number(el.getAttribute('height'))
+  }));
+  const band=node.querySelector('[data-forecast-band]');
+  return {points,volumes,forecastStart:band?Number(band.getAttribute('x')):null};
+ });
+ assert.equal(values.points.length,count);
+ assert.equal(values.volumes.length,count);
+ for(const [i,point] of values.points.entries()){
+  assert.ok(point.volume>0,'bars only show measured volume');
+  assert.ok(Math.abs(values.volumes[i].center-point.x)<0.1,'volume and candles share an x-coordinate');
+  assert.ok(values.volumes[i].height>0);
+ }
+ if(forecast)assert.ok(values.forecastStart>values.points.at(-1).x,'forecast starts after the last observed candle');
+ else assert.equal(values.forecastStart,null);
+}
+
 try{
  for(const [width,height]of [[1194,834],[390,844],[1440,900]]){
   const touch=width<=1194;
@@ -41,9 +65,15 @@ try{
   await page.goto(base+'/intraday-replay.html');
   await page.locator('#liveStart').click();
   await page.locator('#liveTime').filter({hasText:/10:01/}).waitFor();await page.locator('#liveConditions').filter({hasText:/上方观察价.*下方复核价/s}).waitFor();
-  assert.ok(await page.locator('#liveChart svg').count());
+  await assertMinutePlot(page,'#liveChart',21);
   const selected=await inspectCandle(page,'#liveChart',10,{touch});
   assert.equal(selected,testDate+' 09:51');
+  const liveFigure=page.locator('#liveChart [data-candle-inspector]');
+  assert.equal(await liveFigure.locator('[data-candle-point]').nth(10).getAttribute('data-volume'),'100000');
+  const beforePoll=await liveFigure.elementHandle();
+  await Promise.all([page.waitForResponse('https://proxy.finance.qq.com/**'),page.clock.runFor(5000)]);
+  assert.equal(await beforePoll.evaluate(node=>node.isConnected),true,'identical quote polls preserve the viewport');
+  await assertCandle(page,'#liveChart',selected);
   lastMinute=602;
   await page.clock.runFor(62000);
   await page.locator('#liveTime').filter({hasText:/10:02/}).waitFor();
@@ -97,15 +127,18 @@ try{
   for(let i=0;i<27;i++)await page.locator('#replayStep').click();
   assert.match(await page.locator('#replayHistory').innerText(),/生成预判|到期已核验/);
   assert.match(await page.locator('#replayMetrics').innerText(),/当作不变/);
+  await assertMinutePlot(page,'#minuteChart',27,{forecast:true});
   const historical=await inspectCandle(page,'#minuteChart',8,{axis:true,touch});
   assert.match(historical,/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   await page.locator('#replayStep').click();await assertCandle(page,'#minuteChart',historical);
+  await assertMinutePlot(page,'#minuteChart',28,{forecast:true});
   await page.locator('#replayReset').click();
   assert.match(await page.locator('#replayHistory').innerText(),/暂无判断记录/);
+  assert.equal(await page.locator('#minuteChart [data-candle-point]').count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
   await page.screenshot({path:'minute-evidence/minute-replay-'+width+'.png'});
-  evidence.push({width,height,liveMockDisconnection:true,liveEmptyFeed:true,liveFeedRegression:true,liveSymbolSwitch:true,actualPublicReplay:true,candleAxis:true,selectionSurvivesAndExpires:true,utf8:true,noOverflow:true});
+  evidence.push({width,height,liveMockDisconnection:true,liveEmptyFeed:true,liveFeedRegression:true,liveSymbolSwitch:true,actualPublicReplay:true,measuredVolumeAligned:true,forecastSeparated:true,candleAxis:true,selectionSurvivesAndExpires:true,utf8:true,noOverflow:true});
   await page.close();
  }
  const end=timeAt(testDate,690);
