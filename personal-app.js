@@ -9,14 +9,16 @@ import {assessData,isCurrentResearchBatch,stockQuality,isObservation,stageOf,exp
 import {buildReviewQueue} from './research-review.js';
 import {buildDataHealth} from './data-health.js';
 import {dailySourceReview,reviewPublishedQuotes,reviewQuote} from './source-integrity-review.js';
+import {applyCandidatePriceAudit,candidatePriceLabel,carryCandidatePriceAudit} from './candidate-price-review.js';
 import {selectResearchView,safeResearchUrl} from './research-domain.js';
 import {renderResearchPanel} from './research-ui.js';
 import {buildStudyView} from './study-compare.js';
 import {renderStudyPanel,renderBenchmarkCard} from './study-panel.js';
 import {calculateStockFees} from './stock-fees.js';
+import {renderForwardScoreStudy} from './forward-study-ui.js';
 const $=s=>document.querySelector(s),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const finite=x=>typeof x==='number'&&Number.isFinite(x),fmt=x=>finite(x)?x.toFixed(2):'未核验',pct=x=>finite(x)?(x*100).toFixed(2)+'%':'未核验',n=x=>Number.isInteger(x)?String(x):'未核验';
-const state={page:'home',stock:null,recordId:null,later:false,detail:null,researchCache:new Map(),researchCurrent:null,researchIndex:null,researchStatus:null,researchLoading:false,researchError:null,market:{stocks:[]},status:null,calendar:null,assessment:null,study:null,studyAudit:null,trainingReview:null,longReview:null,opportunityIndex:null,horizon:'short',horizonMinimum:70,horizonStage:'all',horizonWatch:false,horizonQuery:'',horizonLimit:6,horizonDue:null,studyCostBps:30,studyGroup:'legacy_observation',search:'',healthQuery:'',healthReason:'',healthPage:1,tool:'all',epoch:0,selection:0,saved:{watchlist:[],research:[],notes:[],portfolio:[],riskBudget:null},storeError:null};
+const state={page:'home',stock:null,recordId:null,later:false,detail:null,researchCache:new Map(),researchCurrent:null,researchIndex:null,researchStatus:null,researchLoading:false,researchError:null,market:{stocks:[]},status:null,calendar:null,assessment:null,study:null,studyAudit:null,trainingReview:null,longReview:null,opportunityIndex:null,candidateAudit:null,forwardStudy:null,horizon:'short',horizonMinimum:70,horizonStage:'all',horizonWatch:false,horizonQuery:'',horizonLimit:6,horizonDue:null,studyCostBps:30,studyGroup:'legacy_observation',search:'',healthQuery:'',healthReason:'',healthPage:1,tool:'all',epoch:0,selection:0,saved:{watchlist:[],research:[],notes:[],portfolio:[],riskBudget:null},storeError:null};
 let local,horizonComposing=false;
 const detailReader=createStockDetailReader(readJSON);
 const button=(text,attrs='',cls='')=>'<button class="'+cls+'" '+attrs+'>'+esc(text)+'</button>';
@@ -116,13 +118,18 @@ function sourceReviewCard(){
  '<p>腾讯、东方财富和新浪核对 '+n(r.samples)+' 只股票，每只 20 个完整交易日的开盘、最高、最低和收盘价。抽到的 '+n(r.shenzhenMismatches)+' 只深市股票，原来源当天开盘价均不同，其中 '+n(r.missedByOriginalChecks)+' 只通过了原单股校验。沪市 '+n(r.shanghaiMatches)+' 只对照一致。</p>'+
  '<p>深市全批有 617 只可比，616 只的开盘价精确重复 11 月 27 日，其中 27 只原本通过校验。该批对应的筛选已暂停。<a href="'+esc(r.runUrl)+'" target="_blank" rel="noopener noreferrer">查看真实取数记录 ↗</a></p></details>';
 }
+function candidateAuditPanel(){
+ const a=state.candidateAudit;
+ if(!a)return '<p class="muted" id="candidatePriceAudit">当前批次重点候选的第二来源核价待取得。</p>';
+ return '<section id="candidatePriceAudit"><h3>重点候选 · 第二来源核价</h3><p>日线截止 '+esc(a.date)+' · 样本 '+n(a.sampled)+' 只 · 一致 '+n(a.match)+' · 不一致 '+n(a.mismatch)+' · 请求失败 '+n(a.request_failed)+' · 格式或身份待核验 '+n(a.unverified)+'</p><p class="muted">每个周期原排名前 6 只，跨周期去重。核对供应商当天的开盘、最高、最低和收盘价，只说明行情是否一致。</p></section>';
+}
 function healthPanel(){
  if(state.assessment?.batchMismatch)return empty('数据版本不一致',state.assessment.message);
  const h=buildDataHealth(state.status,state.market.stocks),a=state.status?.acquisition||{};
  if(state.healthReason&&!h.groups.some(g=>g.key===state.healthReason)){state.healthReason='';state.healthPage=1}
  return '<section class="card" id="dataHealth"><div class="eyebrow">DATA HEALTH / NO SILENT FAILURE</div><h2>哪些股票暂时不能判断</h2><p class="muted">股票覆盖数与HTTP请求次数分开。数据异常、过期或请求失败不等于没有机会；备用通道成功也不证明策略有效。</p>'+
  '<p>日线HTTP请求 '+n(a.httpRequests)+' · 其中备用请求 '+n(a.secondaryRequests)+' · 备用后通过原校验 '+n(a.recovered)+' 只 · 预算限制未重试 '+n(a.skippedRetries)+' 只</p>'+
- sourceReviewCard()+
+ candidateAuditPanel()+sourceReviewCard()+
  '<div class="fields"><label for="healthSearch">查名称、代码或原因<input id="healthSearch" type="search" value="'+esc(state.healthQuery)+'" placeholder="例如：价格关系、成交量或代码"></label><label for="healthReason">按失败原因筛选<select id="healthReason"><option value="">全部原因</option>'+h.groups.map(g=>'<option value="'+esc(g.key)+'" '+(state.healthReason===g.key?'selected':'')+'>'+esc(g.label)+' · '+n(g.count)+'只</option>').join('')+'</select></label></div>'+
  '<div id="healthResults">'+healthRows()+'</div>'+
  '<details><summary>股票池来源与全局获取问题</summary>'+(h.sourceFailures.length?h.sourceFailures.map(f=>'<p>'+esc(f.source||'数据源')+' · '+esc(f.message||f.code||'原因未保存')+'</p>').join(''):'<p class="muted">本次未记录股票池来源问题。</p>')+
@@ -132,8 +139,10 @@ function healthPanel(){
 function banner(){
  const a=state.assessment||{},c=a.coverage||state.status?.coverage||{},fail=a.batchMismatch?[]:[...(Array.isArray(state.status?.sourceFailures)?state.status.sourceFailures:[]),...(Array.isArray(state.status?.failures)?state.status.failures:[])];
  const batchAlert=state.status?.integrityReviewed?state.status.message:fail.find(f=>f.code==='repeated_open_batch')?.message;
+ const quoteAlert=state.candidateAudit?.mismatch?state.status.sourceFailures?.find(f=>f.code==='independent_candidate_ohlc_mismatch')?.message:null;
  return '<section class="data-banner" role="status"><div class="row"><span class="pill '+esc(a.state)+'">'+esc(a.title||'数据待核验')+'</span><b>数据截止 '+esc(a.dataThrough||state.market.dataThrough||'未知')+'</b><span>应有完整日线 '+esc(a.expectedThrough||'未核验')+'</span></div><p>目标 '+n(c.targetRequested)+' · 股票池 '+n(c.poolSize)+' · 请求 '+n(c.requested)+' · 返回 '+n(c.returned)+' · 可判断 '+n(c.usable)+' · 请求失败 '+n(c.failed)+' · 过期 '+n(c.stale)+' · 不足 '+n(c.insufficient)+' · 未请求 '+n(c.notRequested)+' · 合格候选：未判定</p><p>'+esc(a.message||state.status?.message||'')+(c.fallback?' 当前为备用样本，不是全市场覆盖。':'')+'</p>'+
- (batchAlert?'<p class="warning">'+esc(batchAlert)+'</p>':'')+'<details><summary>查看来源、更新时间和失败原因</summary><p>池来源 '+esc(c.poolSource||'未知')+'；本次尝试 '+esc(state.status?.attemptedAt||'尚未执行')+'；发布 '+esc(state.market.generatedAt||'尚未生成')+'</p>'+fail.slice(0,15).map(f=>'<p>'+esc(f.symbol||f.source||'数据源')+' · '+esc(f.code||'')+' · '+esc(f.message||f.reason||'未返回原因')+'</p>').join('')+'<p>GitHub工作日收盘后定时生成。“读取最新数据”只重新读取已发布文件，不是实时扫描。日历覆盖至 '+esc(state.calendar?.validThrough||'未核验')+'。</p></details>'+button('查看全部异常股票与获取过程','data-tool="health"','link')+'</section>';
+ (batchAlert?'<p class="warning">'+esc(batchAlert)+'</p>':'')+
+ (quoteAlert?'<p class="warning">'+esc(quoteAlert)+'</p>':'')+'<details><summary>查看来源、更新时间和失败原因</summary><p>池来源 '+esc(c.poolSource||'未知')+'；本次尝试 '+esc(state.status?.attemptedAt||'尚未执行')+'；发布 '+esc(state.market.generatedAt||'尚未生成')+'</p>'+fail.slice(0,15).map(f=>'<p>'+esc(f.symbol||f.source||'数据源')+' · '+esc(f.code||'')+' · '+esc(f.message||f.reason||'未返回原因')+'</p>').join('')+'<p>GitHub工作日收盘后定时生成。“读取最新数据”只重新读取已发布文件，不是实时扫描。日历覆盖至 '+esc(state.calendar?.validThrough||'未核验')+'。</p></details>'+button('查看全部异常股票与获取过程','data-tool="health"','link')+'</section>';
 }
 function mini(s){const rows=Array.isArray(s.miniHistory)?s.miniHistory:Array.isArray(s.history)?s.history.slice(-20):[];if(rows.some(r=>!r||!finite(r.close)||r.close<=0||r.missingSession))return '<p class="muted">历史含缺口，暂停连线。</p>';const p=rows.map(r=>r.close);if(p.length<2)return '';const lo=Math.min(...p),span=Math.max(...p)-lo||1;return '<svg class="mini-chart" viewBox="0 0 280 36" aria-label="已发布历史收盘示意"><polyline points="'+p.map((v,i)=>(8+i*264/(p.length-1)).toFixed(1)+','+(31-(v-lo)*26/span).toFixed(1)).join(' ')+'"/></svg>'}
 function card(s){
@@ -237,7 +246,8 @@ function chart(s){
 }
 function archiveView(){
  const r=record(),current=state.detail||bySymbol(state.stock),later=r&&state.later;
- const view=reviewQuote(norm(r?(later?latestResearchSnapshot(r):r.original):current));
+ const stored=reviewQuote(norm(r?(later?latestResearchSnapshot(r):r.original):current));
+ const view=carryCandidatePriceAudit(bySymbol(stored?.symbol),stored);
  const visible=r&&!later?null:r;
  const a=r&&!later?{...state.assessment,state:'ok',canJudge:view?.data?.state==='ok',expectedThrough:r.dataThrough,dataThrough:r.dataThrough}:state.assessment;
  const paused=view?.data?.sourceIntegrity?.state==='quarantined';
@@ -247,7 +257,7 @@ function archiveView(){
 function dossier(){
  const {r,current,view:s,later,visible,a,e}=archiveView();if(!s)return title('DOSSIER / LINK EVIDENCE','先选择一只股票')+search()+empty('尚未选择研究对象','从机会卡或搜索进入研究档案。');
  const stage=stageOf(s,a,visible),l=!r&&s.data?.sourceIntegrity?.state==='quarantined'?{}:r?.original?.levels||s.levels||{},canSave=quality(current).canJudge&&Array.isArray(state.detail?.history)&&state.detail.history.length>=60;
- return '<section id="researchArchive"><div class="archive-head"><div><div class="eyebrow">'+(r?'SAVED / 原始判断不可覆盖':'PUBLISHED / 尚未建立个人研究')+'</div><h1>'+esc(s.name||s.symbol)+' <small class="stock-code">'+esc(s.symbol)+'</small></h1><p>'+esc(r?'研究编号 '+r.id:'当前发布快照')+' · 数据截止 '+esc(s.dataThrough||'未知')+'</p>'+(r?'<p>实际保存时间 '+esc(r.createdAt)+'，不是事后重建的预测。</p>':'')+'</div>'+(r?'<div class="timebar">'+button('当时判断','data-time="original" aria-pressed="'+!later+'"')+button('后来结果','data-time="later" aria-pressed="'+!!later+'"')+'</div>':button(state.saved.watchlist.includes(s.symbol)?'已在股票池':'加入股票池','data-watch="'+esc(s.symbol)+'"'))+'</div>'+archiveScorePanel(s,!!r)+'<div class="archive-grid"><section><article class="card compact"><span class="pill '+esc(stage.id)+'">'+esc(stage.label)+'</span><h2>价格、成交量与研究标记</h2>'+chart({...s,levels:l,chartKey:'daily:'+s.symbol+':'+(r?r.id+':'+(later?'later':'original'):'current')})+'<div class="chartkeys">'+button('① 回调依据','data-marker="pullback"')+button('② 收窄依据','data-marker="compression"')+button('③ 突破为何待确认','data-marker="breakout"')+'</div><small>来源 '+esc(source(s))+' · 此快照内的提供方历史日线，未保存的判断不事后补成预测。</small>'+fetchAudit(s)+'</article><article class="card compact"><h2>支持证据与疑点</h2><div class="facts">'+e.support.map(f=>'<div class="fact"><h3>'+esc(f.title)+'</h3><p>'+esc(f.text)+'</p><small>'+esc(f.date)+' · '+esc(f.formula)+'</small></div>').join('')+'</div><p class="warning">最重要的疑点：'+esc(e.doubt)+'</p></article><article class="card compact"><h2>'+esc(later?'后来追加的记录与结果':'当时保留的判断')+'</h2><p>'+esc(e.reason)+'</p>'+(r?(later?(r.events.length?r.events.map(v=>'<div class="event"><time>'+esc(v.at||v.createdAt)+' · '+esc(v.type)+'</time><p>'+esc(v.note||v.reason||v.message||'追加了一次真实观察')+'</p></div>').join(''):'<p class="muted">尚无后来记录，不推断成功或失败。</p>'):'<p class="muted">只展示最初快照，不混入后来笔记。当前记录状态请在后来结果查看。</p>'):'<p class="muted">保存后才创建独立编号，今天看到的历史图不能冒充当时预测。</p>')+'<form id="noteForm" class="note-form"><label for="noteText">追加证据、疑点或投资逻辑</label><textarea id="noteText" maxlength="4000" placeholder="记录来源、日期、支持与反面证据；只保存在此浏览器。"></textarea><button class="primary" data-save-note type="submit">追加笔记</button></form></article>'+companyPanel()+'</section><aside><article class="card compact"><div class="eyebrow">CONDITIONAL / STRUCTURAL REFERENCE</div><h2>等待什么，何时放弃</h2><p class="muted">'+esc(e.confirmation)+'</p><p class="warning">'+esc(e.invalidation)+'</p><dl class="levels">'+[['入场参考',l.entry],['突破参考',l.breakout],['原始失效参考',l.invalidation??l.stop],['止损条件参考',l.stop],['T1结构参考',l.target1],['T1风险收益比',l.rr1],['T2参考（未启用）',l.target2]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+fmt(v)+'</dd>').join('')+'</dl><small>此前20根完整日线不含判断日。T1＋1.5配置不兼容，合格候选未判定，T2未启用；目标价不是收益承诺。</small>'+button(r?'另建一条独立研究':'保存原始研究','data-save-research '+(!canSave?'disabled':''),'primary')+'<small>'+esc(canSave?'新机会新编号，旧条件不覆盖。':'当前数据不可判断，暂停新建；旧记录保留。')+'</small></article><article class="card compact"><h3>风险预算：待设置</h3><p class="muted">暂不生成个人仓位建议。止损参考不能保证退出价格；跳空、跌停、停牌、T+1与流动性可能增加损失。</p><p class="muted">当前概率未验证，不显示。价格变化、模拟结果与真实交易收益分别保留。</p>'+button('试算卖出情景','data-tool="fees"','link')+'</article><article class="card"><h3>设备留档与备份</h3><p class="muted">本地记录不上传，不自动跨设备同步。保存失败会明确提示。</p>'+button('打开备份与跟踪','data-page="library"','link')+'</article></aside></div></section>';
+ return '<section id="researchArchive"><div class="archive-head"><div><div class="eyebrow">'+(r?'SAVED / 原始判断不可覆盖':'PUBLISHED / 尚未建立个人研究')+'</div><h1>'+esc(s.name||s.symbol)+' <small class="stock-code">'+esc(s.symbol)+'</small></h1><p>'+esc(r?'研究编号 '+r.id:'当前发布快照')+' · 数据截止 '+esc(s.dataThrough||'未知')+'</p><p data-stock-price-audit>'+esc(candidatePriceLabel(s))+(s.priceAudit?.state==='mismatch'?' · '+esc(s.priceAudit.reason):'')+'</p>'+(r?'<p>实际保存时间 '+esc(r.createdAt)+'，不是事后重建的预测。</p>':'')+'</div>'+(r?'<div class="timebar">'+button('当时判断','data-time="original" aria-pressed="'+!later+'"')+button('后来结果','data-time="later" aria-pressed="'+!!later+'"')+'</div>':button(state.saved.watchlist.includes(s.symbol)?'已在股票池':'加入股票池','data-watch="'+esc(s.symbol)+'"'))+'</div>'+archiveScorePanel(s,!!r)+'<div class="archive-grid"><section><article class="card compact"><span class="pill '+esc(stage.id)+'">'+esc(stage.label)+'</span><h2>价格、成交量与研究标记</h2>'+chart({...s,levels:l,chartKey:'daily:'+s.symbol+':'+(r?r.id+':'+(later?'later':'original'):'current')})+'<div class="chartkeys">'+button('① 回调依据','data-marker="pullback"')+button('② 收窄依据','data-marker="compression"')+button('③ 突破为何待确认','data-marker="breakout"')+'</div><small>来源 '+esc(source(s))+' · 此快照内的提供方历史日线，未保存的判断不事后补成预测。</small>'+fetchAudit(s)+'</article><article class="card compact"><h2>支持证据与疑点</h2><div class="facts">'+e.support.map(f=>'<div class="fact"><h3>'+esc(f.title)+'</h3><p>'+esc(f.text)+'</p><small>'+esc(f.date)+' · '+esc(f.formula)+'</small></div>').join('')+'</div><p class="warning">最重要的疑点：'+esc(e.doubt)+'</p></article><article class="card compact"><h2>'+esc(later?'后来追加的记录与结果':'当时保留的判断')+'</h2><p>'+esc(e.reason)+'</p>'+(r?(later?(r.events.length?r.events.map(v=>'<div class="event"><time>'+esc(v.at||v.createdAt)+' · '+esc(v.type)+'</time><p>'+esc(v.note||v.reason||v.message||'追加了一次真实观察')+'</p></div>').join(''):'<p class="muted">尚无后来记录，不推断成功或失败。</p>'):'<p class="muted">只展示最初快照，不混入后来笔记。当前记录状态请在后来结果查看。</p>'):'<p class="muted">保存后才创建独立编号，今天看到的历史图不能冒充当时预测。</p>')+'<form id="noteForm" class="note-form"><label for="noteText">追加证据、疑点或投资逻辑</label><textarea id="noteText" maxlength="4000" placeholder="记录来源、日期、支持与反面证据；只保存在此浏览器。"></textarea><button class="primary" data-save-note type="submit">追加笔记</button></form></article>'+companyPanel()+'</section><aside><article class="card compact"><div class="eyebrow">CONDITIONAL / STRUCTURAL REFERENCE</div><h2>等待什么，何时放弃</h2><p class="muted">'+esc(e.confirmation)+'</p><p class="warning">'+esc(e.invalidation)+'</p><dl class="levels">'+[['入场参考',l.entry],['突破参考',l.breakout],['原始失效参考',l.invalidation??l.stop],['止损条件参考',l.stop],['T1结构参考',l.target1],['T1风险收益比',l.rr1],['T2参考（未启用）',l.target2]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+fmt(v)+'</dd>').join('')+'</dl><small>此前20根完整日线不含判断日。T1＋1.5配置不兼容，合格候选未判定，T2未启用；目标价不是收益承诺。</small>'+button(r?'另建一条独立研究':'保存原始研究','data-save-research '+(!canSave?'disabled':''),'primary')+'<small>'+esc(canSave?'新机会新编号，旧条件不覆盖。':'当前数据不可判断，暂停新建；旧记录保留。')+'</small></article><article class="card compact"><h3>风险预算：待设置</h3><p class="muted">暂不生成个人仓位建议。止损参考不能保证退出价格；跳空、跌停、停牌、T+1与流动性可能增加损失。</p><p class="muted">当前概率未验证，不显示。价格变化、模拟结果与真实交易收益分别保留。</p>'+button('试算卖出情景','data-tool="fees"','link')+'</article><article class="card"><h3>设备留档与备份</h3><p class="muted">本地记录不上传，不自动跨设备同步。保存失败会明确提示。</p>'+button('打开备份与跟踪','data-page="library"','link')+'</article></aside></div></section>';
 }
 function library(){
  if(state.storeError)return empty('本地记录暂不可读',state.storeError+'。原数据未清空，请保留网站数据。');
@@ -256,6 +266,8 @@ function library(){
 function validation(){
  return '<section class="hero"><div><div class="eyebrow">VALIDATION / FAIR COMPARISON</div><h1>用同条件结果检验上涨机会。</h1><p>补齐已有五日研究的成本、同日对照和季度检验。事后重建不代表当时预测，高正比例不代表稳定赚钱。</p></div><div class="conditions"><p>对标 Zacks Rank 的公开验证方式；市场、周期和成本不同，当前不能声称预测超过它。</p><p>模型与正式策略仍待验证，不生成未经支持的概率。</p></div></section>'+
  '<article class="card compact"><h2>原研究的独立复算</h2><p>已取得原冻结文件并核对校验值。6,944 条共同样本和 50,858 条扩展样本的概率误差与原报告一致。现有结果不足以选出稳定领先的模型，最终测试待开展。</p><a href="https://github.com/460728888-alt/allen-prototype/actions/runs/46781107377" target="_blank" rel="noopener noreferrer">查看复算证据 ↗</a></article>'+
+ renderForwardScoreStudy(state.forwardStudy)+
+ '<article class="card compact" id="horizonEvidence"><h2>短、中、长期实测</h2><p class="muted">2025 年 32 股开发样本，次日开盘入场，按来回 0.30% 的成本情景计算。</p><ul><li><b>短期。</b>5 日四条件比同日对照高 0.47 个百分点。加缩量回踩确认后，信号从 588 减至 100，同日差约 0.01 个百分点。</li><li><b>中期。</b>现行 70 分门槛在 20、40、60 日均落后于同日对照，暂用于研究排序。</li><li><b>长期。</b>120 日价格条件只有 9 条可评，历史当时可得的财报仍待补齐。</li></ul><a href="https://github.com/460728888-alt/allen-prototype/actions/runs/46785381371" target="_blank" rel="noopener noreferrer">查看各周期实测 ↗</a></article>'+
  renderLongReview(state.longReview)+renderTrainingReview(state.trainingReview)+renderStudyPanel(state.study,{costBps:state.studyCostBps,groupId:state.studyGroup,audit:state.studyAudit})+renderBenchmarkCard()+banner();
 }
 const toolsList=[['health','数据复核','原因、覆盖与备用过程'],['company','公司研究','公开概况与来源'],['financial','财报关键值','报告期与披露可核对'],['industry','行业分析','同业数据待接入'],['events','事件雷达','公告索引·正文待核验'],['trend','趋势与量价','结构研究可用'],['risk','风险分析','条件复核可用'],['intraday','盘中观察','分钟线与历史回放'],['ai','AI研究对话','安全AI服务未接入'],['plans','投资逻辑与计划','本地留档可用'],['portfolio','持仓组合','本地记录可用'],['fees','费用计算与卖出情景','明确股数和费率后可计算'],['brief','研究简报','本地生成可用']];
@@ -325,7 +337,7 @@ function render(){
  restoreCandleSelections($('#app'));
 }
 async function detail(s){
- const d=reviewQuote(await detailReader.read(s));
+ const d=carryCandidatePriceAudit(s,reviewQuote(await detailReader.read(s)));
  return s.horizonResearch?{...d,horizonResearch:currentHorizonResearch(s.horizonResearch)}:d;
 }
 async function open(symbol,id=null){
@@ -339,13 +351,16 @@ async function open(symbol,id=null){
  ]);
 }
 async function refresh(announce=true){
- const epoch=++state.epoch,r=await Promise.allSettled(['data/status.json','data/market.json','data/calendar.json','data/history-study.json','data/research-index.json','data/research-status.json','study-audit.json','training-review.json','long-training-review.json','data/opportunities.json'].map(readJSON));if(epoch!==state.epoch)return;
+ const epoch=++state.epoch,r=await Promise.allSettled(['data/status.json','data/market.json','data/calendar.json','data/history-study.json','data/research-index.json','data/research-status.json','study-audit.json','training-review.json','long-training-review.json','data/opportunities.json','data/forward-study.json'].map(readJSON));if(epoch!==state.epoch)return;
  state.status=r[0].status==='fulfilled'?r[0].value:{state:'failed',message:r[0].reason.message,coverage:{},failures:[{message:r[0].reason.message}]};
  state.market=r[1].status==='fulfilled'&&Array.isArray(r[1].value?.stocks)?r[1].value:{stocks:[]};state.market.stocks=state.market.stocks.map(norm);
  if(r[1].status==='rejected')state.status={...state.status,state:'failed',message:'股票文件无法读取，无法完成判断'};
  state.calendar=r[2].status==='fulfilled'?r[2].value:null;state.study=r[3].status==='fulfilled'?r[3].value:null;state.studyAudit=r[6].status==='fulfilled'&&r[6].value?.schema===1?r[6].value:null;state.trainingReview=r[7].status==='fulfilled'?r[7].value:null;state.longReview=r[8].status==='fulfilled'?r[8].value:null;state.opportunityIndex=r[9].status==='fulfilled'?r[9].value:null;
- const reviewed=reviewPublishedQuotes(state.status,state.market);state.status=reviewed.status;state.market=reviewed.market;
- if(state.status?.integrityReviewed&&state.opportunityIndex?.marketGeneratedAt===state.market.generatedAt){
+ state.forwardStudy=r[10].status==='fulfilled'?r[10].value:null;
+ const reviewed=reviewPublishedQuotes(state.status,state.market);
+ const priceCheck=applyCandidatePriceAudit(reviewed.status,reviewed.market,state.opportunityIndex,new Date());
+ state.status=priceCheck.status;state.market=priceCheck.market;state.candidateAudit=priceCheck.audit;
+ if((state.status?.integrityReviewed||state.candidateAudit?.mismatch)&&state.opportunityIndex?.marketGeneratedAt===state.market.generatedAt){
   state.opportunityIndex={...state.opportunityIndex,coverage:{...state.opportunityIndex.coverage,priceUsable:state.status.coverage.usable}};
  }
  state.researchIndex=r[4].status==='fulfilled'&&r[4].value?.schema===1?r[4].value:null;state.researchStatus=r[5].status==='fulfilled'&&r[5].value?.schema===1?r[5].value:null;state.researchCache.clear();state.researchCurrent=null;state.researchError=null;state.researchLoading=false;

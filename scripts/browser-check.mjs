@@ -80,6 +80,10 @@ async function open(width,height,mode='active'){
    if(mode==='opportunities-missing')return route.fulfill({status:503,json:{error:'synthetic-opportunity-index-outage'}});
    const index=buildOpportunityIndex({market:f.market,status:f.status,calendar,details:Object.fromEntries(f.list.map(s=>[s.symbol,s])),researchBundles:f.researchBundles,researchIndex:f.researchIndex,asOf:new Date(instant).toISOString()});
    if(mode==='opportunities-stale')index.marketGeneratedAt='old-version';
+   if(mode==='independent-price-check')index.dailyPriceCheck={schema:1,source:'Tencent',
+    marketGeneratedAt:f.market.generatedAt,priceDataThrough:through,checkedAt:new Date(instant).toISOString(),
+    rows:{'000001.SZ':{state:'mismatch',fields:['open'],date:through},
+          '600036.SS':{state:'match',fields:[],date:through}}};
    return route.fulfill({json:index});
   }
   if(key==='status.json')return route.fulfill({json:f.status});if(key==='market.json')return route.fulfill({json:f.market});
@@ -308,6 +312,27 @@ try{
    results.push({case:'stock-fee-sale-scenario',width,height,passed:true});
   }finally{await context.close()}
  }
+ const sample=await open(1194,834,'independent-price-check');
+ try{
+  const {page,errors,remote}=sample;
+  assert.match(await page.locator('.data-banner .warning').innerText(),/已暂停 1 只/);
+  assert.equal(await page.locator('[data-horizon-card="000001.SZ"]').count(),0);
+  assert.match(await page.locator('[data-horizon-card="600036.SS"] [data-candidate-price-audit]').innerText(),/已对价/);
+  await page.locator('#searchInput').fill('000001');
+  await page.locator('#searchResults [data-stock="000001.SZ"]').click();
+  await page.getByRole('heading',{name:'行情源异常，暂停显示 K 线'}).waitFor();
+  assert.equal(await page.locator('#researchArchive svg.price-chart').count(),0);
+  assert.equal(await page.locator('[data-save-research]').isDisabled(),true);
+  assert.match(await page.locator('[data-stock-price-audit]').innerText(),/开盘.*与腾讯日线不一致/);
+  await navigate(page,'home');
+  await page.locator('[data-tool="health"]').first().click();
+  assert.match(await page.locator('#candidatePriceAudit').innerText(),/样本 2 只.*一致 1.*不一致 1/s);
+  await navigate(page,'validation');
+  assert.match(await page.locator('#horizonEvidence').innerText(),/中期.*20、40、60.*长期.*120/s);
+  assert.match(await page.locator('#forwardScoreStudy').innerText(),/等下一次有效的收盘数据/);
+  assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
+  results.push({case:'independent-price-integrity-and-study',passed:true});
+ }finally{await sample.context.close()}
  const actual=await browser.newContext({viewport:{width:1194,height:834}});try{
   const page=await actual.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));await page.goto(base+prefix,{waitUntil:'networkidle'});await page.locator('#searchInput').waitFor();await geometry(page);
   const file=path.join(output,'screens','real-published-home.jpg');await page.screenshot({path:file,type:'jpeg',quality:72,fullPage:true});assert.deepEqual(errors,[]);console.log('PERSONAL_PREVIEW_IMAGE home '+fs.readFileSync(file).toString('base64'));results.push({case:'real-data-smoke',passed:true});

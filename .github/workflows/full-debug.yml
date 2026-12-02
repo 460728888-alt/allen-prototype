@@ -27,6 +27,7 @@ jobs:
           git ls-files -z -- '*.js' '*.mjs' | xargs -0 -n1 node --check
           node --test *.test.js 2>&1 | tee test-logs/unit.log
           node scripts/debug-public-data.mjs | tee test-logs/public-snapshot.log
+          node scripts/build-forward-study.mjs | tee test-logs/forward-study.log
       - name: Install Chromium and Simplified Chinese fonts
         run: |
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0

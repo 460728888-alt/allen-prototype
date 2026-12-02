@@ -26,11 +26,14 @@ export function minuteFeedStatus({now,calendar,latest,failed=false}) {
   if(!Number.isFinite(now)||!calendar?.source||!Array.isArray(calendar.sessions))return {state:'calendar_unknown',canJudge:false};
   const here=chinaMinute(now);
   if(!calendar.validFrom||!calendar.validThrough||here.date<calendar.validFrom||here.date>calendar.validThrough)return {state:'calendar_unknown',canJudge:false};
-  if(!calendar.sessions.includes(here.date)||terminalMinute(here.minute)<0)return {state:'outside_session',canJudge:false};
+  const session=terminalMinute(here.minute);
+  if(!calendar.sessions.includes(here.date)||session<0)return {state:'outside_session',canJudge:false};
+  // The final candle may arrive after the continuous session has already ended.
+  if(here.minute===PERIODS[session][1])return {state:'outside_session',canJudge:false,finalBarEnd:timeAt(here.date,here.minute)};
   if(failed)return {state:'request_failed',canJudge:false};
   if(!validMinute(latest)||latest.date!==here.date||latest.end+3000>now)return {state:'insufficient',canJudge:false};
   const delay=now-latest.end;
-  if(delay>90000||terminalMinute(latest.minute)!==terminalMinute(here.minute))return {state:'delayed',canJudge:false,delayMs:delay};
+  if(delay>90000||terminalMinute(latest.minute)!==session)return {state:'delayed',canJudge:false,delayMs:delay};
   return {state:'observed',canJudge:true,delayMs:delay};
 }
 

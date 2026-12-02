@@ -68,3 +68,29 @@ test('live price conditions require twenty prior continuous candles, and use onl
  assert.deepEqual(observedLevels(rows),{confirmAbove:10.01,reviewBelow:9.99,confirmTouched:true,reviewTouched:false});
  rows[7]=bar(579);assert.equal(observedLevels(rows),null);
 });
+
+
+test('lunch and closing auction block wall-clock conditions but keep the completed final candle',()=>{
+ const calendar={source:'synthetic',validFrom:date,validThrough:date,sessions:[date]};
+ for(const terminal of [690,897]){
+  const final=bar(terminal);
+  const previous=bar(terminal-1);
+  assert.equal(minuteFeedStatus({now:final.end-1,calendar,latest:previous}).canJudge,true);
+  for(const ms of [0,3500,59000]){
+   assert.deepEqual(minuteFeedStatus({now:final.end+ms,calendar,latest:ms?final:previous}),
+    {state:'outside_session',canJudge:false,finalBarEnd:final.end});
+  }
+  assert.deepEqual(minuteFeedStatus({now:final.end+60000,calendar,latest:final}),
+   {state:'outside_session',canJudge:false});
+  assert.equal(replayMinuteBars(symbol,[previous,final]).bars.at(-1).end,final.end);
+ }
+});
+
+test('missing volume and delayed candles cannot pass the observation window',()=>{
+ const calendar={source:'synthetic',validFrom:date,validThrough:date,sessions:[date]};
+ const rows=Array.from({length:21},(_,i)=>bar(571+i)),final=rows.at(-1);
+ assert.equal(minuteFeedStatus({now:final.end+90001,calendar,latest:final}).state,'delayed');
+ assert.equal(minuteFeedStatus({now:final.end+3000,calendar,latest:{...final,volume:0}}).state,'insufficient');
+ rows[8]={...rows[8],volume:null};
+ assert.equal(observedLevels(rows),null);
+});
