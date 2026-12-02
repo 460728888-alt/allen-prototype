@@ -1,4 +1,5 @@
-import {bindCandleInspector,candlePoint,clearCandleSelection,inspectableCandles,restoreCandleSelections} from './chart-inspector.js';
+import {bindCandleInspector,clearCandleSelection} from './chart-inspector.js';
+import {bindChartViewport,chartViewport,clearChartViewport,restoreChartViewports} from './chart-viewport.js';
 import {appendMinute, chinaMinute, minuteAt, newMinuteTape, tapeMetrics, validMinute, minuteFeedStatus, observedLevels, terminalMinute} from './intraday-engine.js';
 import {minuteEndpoints,parseMinutePayload} from './intraday-source.js';
 
@@ -16,36 +17,24 @@ function pause(){
   playing=null;
   byId('replayToggle').textContent='播放';
 }
-function chart(bars,forecast,key){
-  if(!bars.length)return '<p class="muted">等待完整分钟线。</p>';
-  const svgW=620, left=53, right=560, top=18, bottom=203;
-  const prices=bars.flatMap(b=>[b.low,b.high]).concat(forecast?.range??[]);
-  let low=Math.min(...prices),high=Math.max(...prices);
-  const buffer=Math.max(.02,(high-low)*.08);
-  low-=buffer;high+=buffer;
-  const scale=p=>bottom-(p-low)/(high-low)*(bottom-top);
-  const candleScale=forecast?440:right, delta=(candleScale-left)/Math.max(bars.length,2);
-  const x=i=>left+delta*(i+.55), last=x(bars.length-1);
+const chartInputs=new WeakMap();
+const barFields=['end','open','high','low','close','volume'];
+
+function drawMinuteChart(id,bars,forecast,key){
+  const root=byId(id), previous=chartInputs.get(root);
+  if(previous?.key===key && previous.forecast===forecast && previous.bars.length===bars.length &&
+    bars.every((bar,i)=>barFields.every(field=>bar[field]===previous.bars[i][field])))return;
   const rows=bars.map(bar=>({...bar,time:minute(bar.end)}));
-  let html='<svg viewBox="0 0 '+svgW+' 211" role="group" tabindex="0" data-candle-focus aria-label="已完成分钟K线'+(forecast?'与到期预判带':'')+'。可用左右方向键查看日期。">';
-  for(let i=0;i<4;i++){
-    const p=low+i*(high-low)/3, y=scale(p);
-    html+='<line class="chart-grid" x1="'+left+'" y1="'+y+'" x2="'+right+'" y2="'+y+'"/><text class="chart-axis" x="0" y="'+(y+4)+'">'+money(p)+'</text>';
-  }
-  if(forecast){
-    html+='<rect class="forecast-range" x="'+(last+7)+'" y="'+scale(forecast.range[1])+'" width="'+(right-last-7)+'" height="'+
-      (scale(forecast.range[0])-scale(forecast.range[1]))+'"/><line class="forecast-mid" x1="'+(last+7)+'" x2="'+right+
-      '" y1="'+scale(forecast.mid)+'" y2="'+scale(forecast.mid)+'"/>';
-  }
-  for(const [i,b]of bars.entries()){
-    const color=b.close>=b.open?'#b45352':'#2b8a7f', width=Math.min(10,delta*.60), center=x(i);
-    html+='<line x1="'+center+'" x2="'+center+'" y1="'+scale(b.high)+'" y2="'+scale(b.low)+'" stroke="'+color+'"/>'+
-      '<rect x="'+(center-width/2)+'" y="'+Math.min(scale(b.open),scale(b.close))+'" width="'+width+
-      '" height="'+Math.max(1,Math.abs(scale(b.open)-scale(b.close)))+'" fill="'+color+'"/>';
-    html+=candlePoint(rows[i],center,i);
-  }
-  return inspectableCandles(html+'</svg>',rows,{key,left,right:forecast?last+7:right,top:2,bottom:207});
+  root.innerHTML=rows.length?chartViewport(rows,{key,kind:'minute',forecast}):
+    '<p class="muted">等待完整分钟线。</p>';
+  chartInputs.set(root,{key,bars,forecast});
+  restoreChartViewports(root);
 }
+function resetMinuteChart(key){
+  clearCandleSelection(key);
+  clearChartViewport(key);
+}
+
 function showCase(p,latest,events){
   if(!p)return '<p class="muted">等待 20 根连续完整分钟线，或本时段已不足 5 分钟。</p>';
   const issued=events.find(e=>e.id===p.id&&e.kind==='issued');
@@ -61,8 +50,7 @@ function showCase(p,latest,events){
 function render(){
   const latest=tape.bars.at(-1), active=tape.forecasts.find(p=>p.id===tape.active);
   byId('replayTime').textContent=latest?latest.date+' '+minute(latest.end)+' 北京时间':'等待数据';
-  byId('minuteChart').innerHTML=chart(tape.bars,active,'replay:'+tape.symbol);
-  restoreCandleSelections(byId('minuteChart'));
+  drawMinuteChart('minuteChart',current.bars.slice(0,index),active,'replay:'+tape.symbol);
   byId('replayJudgment').innerHTML=showCase(active,latest,tape.events);
   const remaining=current.bars.length-index, m=tapeMetrics(tape);
   byId('replayMessage').textContent=remaining>0?'历史回放 · 已播放 '+index+'／'+current.bars.length+' 根':'这份历史样本已播放完。';
@@ -85,7 +73,7 @@ function step(){
 }
 function reset(){
   pause();current=data.rows.find(r=>r.symbol===byId('replaySymbol').value);
-  clearCandleSelection('replay:'+current.symbol);
+  resetMinuteChart('replay:'+current.symbol);
   index=0;tape=newMinuteTape(current.symbol);render();
 }
 async function start(){
@@ -112,13 +100,12 @@ const statusText={calendar_unknown:'交易日历未核验，已暂停盘中判�
   source_regression:'行情时间倒退，已保留上一份行情并暂停条件判断。',
   discontinuous:'本时段连续分钟不足，暂时无法判断。',revision:'来源修订了已见分钟，先暂停价格条件。',observed:'行情已核验，等待新的完整分钟线。'};
 const emptyConditions='<p class="muted">当前无可核验的观察条件。</p>';
-const live={timer:null, controller:null, seq:0, calendar:null, symbol:null, finalBarRequested:null, bars:[], seen:new Map(), corrected:new Set()};
+const live={timer:null, controller:null, seq:0, calendar:null, symbol:null, finalBarRequested:null, bars:[], chartBars:[], seen:new Map(), corrected:new Set()};
 function drawLive(mkt){
   const latest=live.bars.at(-1);
   const code=live.symbol?.slice(0,6);
   byId('liveTime').textContent=(code?code+' · ':'')+(latest?latest.date+' '+minute(latest.end)+' 北京时间 · '+money(latest.close)+' 元':'待取得');
-  byId('liveChart').innerHTML=chart(live.bars,null,'live:'+live.symbol);
-  restoreCandleSelections(byId('liveChart'));
+  drawMinuteChart('liveChart',live.chartBars,null,'live:'+live.symbol);
   let state=mkt.state, levels=null;
   if(mkt.canJudge){
     levels=observedLevels(live.bars);
@@ -170,7 +157,9 @@ async function refreshLive(force=false){
     }
     const last=available.slice(-260)[0]?.end??0;
     for(const end of live.seen.keys())if(end<last){live.seen.delete(end);live.corrected.delete(end)}
-    live.bars=available.filter(bar=>bar.date===newest.date&&terminalMinute(bar.minute)===terminalMinute(newest.minute)).slice(-21);
+    if(latest && latest.date!==newest.date)resetMinuteChart('live:'+live.symbol);
+    live.chartBars=available.filter(bar=>bar.date===newest.date);
+    live.bars=live.chartBars.filter(bar=>terminalMinute(bar.minute)===terminalMinute(newest.minute)).slice(-21);
     drawLive(status);
   }catch(error){
     if(seq===live.seq){
@@ -181,13 +170,14 @@ async function refreshLive(force=false){
   }finally{clearTimeout(timeout);if(live.controller===controller)live.controller=null}
 }
 bindCandleInspector();
+bindChartViewport();
 byId('liveForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const code=byId('liveCode').value.trim();
   if(!/^[036]\d{5}$/.test(code)){byId('liveMessage').textContent='请输入 6 位沪深 A 股股票代码。';return}
   stopLive();
   const seq=live.seq;
-  live.symbol=code+(code.startsWith('6')?'.SS':'.SZ');clearCandleSelection('live:'+live.symbol);live.finalBarRequested=null;live.bars=[];live.seen=new Map();live.corrected=new Set();
+  live.symbol=code+(code.startsWith('6')?'.SS':'.SZ');resetMinuteChart('live:'+live.symbol);live.finalBarRequested=null;live.bars=[];live.chartBars=[];live.seen=new Map();live.corrected=new Set();
   byId('liveStart').disabled=true;byId('liveStop').disabled=false;
   drawLive({state:'insufficient',canJudge:false});
   byId('liveMessage').textContent='正在读取 '+code+' 的交易日历与分钟行情。';

@@ -6,6 +6,7 @@
   <title>盘中观察 · Allen 股票研究台</title>
   <link rel="stylesheet" href="./intraday-replay.css">
   <link rel="stylesheet" href="./chart-inspector.css">
+  <link rel="stylesheet" href="./stock-chart.css">
 </head>
 <body>
   <header class="top"><a href="./">Allen 股票研究台</a><a href="./">返回首页</a></header>
@@ -24,10 +25,10 @@
         <button type="button" id="liveStop" disabled>暂停</button>
       </form>
       <p id="liveMessage" class="message" role="status">请选择股票并开始。</p>
-      <div class="workspace">
+      <div class="workspace minute-workspace">
         <section class="panel">
-          <div class="panel-head"><h2>最近已完成分钟线</h2><b id="liveTime">待取得</b></div>
-          <div id="liveChart" aria-label="最近已完成的真实分钟K线"></div>
+          <div class="panel-head"><h2>已完成分钟 K 线</h2><b id="liveTime">待取得</b></div>
+          <div id="liveChart" aria-label="同一交易日已取得的真实分钟 K 线"></div>
         </section>
         <section class="panel"><h2>价格条件</h2><div id="liveConditions"><p class="muted">等待有效数据。</p></div></section>
       </div>
@@ -45,7 +46,7 @@
       <button id="replayReset">从头回放</button>
     </div>
     <div id="replayView" hidden>
-      <div class="workspace">
+      <div class="workspace minute-workspace">
         <section class="panel">
           <div class="panel-head"><h2>分钟走势</h2><b id="replayTime"></b></div>
           <div id="minuteChart" aria-label="历史分钟K线和当前预判价格区间"></div>
