@@ -151,7 +151,8 @@ function banner(compact=false){
  return '<section class="data-banner'+(compact?' home-data-banner':'')+'" role="status"><div class="data-banner-summary"><div class="row">'+
  '<span class="pill '+esc(a.state)+'">'+esc(a.title||'数据待核验')+'</span><b>数据截止 '+esc(a.dataThrough||state.market.dataThrough||'未知')+'</b>'+
  (!compact?'<span>应有完整日线 '+esc(a.expectedThrough||'未核验')+'</span>':'')+'</div>'+
- (compact?'<div class="home-data-actions">'+button('数据复核','data-tool="health"','home-health')+button('刷新数据','data-refresh','home-refresh')+'</div>':'')+'</div><p class="data-banner-coverage">'+(compact?coverage:fullCoverage)+'</p>'+
+ (compact?'<div class="home-data-actions">'+button('数据复核','data-tool="health"','home-health')+button('刷新数据','data-refresh','home-refresh')+'</div>':'')+'</div><p class="data-banner-coverage">'+(compact?coverage:fullCoverage)+
+ (compact?'<span class="live-news-status" id="liveNewsStatus">'+newsStatus(liveNews.view())+'</span>':'')+'</p>'+
  ((!compact||!a.canJudge||c.fallback)?'<p>'+reason+'</p>':'')+
  (batchAlert?'<p class="warning">'+esc(batchAlert)+'</p>':'')+(quoteAlert?'<p class="warning">'+esc(quoteAlert)+'</p>':'')+
  '<details><summary>查看来源、更新时间和失败原因</summary>'+
@@ -251,7 +252,7 @@ function newsStatus(feed){
  const states={loading:'正在获取公告',ready:'已更新',partial:'部分覆盖',stale:'公告数据已过期，等待更新',unavailable:'公告暂未获取，风险待核验'};
  const markets=(Array.isArray(feed.coveredMarkets)?feed.coveredMarkets:[]).map(id=>({sse:'沪市',szse:'深市'})[id]).filter(Boolean);
  return '<small>公告动态 · '+esc(states[feed.state]||states.unavailable)+
-  (markets.length?' · '+esc(markets.join('、')):'')+
+  (markets.length?' · '+esc(markets.join('、'))+' '+esc(feed.recentCount??0)+' 条':'')+
   (feed.observedAt?' · 最近核查 '+esc(newsTime(feed.observedAt))+'（北京时间）':'')+'</small>';
 }
 function newsLink(item){
@@ -273,7 +274,7 @@ function newsItem(symbol,hit,changes=[]){
   '<p>'+esc(item.title)+'</p>'+
   changes.map(change=>'<p class="live-news-priority" data-news-priority="'+esc(change.id)+'">'+esc(change.label)+
    '原先关注 '+esc(name)+(change.priorityTop?'，当前先看 '+esc(change.priorityTop.name||change.priorityTop.symbol):'，当前暂缓优先关注')+'。</p>').join('')+
-  '<p>'+esc(hit.hold?'最新公告待核查，继续暂缓原判断。':needsReview?'先核对公告原文和交易状态，再复核原价量条件。':item.kind==='info'?'供研究参考，原价量条件继续单独核对。':'先核对公告内容和时效。')+'</p>'+
+  '<p>'+esc(hit.hold?'最新公告待核查，继续暂缓原判断。':needsReview?'当前先跳过这只股票。首页已按复核后的优先顺序展示。':item.kind==='info'?'公告供研究参考，继续等待原价量条件。':'先保留原判断，公告影响待核实。')+'</p>'+
   '<small>披露 '+esc(newsTime(item.sourceDate))+' · 发现 '+esc(newsTime(item.observedAt))+'（北京时间）</small>'+
   '</article>';
 }
@@ -282,7 +283,8 @@ function homeNewsMarkup(view,feed){
  const symbols=[...new Set([...changes.map(item=>item.top.symbol),...view.overview.map(item=>item.top?.symbol),
   ...view.rows.map(row=>row.stock.symbol),...state.saved.watchlist,...state.saved.research.map(record=>record.symbol)].filter(Boolean))];
  const hits=symbols.map(symbol=>({symbol,hit:newsImpact(feed,symbol)})).filter(({hit})=>hit.item&&['review','watch'].includes(hit.status));
- hits.sort((a,b)=>Number(b.hit.status==='review')-Number(a.hit.status==='review'));
+ const changed=new Set(changes.map(item=>item.top.symbol));
+ hits.sort((a,b)=>Number(changed.has(b.symbol))-Number(changed.has(a.symbol))||Number(b.hit.status==='review')-Number(a.hit.status==='review'));
  const itemMarkup=({symbol,hit})=>newsItem(symbol,hit,changes.filter(change=>change.top.symbol===symbol));
  if(!hits.length)return '';
  return '<h2>最新消息 · 判断有变化先看这里</h2>'+itemMarkup(hits[0])+
@@ -314,7 +316,7 @@ function home(){
  '<section class="home-search" aria-label="搜索股票">'+search()+'</section></div>'+
  banner(true)+'<aside id="liveNewsHome" class="live-news" aria-live="polite">'+homeNewsMarkup(view,liveNews.view())+'</aside>'+
  trackingReminder()+'<p id="horizonAnnouncement" class="home-sr-only" role="status">'+esc(horizonAnnouncement(view))+'</p>'+
- horizonMarkup(view)+'<div class="live-news-status" id="liveNewsStatus">'+newsStatus(liveNews.view())+'</div>'+
+ horizonMarkup(view)+
  '<div class="home-followup"><details class="card compact"><summary>查看全部跟踪</summary>'+reviewPanel(4)+
  '</details><details class="card compact"><summary>查看公告线索</summary>'+eventRadar(4)+'</details></div></div>';
 }

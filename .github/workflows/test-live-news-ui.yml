@@ -24,15 +24,24 @@ jobs:
           mkdir -p test-logs
           git ls-files -z -- '*.js' '*.mjs' | xargs -0 -n1 node --check
           node --test *.test.js | tee test-logs/unit.log
-      - name: Install Chromium and Chinese fonts
+      - name: Set up the preinstalled Chrome browser
         run: |
+          set -euo pipefail
+          google-chrome --version
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
-          npx playwright install --with-deps chromium
-          sudo apt-get install -y fonts-noto-cjk
+          if [ -z "$(fc-list :lang=zh-cn family)" ]; then
+            sudo timeout 60s apt-get install -y --no-install-recommends fonts-noto-cjk || true
+          fi
+          fc-match :lang=zh-cn family
       - name: Verify iPad, mobile and desktop interactions
         run: |
           set -euo pipefail
-          node scripts/browser-check.mjs | awk '!/^PERSONAL_PREVIEW_IMAGE /' | tee test-logs/browser.log
+          node --input-type=module - <<'JS' | awk '!/^PERSONAL_PREVIEW_IMAGE /' | tee test-logs/browser.log
+          import {chromium} from 'playwright';
+          const launch=chromium.launch.bind(chromium);
+          chromium.launch=settings=>launch({...settings,channel:'chrome'});
+          await import('./scripts/browser-check.mjs');
+          JS
       - name: Save browser evidence
         if: always()
         uses: actions/upload-artifact@v4
