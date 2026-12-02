@@ -1,0 +1,69 @@
+name: Check the homepage with iPad WebKit
+on:
+  push:
+    branches: ['test/home-star-atlas-webkit']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    container: mcr.microsoft.com/playwright:v1.64.0-noble
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Check search, evidence and original stock dossier on WebKit
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+          node --input-type=module <<'JS'
+          import {webkit,devices} from 'playwright';
+          import fs from 'node:fs/promises';
+          import {createServer} from 'node:http';
+          import path from 'node:path';
+          import assert from 'node:assert/strict';
+          const root=process.cwd();
+          const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json'};
+          const server=createServer(async (req,res)=>{
+            try {
+              const url=new URL(req.url,'http://127.0.0.1');
+              const file=path.resolve(root,'.'+decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname));
+              if(!file.startsWith(root+path.sep))throw Error('invalid path');
+              const data=await fs.readFile(file);
+              res.writeHead(200,{'Content-Type':(mime[path.extname(file)]||'application/octet-stream')+';charset=UTF-8'}).end(data);
+            } catch {res.writeHead(404).end();}
+          });
+          await new Promise(r=>server.listen(0,'127.0.0.1',r));
+          let browser;
+          try{
+            const base='http://127.0.0.1:'+server.address().port+'/';
+            browser=await webkit.launch({headless:true});
+            const context=await browser.newContext({...devices['iPad Pro 11 landscape'], viewport:{width:1194,height:834},hasTouch:true,locale:'zh-CN'});
+            const page=await context.newPage();
+            const jsErrors=[];page.on('pageerror',e=>jsErrors.push(e.message));
+            const snap=JSON.parse(await fs.readFile('data/universe/snapshot.json','utf8'));
+            await page.clock.setFixedTime(new Date(snap.generatedAt));
+            await page.goto(base,{waitUntil:'domcontentloaded'});
+            const hero=page.locator('#homeUniverse');
+            await page.waitForFunction(()=>document.querySelector('#homeUniverse')?.dataset.state==='ready');
+            await page.locator('#buyReminderVerdict').waitFor();
+            assert.ok(await hero.locator('canvas').evaluate(c=>Number(c.dataset.visibleNodes)>0 && c.getBoundingClientRect().width>400));
+            await hero.locator('[data-hu-pair]').first().tap();
+            const citation=hero.locator('[data-hu-proof]');
+            await citation.waitFor({state:'visible'});
+            assert.match(await citation.getAttribute('href'),/^https:/);
+            const proof=await citation.innerText();
+            const symbol=await hero.getAttribute('data-selected');
+            assert.match(symbol,/^\d{6}\.(SS|SZ)$/);
+            await hero.locator('[data-hu-dossier]').tap();
+            await page.locator('#researchArchive').getByText(new RegExp(symbol)).first().waitFor();
+            await page.locator('nav [data-page="home"]').tap();
+            await page.waitForFunction(()=>document.querySelector('#homeUniverse')?.dataset.state==='ready');
+            assert.equal(await page.locator('#homeUniverse canvas').count(),1);
+            assert.deepEqual(jsErrors,[]);
+            console.log('WEBKIT_HOME='+JSON.stringify({engine:browser.version(),viewport:page.viewportSize(),dataThrough:snap.dataThrough,symbol,proof,reminder:await page.locator('#buyReminderVerdict').innerText()}));
+          }finally{await browser?.close();await new Promise(r=>server.close(r));}
+          JS
