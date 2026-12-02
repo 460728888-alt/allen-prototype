@@ -1,0 +1,44 @@
+name: Verify official news and research UI
+on:
+  push:
+    branches: ['test/official-news-ui-2026-12-02']
+permissions:
+  contents: read
+concurrency:
+  group: verify-official-news-ui
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Run project and news unit tests
+        run: |
+          set -euo pipefail
+          mkdir -p test-logs
+          git ls-files -z -- '*.js' '*.mjs' | xargs -0 -n1 node --check
+          node --test *.test.js | tee test-logs/unit.log
+      - name: Install Chromium and Chinese fonts
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Verify iPad, mobile and desktop interactions
+        run: |
+          set -euo pipefail
+          node scripts/browser-check.mjs | awk '!/^PERSONAL_PREVIEW_IMAGE /' | tee test-logs/browser.log
+      - name: Save browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-news-browser-evidence
+          path: |
+            test-logs/
+            test-results/
+          retention-days: 7
