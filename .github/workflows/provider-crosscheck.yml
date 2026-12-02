@@ -1,0 +1,25 @@
+name: Compare public daily A-share source coverage
+on:
+  push:
+    branches: [research/provider-crosscheck-2026-12-02]
+    paths: ['scripts/probe-daily-sources.mjs', '.github/workflows/provider-crosscheck.yml']
+permissions:
+  contents: read
+jobs:
+  sources:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node scripts/probe-daily-sources.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: daily-source-probe
+          path: test-logs/daily-source-probe.json
+          retention-days: 14
