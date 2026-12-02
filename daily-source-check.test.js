@@ -78,7 +78,7 @@ test('a later session cannot dress stale price data as current, historical check
  assert.equal(refused.rows[first].reason,'session_unverified_or_stale');
  const replay = await checkCandidateDailyPrices({index:index(),details:{[first]:detail(first)},calendar,clock:laterClock,fetchImpl:async()=>json(provider())});
  assert.equal(replay.rows[first].state,'match');
- assert.equal(replay.checkedAt,laterAt);
+ assert.equal(replay.checkedAt,new Date(laterAt).toISOString());
 });
 
 test('does not request unknown data in an unavailable build or after the check budget is exhausted',async()=>{
