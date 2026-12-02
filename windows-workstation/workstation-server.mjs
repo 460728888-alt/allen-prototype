@@ -1,4 +1,4 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -18,6 +18,15 @@ const port = 8765;
 const workspace = fileURLToPath(new URL('./', import.meta.url));
 const python = join(workspace, 'runtime', 'ml', 'Scripts', 'python.exe');
 const backups = join(workspace, 'workstation-private', 'browser-exports');
+let privateAccess;
+try {
+  const config = JSON.parse(readFileSync(join(workspace, 'workstation-private', 'tailscale-access.json'), 'utf8'));
+  if (/^[a-z0-9.-]+\.ts\.net$/.test(config.host) && typeof config.login === 'string' && config.login) {
+    privateAccess = config;
+  }
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
 let forecasting = false;
 
 async function saveBrowserBackup(request, response, client) {
@@ -59,12 +68,16 @@ async function saveBrowserBackup(request, response, client) {
 createServer(async (request, response) => {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('Cache-Control', 'no-cache');
-  if (request.headers.host !== host + ':' + port) {
+  const localRequest = request.headers.host === host + ':' + port && !request.headers['tailscale-user-login'];
+  const privateRequest = privateAccess && request.headers.host === privateAccess.host
+    && request.headers['tailscale-user-login'] === privateAccess.login;
+  if (!localRequest && !privateRequest) {
     response.writeHead(403).end();
     return;
   }
   const url = new URL(request.url, 'http://127.0.0.1:8765');
   if (url.pathname === '/workstation/browser-backup' && request.method === 'POST') {
+    if (!localRequest) return response.writeHead(403).end();
     await saveBrowserBackup(request, response, url.searchParams.get('client') ?? '');
     return;
   }
