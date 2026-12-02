@@ -1,6 +1,6 @@
 # Allen Windows 工作站
 
-桌面快捷方式 **Allen A-Share Workstation** 打开 `http://127.0.0.1:8765/`。任务计划程序中的 `Allen Workstation` 在当前 Windows 用户登录时启动网站，失败后每分钟重试，最多三次。登录前启动仍需另行设置系统任务。
+桌面快捷方式 **Allen A-Share Workstation** 打开 `http://127.0.0.1:8765/`。任务计划程序中的 `Allen Workstation` 在当前 Windows 用户登录时启动网站，每分钟检查并在服务退出后重启，使用单实例设置。登录前启动仍需另行设置系统任务。
 
 ## 数据与备份
 
