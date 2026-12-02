@@ -23,7 +23,7 @@ import {calculateStockFees} from './stock-fees.js';
 import {renderForwardScoreStudy} from './forward-study-ui.js';
 const $=s=>document.querySelector(s),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const finite=x=>typeof x==='number'&&Number.isFinite(x),fmt=x=>finite(x)?x.toFixed(2):'未核验',pct=x=>finite(x)?(x*100).toFixed(2)+'%':'未核验',n=x=>Number.isInteger(x)?String(x):'未核验';
-const state={page:'home',stock:null,recordId:null,later:false,detail:null,researchCache:new Map(),researchCurrent:null,researchIndex:null,researchStatus:null,researchLoading:false,researchError:null,market:{stocks:[]},status:null,calendar:null,assessment:null,study:null,studyAudit:null,trainingReview:null,longReview:null,opportunityIndex:null,chartPeriod:'daily',candidateAudit:null,forwardStudy:null,horizon:'short',horizonMinimum:70,horizonStage:'all',horizonWatch:false,horizonQuery:'',horizonLimit:6,horizonDue:null,studyCostBps:30,studyGroup:'legacy_observation',search:'',healthQuery:'',healthReason:'',healthPage:1,tool:'all',epoch:0,selection:0,saved:{watchlist:[],research:[],notes:[],portfolio:[],riskBudget:null},storeError:null};
+const state={page:'home',stock:null,recordId:null,reminderId:null,later:false,detail:null,researchCache:new Map(),researchCurrent:null,researchIndex:null,researchStatus:null,researchLoading:false,researchError:null,market:{stocks:[]},status:null,calendar:null,assessment:null,study:null,studyAudit:null,trainingReview:null,longReview:null,opportunityIndex:null,chartPeriod:'daily',candidateAudit:null,forwardStudy:null,horizon:'short',horizonMinimum:70,horizonStage:'all',horizonWatch:false,horizonQuery:'',horizonLimit:6,horizonDue:null,studyCostBps:30,studyGroup:'legacy_observation',search:'',healthQuery:'',healthReason:'',healthPage:1,tool:'all',epoch:0,selection:0,saved:{watchlist:[],research:[],notes:[],portfolio:[],riskBudget:null},storeError:null};
 let local,horizonComposing=false,marketProbeRunning=false,lastMarketProbe=-Infinity,marketReload={key:null,attempts:0,at:-Infinity};
 const detailReader=createStockDetailReader(readJSON);
 const liveNews=createLiveNews({render:updateLiveNews});
@@ -82,7 +82,9 @@ function eventRadar(limit=5){
 }
 function renderKeepingNote(){
  const draft=$('#noteText')?.value,reminderPosition=buyPanel.capture($('#buyReminders'));
+ const rollingOpen=$('#rollingDossierDecision')?.open===true;
  render();
+ if(rollingOpen&&$('#rollingDossierDecision'))$('#rollingDossierDecision').open=true;
  buyPanel.restore($('#buyReminders'),reminderPosition);
  if(typeof draft==='string'&&$('#noteText'))$('#noteText').value=draft;
 }
@@ -307,15 +309,29 @@ function buyReminderInputs(){
  return {feed:state.buyReminderFeed,market:state.market,status:state.status,assessment:state.assessment,
   index:state.opportunityIndex,calendar:state.calendar,news:liveNews.view(),now:new Date(Date.now()),probeError:state.buyProbeError};
 }
+function reminderContext(){
+ return state.page==='dossier'&&!state.recordId&&state.reminderId;
+}
+function reminderDossierSection(){
+ const id=reminderContext();
+ if(!id)return '';
+ return '<section id="dossierBuyReminder" class="buy-reminders dossier-reminder" data-dossier-buy-reminder="'+esc(id)+'">'+
+  buyPanel.dossier(buyReminderInputs(),id,state.stock)+'</section>';
+}
 function updateBuyPanel(){
  const panel=$('#buyReminders');
  if(panel)buyPanel.update(panel,buyReminderInputs());
+ const selected=reminderContext(),dossierSlot=$('#dossierBuyReminder');
+ if(selected&&dossierSlot){
+  const html=buyPanel.dossier(buyReminderInputs(),selected,state.stock);
+  if(dossierSlot.innerHTML!==html)dossierSlot.innerHTML=html;
+ }
 }
 function updateLiveNews(){
  const feed=liveNews.view();
  const homePanel=$('#liveNewsHome');
+ updateBuyPanel();
  if(homePanel){
-  updateBuyPanel();
   const view=horizonView(),area=$('#horizonHome'),active=document.activeElement;
   replaceNewsHtml(homePanel,homeNewsMarkup(view,feed));
   replaceNewsHtml($('#liveNewsStatus'),newsStatus(feed));
@@ -430,6 +446,8 @@ function archiveView(){
 }
 function dossier(){
  const {r,current,view:s,later,visible,a,e}=archiveView();
+ const reminder=reminderDossierSection();
+ if(!s&&reminder)return '<section id="researchArchive">'+reminder+'<p>本批股票池未覆盖该股，当前行情和滚动研究暂不可用。</p></section>';
  if(!s)return title('DOSSIER / LINK EVIDENCE','先选择一只股票')+search()+empty('尚未选择研究对象','从机会卡或搜索进入研究档案。');
 
  const stage=stageOf(s,a,visible);
@@ -493,13 +511,13 @@ function dossier(){
  const priceChart=`<article class="card compact dossier-chart">
   <span class="pill ${esc(stage.id)}">${esc(stage.label)}</span>
   <div class="dossier-chart-heading">
-   <h2>价格与成交量</h2>
+   <h2>${reminder?'今日价格与成交量':'价格与成交量'}</h2>
    <div class="chart-periods" role="group" aria-label="K 线周期">${Object.entries(chartPeriods).map(([id,label])=>button(label,'data-daily-period="'+id+'" aria-pressed="'+(state.chartPeriod===id)+'"')).join('')}</div>
    ${button('放大看图','data-expand-chart'+(priceChartAvailable?'':' disabled'))}
   </div>
   <div id="dailyKlineSlot">${chartContent}</div>
   <div class="chartkeys">${button('① 回调依据','data-marker="pullback"')}${button('② 收窄依据','data-marker="compression"')}${button('③ 突破为何待确认','data-marker="breakout"')}</div>
-  <small>来源 ${esc(source(s))} · ${s.data?.priceBasis==='judgment_day_raw'?'历史价格按判断日口径展示':'对应已发布快照'} · 截止 ${esc(s.dataThrough||'待核验')}</small>
+  <small>${reminder?'图中价位和标记按今日滚动窗口计算。':''}来源 ${esc(source(s))} · ${s.data?.priceBasis==='judgment_day_raw'?'历史价格按判断日口径展示':'对应已发布快照'} · 截止 ${esc(s.dataThrough||'待核验')}</small>
   ${fetchAudit(s)}
  </article>`;
  const facts=e.support.map(f=>`<div class="fact"><h3>${esc(f.title)}</h3><p>${esc(f.text)}</p><small>${esc(f.date)} · ${esc(f.formula)}</small></div>`).join('');
@@ -513,10 +531,10 @@ function dossier(){
   ['止损条件参考',l.stop],['T1结构参考',l.target1],['T1风险收益比',l.rr1],['T2参考（未启用）',l.target2]
  ].map(([label,value])=>`<dt>${label}</dt><dd>${fmt(value)}</dd>`).join('');
  const levels=`<article class="card compact dossier-levels">
-  <h2>${scoped&&cycle!=='short'?'短线结构价位':'关键价位'}</h2>
+  <h2>${reminder?'今日滚动结构价位':scoped&&cycle!=='short'?'短线结构价位':'关键价位'}</h2>
   <dl class="levels">${levelRows}</dl>
   <small>此前20根完整日线不含判断日。T1＋1.5配置不兼容，合格候选未判定，T2未启用；目标价不是收益承诺。</small>
-  ${button(r?'另建一条独立研究':'保存原始研究','data-save-research '+(!canSave?'disabled':''),'primary')}
+   ${button(r?'另建一条独立研究':reminder?'另存今日滚动研究':'保存原始研究','data-save-research '+(!canSave?'disabled':''),'primary')}
   <small>${canSave?'新机会新编号，旧条件不覆盖。':'当前数据不可判断，暂停新建；旧记录保留。'}</small>
  </article>`;
  const timeline=r&&later&&r.events.length?r.events.map(v=>`<div class="event">
@@ -536,11 +554,12 @@ function dossier(){
  </article>`;
  return `<section id="researchArchive">
   ${titleBlock}
+  ${reminder}
   ${r?'':'<aside id="liveDossierNews" class="live-news live-dossier-news" aria-live="polite">'+newsItem(s.symbol,newsImpact(liveNews.view(),s.symbol))+'</aside>'}
   <div class="archive-grid">
    <section class="dossier-chart-column">${priceChart}</section>
    <aside class="dossier-level-column">${levels}</aside>
-   <section class="dossier-decision-row">${decision}</section>
+   <section class="dossier-decision-row">${reminder?'<details id="rollingDossierDecision"><summary>查看今日滚动研究结论</summary>'+decision+'</details>':decision}</section>
    ${evidence}
    <article class="card compact dossier-risk">
     <h3>风险预算：待设置</h3>
@@ -655,9 +674,9 @@ async function detail(s){
  const d=carryCandidatePriceAudit(s,reviewQuote(await detailReader.read(s)));
  return s.horizonResearch?{...d,horizonResearch:currentHorizonResearch(s.horizonResearch)}:d;
 }
-async function open(symbol,id=null){
+async function open(symbol,id=null,reminderId=null){
  const selection=++state.selection,epoch=state.epoch,market=state.market;
- state.stock=symbol;state.recordId=id;state.later=false;state.page='dossier';state.detail=null;state.researchCurrent=null;state.researchLoading=true;state.researchError=null;render();
+ state.stock=symbol;state.recordId=id;state.reminderId=id?null:reminderId;state.later=false;state.page='dossier';state.detail=null;state.researchCurrent=null;state.researchLoading=true;state.researchError=null;render();
  const s=bySymbol(symbol),active=()=>selection===state.selection&&epoch===state.epoch&&state.market===market&&state.stock===symbol;
  if(!s){state.researchLoading=false;render();if(!id)notice('不在当前覆盖范围，不编造行情。',true);return}
  await Promise.allSettled([
@@ -698,11 +717,12 @@ async function probeMarketPublication(assessment){
  const batchPending=assessment.batchMismatch||indexPending;
  const feedPending=assessment.canJudge&&!buyPanel.current(inputs);
  const interval=assessment.canJudge&&!batchPending&&!feedPending?300_000:60_000;
- if(state.page!=='home'||document.visibilityState!=='visible'||marketProbeRunning||time-lastMarketProbe<interval)return;
+ const watching=()=>state.page==='home'||Boolean(reminderContext());
+ if(!watching()||document.visibilityState!=='visible'||marketProbeRunning||time-lastMarketProbe<interval)return;
  marketProbeRunning=true;
  lastMarketProbe=time;
  const epoch=state.epoch;
- const stillOpen=()=>epoch===state.epoch&&state.page==='home'&&document.visibilityState==='visible';
+ const stillOpen=()=>epoch===state.epoch&&watching()&&document.visibilityState==='visible';
  try{
   const fresh=await readJSON('data/status.json');
   if(!stillOpen())return;
@@ -784,7 +804,7 @@ document.addEventListener('click',async event=>{
  if(b.hasAttribute('data-close')){$('#evidenceDialog').close();return}if(d.marker){showEvidence(d.marker);return}
  if(b.hasAttribute('data-refresh')){b.disabled=true;void liveNews.refresh(true);try{await refresh()}catch(error){notice('读取失败：'+error.message,true)}finally{b.disabled=false}return}
  if(d.researchId){saved();const r=state.saved.research.find(r=>r.id===d.researchId);if(r)await open(r.symbol,r.id);return}
- if(d.stock){await open(d.stock);return}if(d.time){state.later=d.time==='later';render();return}
+ if(d.stock){await open(d.stock,null,d.openReminder||null);return}if(d.time){state.later=d.time==='later';render();return}
  if(b.hasAttribute('data-save-research')){
   recheck();const s=norm(state.detail);
   if(!s||!Array.isArray(s.history)||s.history.length<60||!quality(s).canJudge){notice('当前行情档案未完整加载或数据不可判断，研究未保存。',true);return}
@@ -807,7 +827,7 @@ document.addEventListener('click',async event=>{
  if(b.hasAttribute('data-download-brief')){download('Allen-brief.txt',brief(),'text/plain;charset=utf-8');notice('已生成本地简报，未自动发送。');return}
  if(d.healthPage){state.healthPage=Number(d.healthPage);const target=$('#healthResults');if(target)target.innerHTML=healthRows();return}
  if(d.tool){state.tool=d.tool;state.page='tools';render();$('#toolContent')?.scrollIntoView({block:'start'});return}
- if(d.page){state.page=['home','map','dossier','library','validation','tools'].includes(d.page)?d.page:'home';render()}
+ if(d.page){state.reminderId=null;state.page=['home','map','dossier','library','validation','tools'].includes(d.page)?d.page:'home';render()}
 });
 document.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.matches('g[data-marker]')){e.preventDefault();showEvidence(e.target.dataset.marker)}});
 document.addEventListener('compositionstart',e=>{if(e.target.id==='horizonQuery')horizonComposing=true});
