@@ -21,6 +21,7 @@ jobs:
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
           fc-list :lang=zh-cn family | head -8
       - name: Open the public homepage on iPad and phone
+        shell: bash
         env:
           HOME_UNIVERSE_BASE_URL: https://460728888-alt.github.io/allen-prototype/
         run: |
