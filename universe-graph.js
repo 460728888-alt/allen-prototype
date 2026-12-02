@@ -262,24 +262,40 @@ export function createUniverseGraph(canvas, callbacks = {}) {
     const weight=positive(value)&&positive(maxMetric)?Math.sqrt(value/maxMetric):0;
     return clamp((2.3+6*weight)*ratio,1.45,11);
   }
-  function placeLabels(labels){
+  function placeLabels(labels,overview){
     const taken=[];
-    labels.sort((a,b)=>b.priority-a.priority||keyOrder(a.text,b.text));
-    const max=Math.min(74,Math.max(10,Math.floor(width*height/4000)));
+    const overviewLimit=clamp(Math.floor(Math.min(width/52,width*height/30000)),4,14);
+    const max=overview?overviewLimit:Math.min(74,Math.max(10,Math.floor(width*height/4000)));
+    const gutterX=overview?12:3,gutterY=overview?7:1;
+    let sectorCount=0;
+    labels.sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||b.priority-a.priority||keyOrder(a.text,b.text));
     for(const item of labels){
       if(taken.length>=max)break;
       const {x,y,text,size,primary,ink}=item;
+      if(x<0||x>width||y < -12||y>height+12)continue;
       textStyle(ctx,size,primary?620:500);
-      const w=ctx.measureText(text).width+8,h=size+7;
-      const lx=clamp(x-w/2,3,Math.max(3,width-w-3)),ty=y-h/2,rx=lx+w,by=ty+h;
-      if(ty<1||by>height-1||x < -5||x > width+5||taken.some(b=>!(rx+3<b.l||lx>b.r+3||by+1<b.t||ty>b.b+1)))continue;
-      const bounds={l:lx,r:rx,t:ty,b:by};
+      const w=ctx.measureText(text).width+10,h=size+7;
+      if(w>width-12)continue;
+      const lx=clamp(x-w/2,6,width-w-6);
+      // The selected or pointed label gets the first free lane at the edge of its orbit.
+      const offsets=item.pinned?[0,-h-8,h+8,-2*(h+8),2*(h+8)]:[0];
+      let bounds;
+      for(const dy of offsets){
+        const ty=item.pinned?clamp(y+dy-h/2,4,Math.max(4,height-h-4)):y+dy-h/2;
+        const candidate={l:lx,r:lx+w,t:ty,b:ty+h};
+        if(candidate.t<3||candidate.b>height-3)continue;
+        if(!taken.some(b=>!(candidate.r+gutterX<b.l||candidate.l>b.r+gutterX||
+          candidate.b+gutterY<b.t||candidate.t>b.b+gutterY))){bounds=candidate;break;}
+      }
+      if(!bounds)continue;
       taken.push(bounds);labelHits.push({...bounds,symbol:item.symbol,sectorId:item.sectorId});
+      if(!item.symbol)sectorCount++;
       ctx.fillStyle=primary?'rgba(7,22,32,.9)':'rgba(8,23,34,.76)';
-      ctx.fillRect(lx,ty,w,h);
+      ctx.fillRect(bounds.l,bounds.t,w,h);
       ctx.fillStyle=ink;ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.fillText(text,lx+w/2,ty+h/2+.5);
+      ctx.fillText(text,bounds.l+w/2,bounds.t+h/2+.5);
     }
+    canvas.dataset.visibleSectorLabels=String(sectorCount);
   }
   function tooltip(){
     if(!hovering||!lastPointer)return;
@@ -323,7 +339,8 @@ export function createUniverseGraph(canvas, callbacks = {}) {
       if(overview||activeSector===g.id){
         hits.push({sectorId:g.id,x:p.x,y:p.y,r});
         labels.push({sectorId:g.id,text:g.name+' · '+symbols.length,x:p.x,y:p.y+r*.83+6,size:overview?11:12,
-          ink:activeSector===g.id?INK:'#b6cbd6',priority:activeSector===g.id?150:(overview?65:10)+Math.min(35,symbols.length),primary:true});
+          ink:activeSector===g.id?INK:'#b6cbd6',pinned:activeSector===g.id||hovering?.sectorId===g.id,
+          priority:hovering?.sectorId===g.id?195:activeSector===g.id?150:(overview?65:10)+Math.min(35,symbols.length),primary:true});
       }
     }
     const edgeCount=drawLinks();drawRotation();
@@ -368,12 +385,12 @@ export function createUniverseGraph(canvas, callbacks = {}) {
           hits.push({symbol,sectorId:g.id,x:p.x,y:p.y,r:Math.max(8,r+3)});
           const labelStock=selected||linked||direct||hovering?.symbol===symbol||(zoom>=2.6&&activeSector===g.id);
           if(labelStock)labels.push({symbol,sectorId:g.id,text:stock.name||symbol,x:p.x,y:p.y+r+10,size:selected?13:11,ink:selected?INK:'#c2d2db',
-            priority:selected?250:hovering?.symbol===symbol?220:linked?125:direct?121:45,primary:selected||linked});
+            pinned:selected||hovering?.symbol===symbol,priority:selected?250:hovering?.symbol===symbol?220:linked?125:direct?121:45,primary:selected||linked});
         }
         count++;
       }
     }
-    placeLabels(labels);tooltip();announce();
+    placeLabels(labels,overview);tooltip();announce();
     canvas.dataset.visibleNodes=String(count);canvas.dataset.visibleEdges=String(edgeCount);
     if(animate&&pulses)request();
   }
