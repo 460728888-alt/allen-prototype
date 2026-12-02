@@ -1,0 +1,27 @@
+name: Check alternate published turnover history
+on:
+  push:
+    branches: ['test/universe-rotation-source-v1']
+    paths: ['.github/workflows/rotation-source-test.yml']
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Identify Sohu fields, units and current cross-source agreement
+        run: |
+          node --input-type=module <<'JS'
+          const read=async(url,ref)=>{const r=await fetch(url,{headers:{Referer:ref,'User-Agent':'AllenPublicResearch/1.0'},signal:AbortSignal.timeout(11000)});return {status:r.status,s:new TextDecoder('gb18030').decode(await r.arrayBuffer())}};
+          const rows=await Promise.allSettled(['600809','600438','601012'].map(async code=>{
+            const h=await read('https://q.stock.sohu.com/hisHq?code=cn_'+code+'&start=20261102&end=20261202&stat=0&order=A&period=d','https://q.stock.sohu.com/cn/'+code+'/lshq.shtml');
+            let j;try{j=JSON.parse(h.s)}catch{return {code,status:h.status,parse:false,sample:h.s.slice(0,100)}}
+            const stock=Array.isArray(j)?j[0]:null,last=stock?.hq?.at(-1);
+            const q=await read('https://qt.gtimg.cn/q=sh'+code,'https://finance.qq.com/');
+            const f=q.s.split('~');
+            return {code,status:h.status,sourceCode:stock?.code,count:stock?.hq?.length,first:stock?.hq?.[0],last,nowClose:f[3],nowVolumeHand:f[6],nowAmountWan:f[37],stamp:f[30],ratioWan:last?Number(last[8])/Number(f[37]):null};
+          }));
+          console.log('TURNOVER_PROBE='+JSON.stringify(rows.map(r=>r.status==='fulfilled'?r.value:{error:r.reason.message,cause:r.reason.cause?.code})));
+          try{const pg=await read('https://q.stock.sohu.com/cn/600809/lshq.shtml','https://q.stock.sohu.com/');console.log('TURNOVER_HEADERS='+JSON.stringify([...pg.s.matchAll(/.{0,30}成交(?:金额|量|额).{0,30}/g)].slice(-25).map(x=>x[0])))}catch(e){console.log('TURNOVER_HEADERS='+e.message)}
+          JS
