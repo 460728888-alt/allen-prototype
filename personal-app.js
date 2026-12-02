@@ -197,10 +197,46 @@ function home(){
  return renderHorizonHome(horizonView())+banner()+'<div class="grid main"><section>'+search()+eventRadar(4)+'</section><aside>'+reviewPanel(4)+'<section class="card compact"><h3>事件线索是独立渠道</h3><p class="muted">公告索引不作为价格确认，也不直接增加周期研究分。</p>'+button('打开事件研究','data-tool="events"','link')+'</section><section class="card"><h3>检验评分是否有帮助</h3><p class="muted">新研究分尚未证明收益优势，原模型和策略验证记录继续保留。</p>'+button('查看验证与限制','data-page="validation"','link')+'</section></aside></div>';
 }
 function map(){
- const lanes=[['trend','上涨趋势'],['pullback','缩量回调'],['compression','收窄整理'],['trigger','突破触发·待确认'],['follow','后续验证']];
- const groups=new Map(lanes.map(([id])=>[id,[]]));for(const s of state.market.stocks){const p=stageOf(s,state.assessment);if(quality(s).canJudge&&(isObservation(s)||p.id==='trigger')&&groups.has(p.id))groups.get(p.id).push(s)}
+ const lanes=[
+  ['trend','上涨趋势','先核对回调前的上涨趋势。'],
+  ['pullback','缩量回调','复核回撤幅度与成交量。'],
+  ['compression','收窄整理','复核波动是否收窄、低点是否守住。'],
+  ['trigger','突破触发·待确认','核对收盘与量能，再观察能否守位。'],
+  ['follow','后续验证','对照当时的条件和后来结果。']
+ ];
+ const groups=new Map(lanes.map(([id])=>[id,[]]));
+ for(const stock of state.market.stocks){
+  const stage=stageOf(stock,state.assessment);
+  if(quality(stock).canJudge&&(isObservation(stock)||stage.id==='trigger')&&groups.has(stage.id))groups.get(stage.id).push(stock);
+ }
+ const canJudge=state.assessment?.canJudge===true;
+ const visible=[...groups.values()].reduce((total,stocks)=>total+stocks.length,0);
  const ended=state.saved.research.filter(r=>r.status==='invalidated'||r.status==='closed');
- return title('EVOLUTION / NONLINEAR','机会如何发展','阶段不是盈利进度')+'<p class="notice">允许倒退、暂停、过期和失效。原指标同时出现不等于已验证完整先后关系；事件证据与价格证据分开。</p>'+banner()+'<div class="lanes">'+lanes.map(([id,t],i)=>'<section class="lane"><div class="eyebrow">0'+(i+1)+'</div><h3>'+t+' · '+groups.get(id).length+'</h3>'+(groups.get(id).length?groups.get(id).slice(0,12).map(card).join(''):empty('等待核验','暂无当前可展示的候选。'))+(groups.get(id).length>12?'<p>更多股票请使用搜索查看。</p>':'')+'</section>').join('')+'</div><section class="card"><h2>失效、暂停与结束记录</h2>'+(ended.length?ended.map(r=>'<div class="list-row"><div><b>'+esc(r.name||r.symbol)+'</b><p>'+esc(r.id)+' · 原始截止 '+esc(r.dataThrough)+'</p></div>'+button('对照原始判断','data-research-id="'+esc(r.id)+'"','link')+'</div>').join(''):'<p class="muted">尚无本地结束记录，不代表历史没有失败。</p>')+'</section>'+search();
+ const displayCount=count=>canJudge?count+' 只':'未核验';
+ const stageLinks=lanes.map(([id,label])=>'<li><a href="#opportunity-stage-'+id+'"><span>'+esc(label)+'</span><strong>'+displayCount(groups.get(id).length)+'</strong></a></li>').join('');
+ const stagePanels=lanes.map(([id,label,hint])=>{
+  const stocks=groups.get(id),heading='opportunity-stage-'+id+'-heading';
+  return '<section class="opportunity-lane" id="opportunity-stage-'+id+'" aria-labelledby="'+heading+'">'+
+   '<div class="opportunity-lane-head"><div><h2 id="'+heading+'">'+esc(label)+'</h2><p>'+esc(hint)+'</p></div><b>'+displayCount(stocks.length)+'</b></div>'+
+   (stocks.length?'<div class="opportunity-lane-cards">'+stocks.slice(0,12).map(card).join('')+'</div>':
+    '<p class="opportunity-lane-empty">'+(canJudge?'本批可核验范围暂未匹配该阶段。':'数据未能完成判断，暂不统计该阶段。')+'</p>')+
+   (stocks.length>12?'<p class="opportunity-lane-empty">先显示 12 / '+stocks.length+' 只。<a href="#searchInput">搜索其他股票</a></p>':'')+'</section>';
+ }).join('');
+ const records='<section class="card opportunity-map-records"><h2>失效与结束记录</h2>'+
+  (ended.length?ended.map(r=>'<div class="list-row"><div><b>'+esc(r.name||r.symbol)+'</b> <span class="pill'+(r.status==='invalidated'?' invalid':'')+'">'+
+   (r.status==='invalidated'?'已失效':'已结束')+'</span><p>'+esc(r.id)+' · 原始截止 '+esc(r.dataThrough)+'</p></div>'+
+   button('对照原始判断','data-research-id="'+esc(r.id)+'"','link')+'</div>').join(''):
+   '<p class="muted">尚无本地结束记录，不代表历史没有失败。</p>')+'</section>';
+ return '<section class="opportunity-map" aria-labelledby="opportunity-map-title">'+
+  '<div class="opportunity-map-intro"><div><h1 id="opportunity-map-title">机会如何发展</h1><p>先核对当前阶段，再看下一项确认和何时放弃。结构可以等待、倒退、暂停、过期或失效。</p></div>'+
+  '<p class="opportunity-map-total"><strong>'+(canJudge?visible+' 只':'待核验')+'</strong><span>价格结构线索</span></p></div>'+
+  banner()+'<section class="opportunity-map-overview" aria-labelledby="opportunity-map-stages">'+
+  '<div class="opportunity-map-overview-head"><h2 id="opportunity-map-stages">本批阶段分布</h2><div class="opportunity-map-shortcuts"><a href="#searchInput">查找股票</a><a href="#opportunity-map-events">公告线索</a></div></div>'+
+  '<p>按当前可核验的日线归类。阶段不代表完整先后关系，也不对应上涨概率。</p>'+
+  '<ul class="opportunity-map-stage-links" aria-label="按当前阶段查看">'+stageLinks+'</ul></section>'+
+  '<div class="opportunity-map-body"><div class="opportunity-map-lanes">'+stagePanels+'</div><aside class="opportunity-map-sidebar" aria-label="查找与复核">'+
+  '<section class="card opportunity-map-search">'+search()+'</section>'+records+
+  '<div id="opportunity-map-events">'+eventRadar(3)+'</div></aside></div></section>';
 }
 function chart(s){
  if(s.data?.sourceIntegrity?.state==='quarantined')return empty('行情源异常，暂停显示 K 线','原始行情保留。待独立来源核验后再研究该批价格。');
