@@ -6,6 +6,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 import {assertCandle,inspectCandle} from './chart-browser-assertions.mjs';
+import {dailySourceReview} from '../source-integrity-review.js';
 import {analyzeVolumeStructure} from '../lib/volume-structure.js';
 import {buildVolumeScreenProfile} from '../lib/volume-screen.js';
 const root=path.resolve(fileURLToPath(new URL('..',import.meta.url))),prefix='/allen-prototype/',output=path.join(root,'test-results');
@@ -273,9 +274,59 @@ try{
    results.push({case:mode,passed:true});
   }finally{await context.close()}
  }
+
+ for(const [width,height]of [[1194,834],[390,844]]){
+  const sample=await open(width,height);
+  const {page,context}=sample;
+  try{
+   await choose(page);
+   await page.locator('#researchArchive [data-tool="fees"]').click();
+   await page.locator('#feeForm').waitFor();
+   const values={buy:'10',sell:'9.5',qty:'1000',commission:'3',minimum:'5',stamp:'5',transfer:'0.1'};
+   assert.equal(await page.locator('#feeForm input[name="commission"]').inputValue(),'');
+   assert.equal(await page.locator('#feeBaseNet').count(),0);
+   for(const [name,value]of Object.entries(values))await page.locator('#feeForm input[name="'+name+'"]').fill(value);
+   await page.locator('#feeForm button[type="submit"]').click();
+   assert.match(await page.locator('#feeBaseNet').innerText(),/-514\.95/);
+   assert.match(await page.locator('#feeBreakEven').innerText(),/10\.0152/);
+   await page.locator('#feeScenarioSell').fill('9');
+   assert.equal(await page.locator('#feeScenarioNet').innerText(),'-1014.69');
+   assert.equal(await page.locator('#feeScenarioDifference').innerText(),'-499.75');
+   await navigate(page,'home');
+   await navigate(page,'tools');
+   assert.equal(await page.locator('#feeForm input[name="commission"]').inputValue(),'3');
+   assert.equal(await page.locator('#feeScenarioSell').inputValue(),'9');
+   await page.locator('#feeForm input[name="transfer"]').fill('');
+   assert.equal(await page.locator('#feeBaseNet').count(),0);
+   await page.locator('#feeForm input[name="transfer"]').fill('0');
+   await page.locator('#feeForm button[type="submit"]').click();
+   assert.match(await page.locator('#feeBaseNet').innerText(),/-514\.75/);
+   assert.equal(await page.locator('#feeScenarioNet').innerText(),'-1014.50');
+   await geometry(page);
+   assert.deepEqual(sample.errors,[]);
+   assert.deepEqual(sample.remote,[]);
+   results.push({case:'stock-fee-sale-scenario',width,height,passed:true});
+  }finally{await context.close()}
+ }
  const actual=await browser.newContext({viewport:{width:1194,height:834}});try{
   const page=await actual.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));await page.goto(base+prefix,{waitUntil:'networkidle'});await page.locator('#searchInput').waitFor();await geometry(page);
   const file=path.join(output,'screens','real-published-home.jpg');await page.screenshot({path:file,type:'jpeg',quality:72,fullPage:true});assert.deepEqual(errors,[]);console.log('PERSONAL_PREVIEW_IMAGE home '+fs.readFileSync(file).toString('base64'));results.push({case:'real-data-smoke',passed:true});
+  if(published.generatedAt===dailySourceReview.marketGeneratedAt){
+   assert.match(await page.locator('.data-banner').innerText(),/可判断 545/);
+   assert.match(await page.locator('.data-banner .warning').innerText(),/27 只原可判断股票暂停筛选/);
+   await page.locator('#searchInput').fill('000993');
+   await page.locator('#searchResults [data-stock="000993.SZ"]').click();
+   await page.getByRole('heading',{name:'行情源异常，暂停显示 K 线'}).waitFor();
+   assert.equal(await page.locator('#researchArchive svg.price-chart').count(),0);
+   assert.equal(await page.locator('[data-save-research]').isDisabled(),true);
+   assert.match(await page.locator('.archive-horizon').innerText(),/暂停展示评分/);
+   await page.locator('header nav [data-page="home"]').click();
+   await page.locator('[data-tool="health"]').first().click();
+   const audit=page.locator('.source-review');await audit.locator('summary').click();
+   assert.match(await audit.innerText(),/三|腾讯、东方财富和新浪/);
+   assert.deepEqual(errors,[]);
+   results.push({case:'published-cross-source-quarantine',passed:true});
+  }
  }finally{await actual.close()}
  console.log('PERSONAL_BROWSER_RESULTS '+JSON.stringify(results));
 }finally{fs.writeFileSync(path.join(output,'browser-results.json'),JSON.stringify(results,null,2));await browser.close();await new Promise(resolve=>server.close(resolve))}
