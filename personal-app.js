@@ -2,6 +2,7 @@ import {bindCandleInspector,candlePoint,inspectableCandles,restoreCandleSelectio
 import {selectHorizonView,HORIZONS,validPeriod,periodCurrent} from './opportunity-index.js';
 import {renderHorizonHome,renderScoreDetails} from './horizon-ui.js';
 import {describeCandidate} from './decision-summary.js';
+import {createLiveNews,newsImpact} from './live-news.js';
 import {renderLongReview} from './long-training-review.js';
 import {renderTrainingReview} from './training-review.js';
 import {createPersonalStore} from './personal-store.js';
@@ -22,6 +23,9 @@ const finite=x=>typeof x==='number'&&Number.isFinite(x),fmt=x=>finite(x)?x.toFix
 const state={page:'home',stock:null,recordId:null,later:false,detail:null,researchCache:new Map(),researchCurrent:null,researchIndex:null,researchStatus:null,researchLoading:false,researchError:null,market:{stocks:[]},status:null,calendar:null,assessment:null,study:null,studyAudit:null,trainingReview:null,longReview:null,opportunityIndex:null,candidateAudit:null,forwardStudy:null,horizon:'short',horizonMinimum:70,horizonStage:'all',horizonWatch:false,horizonQuery:'',horizonLimit:6,horizonDue:null,studyCostBps:30,studyGroup:'legacy_observation',search:'',healthQuery:'',healthReason:'',healthPage:1,tool:'all',epoch:0,selection:0,saved:{watchlist:[],research:[],notes:[],portfolio:[],riskBudget:null},storeError:null};
 let local,horizonComposing=false;
 const detailReader=createStockDetailReader(readJSON);
+const liveNews=createLiveNews({render:updateLiveNews});
+const newsClock=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+let renderedNewsEffects='';
 const button=(text,attrs='',cls='')=>'<button class="'+cls+'" '+attrs+'>'+esc(text)+'</button>';
 const bySymbol=symbol=>state.market.stocks.find(s=>s.symbol===symbol)||null;
 const record=()=>state.saved.research.find(r=>r.id===state.recordId)||null;
@@ -165,13 +169,26 @@ function card(s){
 function searchResults(){if(!state.search.trim())return '';const q=state.search.trim().toLowerCase(),items=state.market.stocks.filter(s=>(s.name+' '+s.symbol+' '+s.code).toLowerCase().includes(q)).slice(0,18);return items.length?items.map(s=>'<button data-stock="'+esc(s.symbol)+'"><b>'+esc(s.name||s.symbol)+'</b><small>'+esc(s.symbol)+' · '+esc(quality(s).label)+'</small></button>').join(''):'<p class="muted">本次已发布股票池未找到；不代表股票不存在。</p>'}
 function search(){return '<div class="search"><label for="searchInput">搜索已发布股票</label><input id="searchInput" type="search" placeholder="名称或6位代码" value="'+esc(state.search)+'"><small class="muted">仅本次覆盖范围</small></div><div class="search-results" id="searchResults">'+searchResults()+'</div>'}
 function longDataCurrent(){return isCurrentResearchBatch(state.researchStatus,state.researchIndex)&&state.opportunityIndex?.researchGeneratedAt===state.researchIndex.generatedAt}
-function horizonView(){return selectHorizonView(state.opportunityIndex,{market:state.market,assessment:state.assessment,now:new Date(),longDataCurrent:longDataCurrent(),horizon:state.horizon,minimum:state.horizonMinimum,stage:state.horizonStage,watchOnly:state.horizonWatch,watchlist:state.saved.watchlist,query:state.horizonQuery,limit:state.horizonLimit})}
+function horizonView(){
+ const feed=liveNews.view();
+ return selectHorizonView(state.opportunityIndex,{market:state.market,assessment:state.assessment,now:new Date(),longDataCurrent:longDataCurrent(),horizon:state.horizon,minimum:state.horizonMinimum,stage:state.horizonStage,watchOnly:state.horizonWatch,watchlist:state.saved.watchlist,query:state.horizonQuery,limit:state.horizonLimit,pauseForNews:symbol=>newsImpact(feed,symbol).status==='review'});
+}
+function newsEffects(view,feed){
+ return JSON.stringify([view.overview.map(item=>Object.hasOwn(item,'priorityTop')?(item.priorityTop?.symbol||'paused'):'unchanged'),view.lead?.stock.symbol,
+  view.rows.map(row=>newsImpact(feed,row.stock.symbol).status)]);
+}
+function horizonMarkup(view,filterOpen=false){
+ const feed=liveNews.view();
+ renderedNewsEffects=newsEffects(view,feed);
+ return renderHorizonHome(view,{drawTrend:mini,filterOpen,newsFor:symbol=>newsImpact(feed,symbol)});
+}
 function renderHorizonArea(focusId=null){
  horizonComposing=false;
  const old=focusId?$('#'+focusId):null,start=old?.selectionStart,end=old?.selectionEnd,node=$('#horizonHome');
  if(!node){render();return}
  const view=horizonView(),filterOpen=node.querySelector('#advancedHorizon')?.open===true;
- node.outerHTML=renderHorizonHome(view,{drawTrend:mini,filterOpen});
+ node.outerHTML=horizonMarkup(view,filterOpen);
+ replaceNewsHtml($('#liveNewsHome'),homeNewsMarkup(view,liveNews.view()));
  const announcement=$('#horizonAnnouncement');if(announcement)announcement.textContent=horizonAnnouncement(view);
  const next=focusId?$('#'+focusId):null;if(next){next.focus({preventScroll:true});if(next.type==='search'&&typeof start==='number')next.setSelectionRange(start,end)}
 }
@@ -224,12 +241,80 @@ function trackingReminder(){
   esc(words[item.group]||item.label)+'</strong><p>'+esc(message)+'</p></div>'+
   button('查看这条记录','data-research-id="'+esc(item.id)+'"','link')+'</aside>';
 }
+function newsTime(value){
+ if(typeof value!=='string')return '未核验';
+ if(/^\d{4}-\d{2}-\d{2}$/.test(value))return value;
+ const t=Date.parse(value);
+ return Number.isFinite(t)?newsClock.format(t):'未核验';
+}
+function newsStatus(feed){
+ const states={loading:'正在获取公告',ready:'已更新',partial:'部分覆盖',stale:'公告数据已过期，等待更新',unavailable:'公告暂未获取，风险待核验'};
+ const markets=(Array.isArray(feed.coveredMarkets)?feed.coveredMarkets:[]).map(id=>({sse:'沪市',szse:'深市'})[id]).filter(Boolean);
+ return '<small>公告动态 · '+esc(states[feed.state]||states.unavailable)+
+  (markets.length?' · '+esc(markets.join('、')):'')+
+  (feed.observedAt?' · 最近核查 '+esc(newsTime(feed.observedAt))+'（北京时间）':'')+'</small>';
+}
+function newsLink(item){
+ try{
+  const url=new URL(item.url);
+  if(url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&/(^|\.)(sse\.com\.cn|szse\.cn|cninfo\.com\.cn)$/.test(url.hostname))return url.href;
+ }catch{}
+ return null;
+}
+function newsItem(symbol,hit,changes=[]){
+ const item=hit.item;
+ if(!item||!['review','watch'].includes(hit.status))return '';
+ const name=bySymbol(symbol)?.name||symbol,href=newsLink(item);
+ const needsReview=hit.status==='review';
+ const action=needsReview?'暂缓优先关注':item.kind==='info'?'有新公告':'公告待复核';
+ return '<article class="live-news-item" data-news-impact="'+esc(hit.status)+'">'+
+  '<div class="live-news-title"><strong>'+esc(name)+' · '+action+'</strong>'+
+  (href?'<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">公告来源 ↗</a>':'')+'</div>'+
+  '<p>'+esc(item.title)+'</p>'+
+  changes.map(change=>'<p class="live-news-priority" data-news-priority="'+esc(change.id)+'">'+esc(change.label)+
+   '原先关注 '+esc(name)+(change.priorityTop?'，当前先看 '+esc(change.priorityTop.name||change.priorityTop.symbol):'，当前暂缓优先关注')+'。</p>').join('')+
+  '<p>'+esc(needsReview?'先核对公告原文和交易状态，再复核原价量条件。':item.kind==='info'?'供研究参考，原价量条件继续单独核对。':'先核对公告内容和时效。')+'</p>'+
+  '<small>披露 '+esc(newsTime(item.sourceDate))+' · 发现 '+esc(newsTime(item.observedAt))+'（北京时间）</small>'+
+  '</article>';
+}
+function homeNewsMarkup(view,feed){
+ const changes=view.overview.filter(item=>item.top&&Object.hasOwn(item,'priorityTop'));
+ const symbols=[...new Set([...changes.map(item=>item.top.symbol),...view.overview.map(item=>item.top?.symbol),
+  ...view.rows.map(row=>row.stock.symbol),...state.saved.watchlist,...state.saved.research.map(record=>record.symbol)].filter(Boolean))];
+ const hits=symbols.map(symbol=>({symbol,hit:newsImpact(feed,symbol)})).filter(({hit})=>hit.item&&['review','watch'].includes(hit.status));
+ hits.sort((a,b)=>Number(b.hit.status==='review')-Number(a.hit.status==='review'));
+ const itemMarkup=({symbol,hit})=>newsItem(symbol,hit,changes.filter(change=>change.top.symbol===symbol));
+ if(!hits.length)return '';
+ return '<h2>最新消息 · 判断有变化先看这里</h2>'+itemMarkup(hits[0])+
+  (hits.length>1?'<details><summary>看其余 '+(hits.length-1)+' 条关联公告</summary>'+hits.slice(1).map(itemMarkup).join('')+'</details>':'');
+}
+function replaceNewsHtml(node,html){
+ if(node&&!node.contains(document.activeElement)&&node.innerHTML!==html){
+  const wasOpen=node.querySelector('details')?.open===true;
+  node.innerHTML=html;
+  if(wasOpen&&node.querySelector('details'))node.querySelector('details').open=true;
+ }
+}
+function updateLiveNews(){
+ const feed=liveNews.view();
+ const homePanel=$('#liveNewsHome');
+ if(homePanel){
+  const view=horizonView(),area=$('#horizonHome'),active=document.activeElement;
+  replaceNewsHtml(homePanel,homeNewsMarkup(view,feed));
+  replaceNewsHtml($('#liveNewsStatus'),newsStatus(feed));
+  if(!horizonComposing&&renderedNewsEffects!==newsEffects(view,feed))
+   renderHorizonArea(area?.contains(active)?active.id||'horizon-period-'+state.horizon:null);
+ }
+ const dossierPanel=$('#liveDossierNews');
+ if(dossierPanel)replaceNewsHtml(dossierPanel,newsItem(state.stock,newsImpact(feed,state.stock)));
+}
 function home(){
  const view=horizonView();
  return '<div class="research-home"><div class="home-masthead"><div><h1>今日结论</h1></div>'+
  '<section class="home-search" aria-label="搜索股票">'+search()+'</section></div>'+
- banner(true)+trackingReminder()+'<p id="horizonAnnouncement" class="home-sr-only" role="status">'+esc(horizonAnnouncement(view))+'</p>'+
- renderHorizonHome(view,{drawTrend:mini})+
+ banner(true)+'<aside id="liveNewsHome" class="live-news" aria-live="polite">'+homeNewsMarkup(view,liveNews.view())+'</aside>'+
+ trackingReminder()+'<p id="horizonAnnouncement" class="home-sr-only" role="status">'+esc(horizonAnnouncement(view))+'</p>'+
+ horizonMarkup(view)+'<div class="live-news-status" id="liveNewsStatus">'+newsStatus(liveNews.view())+'</div>'+
  '<div class="home-followup"><details class="card compact"><summary>查看全部跟踪</summary>'+reviewPanel(4)+
  '</details><details class="card compact"><summary>查看公告线索</summary>'+eventRadar(4)+'</details></div></div>';
 }
@@ -429,6 +514,7 @@ function dossier(){
  </article>`;
  return `<section id="researchArchive">
   ${titleBlock}
+  ${r?'':'<aside id="liveDossierNews" class="live-news live-dossier-news" aria-live="polite">'+newsItem(s.symbol,newsImpact(liveNews.view(),s.symbol))+'</aside>'}
   ${decision}
   <div class="archive-grid">
    <section class="dossier-chart-column">${priceChart}</section>
@@ -585,7 +671,7 @@ document.addEventListener('click',async event=>{
  if(d.horizonScore){showHorizonScore(d.horizonScore);return}
  if(d.archiveHorizon&&Object.hasOwn(HORIZONS,d.archiveHorizon)){showHorizonScore(null,d.archiveHorizon);return}
  if(b.hasAttribute('data-close')){$('#evidenceDialog').close();return}if(d.marker){showEvidence(d.marker);return}
- if(b.hasAttribute('data-refresh')){b.disabled=true;try{await refresh()}catch(error){notice('读取失败：'+error.message,true)}finally{b.disabled=false}return}
+ if(b.hasAttribute('data-refresh')){b.disabled=true;void liveNews.refresh(true);try{await refresh()}catch(error){notice('读取失败：'+error.message,true)}finally{b.disabled=false}return}
  if(d.researchId){saved();const r=state.saved.research.find(r=>r.id===d.researchId);if(r)await open(r.symbol,r.id);return}
  if(d.stock){await open(d.stock);return}if(d.time){state.later=d.time==='later';render();return}
  if(b.hasAttribute('data-save-research')){
@@ -647,4 +733,4 @@ document.addEventListener('submit',async e=>{
  }
 });
 try{local=createPersonalStore();saved()}catch(error){state.storeError=error.message;local={read(){throw error}}}
-refresh(false).catch(error=>{$('#app').innerHTML=empty('无法完成判断',error.message);notice('数据初始化失败，不能解释为没有机会。',true)});
+refresh(false).then(()=>liveNews.start()).catch(error=>{$('#app').innerHTML=empty('无法完成判断',error.message);notice('数据初始化失败，不能解释为没有机会。',true)});
