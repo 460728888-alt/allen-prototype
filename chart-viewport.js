@@ -7,7 +7,7 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const escapes = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => escapes[char]);
 const ranges = {
-  daily:[[20,'近20日'],[60,'近60日'],[120,'近120日'],[Infinity,'全部']],
+  daily:[[20,'近20根'],[60,'近60根'],[120,'近120根'],[Infinity,'全部']],
   minute:[[30,'近30根'],[60,'近60根'],[Infinity,'全部']]
 };
 const rangeKey = count => count === Infinity ? 'all' : String(count);
@@ -69,7 +69,7 @@ export function chartViewport(rows, {key, kind = 'daily', ...options}) {
   if (contexts.size > 60) contexts.delete(contexts.keys().next().value);
   const choices = ranges[kind].map(([count,label]) => '<button type="button" data-chart-range="' +
     rangeKey(count) + '" aria-pressed="' + isRange(context,count) + '">' +
-    (period === 'week' || period === 'month' ? label.replace('日','根') : label) + '</button>').join('');
+    label + '</button>').join('');
   return '<section class="stock-chart-workbench" data-stock-chart="' + escapeHtml(key) + '" data-chart-kind="' + kind +
     '" data-chart-period="' + period + '" data-chart-start="' + view.start + '" data-chart-end="' + view.end + '">' +
     '<div class="stock-chart-toolbar"><div class="stock-chart-heading"><strong>' +
@@ -223,6 +223,11 @@ function pointerDown(event) {
   const context = contextFor(plot);
   if (!context || context.rows.length < 2) return;
   let gesture = gestures.get(plot);
+  if (gesture && event.pointerType === 'touch' && event.isPrimary) {
+    clearTimeout(gesture.timer);
+    gestures.delete(plot);
+    gesture = null;
+  }
   if (!gesture) {
     gesture = {plot, points:new Map(), origin:coords(event), view:context.view, mode:'pending',
       pointerType:event.pointerType, box:chartBox(plot), marker:Boolean(event.target.closest('[data-marker]'))};

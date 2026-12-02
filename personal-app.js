@@ -395,7 +395,6 @@ function chart(s){
  ]:[];
  const periodType={daily:'day',weekly:'week',monthly:'month'}[period];
  return chartViewport(rows,{key:s.chartKey+(isDaily?'':':'+period),kind:'daily',period:periodType,references,markers,showAverages:isDaily})+
-  (references.length?'<div class="candle-reference">'+references.map(row=>'<span>'+row.label+' '+fmt(row.value)+'</span>').join('')+'</div>':'')+
   (!isDaily?'<small class="chart-period-note">由已发布日线合成。只覆盖部分交易日的周期会标注「未完整」。</small>':'');
 }
 function expandedStockChart(){
@@ -525,10 +524,10 @@ function dossier(){
  return `<section id="researchArchive">
   ${titleBlock}
   ${r?'':'<aside id="liveDossierNews" class="live-news live-dossier-news" aria-live="polite">'+newsItem(s.symbol,newsImpact(liveNews.view(),s.symbol))+'</aside>'}
-  ${decision}
   <div class="archive-grid">
    <section class="dossier-chart-column">${priceChart}</section>
    <aside class="dossier-level-column">${levels}</aside>
+   <section class="dossier-decision-row">${decision}</section>
    ${evidence}
    <article class="card compact dossier-risk">
     <h3>风险预算：待设置</h3>
