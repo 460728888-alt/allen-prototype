@@ -71,6 +71,102 @@ export function markIssuerChecked(feed, generatedAt, date) {
     }}}};
 }
 
+async function checkOriginalPrices(card, record) {
+  for (const [field, value] of [['breakout',record.breakout],['invalidation',record.invalidation]]) {
+    const price = card.locator('[data-review-'+field+']');
+    assert.ok(await price.isVisible(), 'Original '+field+' must be visible without expanding a drawer');
+    assert.ok((await price.innerText()).includes(value.toFixed(2)), 'Wrong original '+field+' for '+record.id);
+  }
+}
+
+async function checkRecordedCloses(panel, record) {
+  const rows = panel.locator('[data-review-check]');
+  const dates = await rows.evaluateAll(items=>items.map(item=>item.getAttribute('data-review-check')));
+  assert.deepEqual(dates.slice().sort(), record.checks.map(check=>check.date).sort(),
+    'Evidence may only list the stored closes for this exact reminder');
+  for (const check of record.checks) {
+    const row=rows.nth(dates.indexOf(check.date));
+    assert.ok((await row.textContent()).includes(check.close.toFixed(2)), 'Wrong close for '+check.date);
+  }
+}
+
+async function openWaitingSnapshot(page, record, {touch}) {
+  const lead = page.locator('#buyReminders [data-review-lead]');
+  assert.equal(await lead.getAttribute('data-review-id'), record.id);
+  assert.equal(await lead.getAttribute('data-buy-alert-state'),'tracking');
+  await checkOriginalPrices(lead,record);
+  const held=lead.locator('[data-review-held]');
+  assert.ok(await held.isVisible());
+  assert.ok(((await held.innerText()).match(/\d+/g)||[]).includes(String(record.heldDays)), 'Wrong recorded hold count');
+  assert.match((await lead.innerText()).replace(/\s/g,''),new RegExp('还需'+(3-record.heldDays)+'个交易日'),
+    'Remaining required closes must agree with the saved observation count');
+  const button = lead.locator('[data-open-reminder]');
+  assert.equal(await button.getAttribute('data-stock'), record.symbol);
+  assert.equal(await button.getAttribute('data-open-reminder'), record.id);
+  assert.ok(await button.isVisible(), 'The current waiting reminder must open directly from the home decision');
+  assert.equal(await page.locator('#buyReminders details[open]').count(),0);
+  if (touch) await button.tap();
+  else {
+    await button.focus();
+    await button.press('Enter');
+  }
+  const archived = page.locator('#dossierBuyReminder');
+  await archived.waitFor();
+  assert.equal(await archived.getAttribute('data-dossier-buy-reminder'),record.id);
+  assert.ok((await archived.innerText()).includes(record.breakout.toFixed(2)));
+  assert.ok((await archived.innerText()).includes(record.invalidation.toFixed(2)));
+  await checkRecordedCloses(archived, record);
+  assert.equal(await page.locator('#rollingDossierDecision').evaluate(element=>element.open),false);
+}
+
+async function checkMarketScope({open,results}) {
+  const sample = await open(1194,834,'partial');
+  const {page,f}=sample;
+  const banner = page.locator('#homeDecisions .home-data-banner');
+  const scope = banner.locator('[data-market-scope]');
+  const counter = key => banner.locator('[data-scope-count="'+key+'"]').first();
+  const numberOf = async key => (await counter(key).textContent()).trim().match(/\d+/)?.[0];
+  try {
+    assert.equal(await scope.getAttribute('data-mode'),'current');
+    assert.equal(await numberOf('usable'),String(f.status.coverage.usable));
+    assert.equal(await numberOf('poolSize'),String(f.status.coverage.poolSize));
+    const details=banner.locator('details').filter({has:page.locator('[data-scope-count="requested"]')});
+    await details.locator('summary').press('Enter');
+    assert.equal(await details.evaluate(el=>el.open),true);
+    for(const key of ['requested','returned','failed','insufficient','stale','notRequested','targetRequested']) {
+      assert.ok(await counter(key).isVisible(),key+' not readable in expanded audit');
+      assert.equal(await numberOf(key),String(f.status.coverage[key]),key);
+    }
+    assert.ok((await details.innerText()).includes(f.status.failures[0].message));
+    // Keep an otherwise readable batch, but omit a source count. A missing
+    // cause cannot be displayed as a measured zero, even when its peers exist.
+    delete f.status.coverage.insufficient;
+    await page.reload({waitUntil:'networkidle'});
+    await details.locator('summary').click();
+    assert.match(await counter('insufficient').innerText(),/未核验|未知|待核/);
+    assert.equal(await numberOf('insufficient'),undefined);
+    // A counter from another publication is not attributable to this pool.
+    f.status.generatedAt = new Date(Date.parse(f.market.generatedAt)-60_000).toISOString();
+    await page.reload({waitUntil:'networkidle'});
+    assert.notEqual(await scope.getAttribute('data-mode'),'current');
+    assert.equal(await page.locator('#buyReminders [data-review-lead]').count(),0);
+    assert.match(await banner.innerText(),/版本不一致|同批|同一批|未核验/);
+    assert.deepEqual(sample.errors,[]);
+    results.push({case:'homepage-coverage-counts-missing-value-and-changed-batch',passed:true});
+  } finally {await sample.context.close()}
+  for (const mode of ['failed','stale']) {
+    const blocked=await open(390,844,mode);
+    try {
+      const shown=blocked.page.locator('#homeDecisions .home-data-banner');
+      assert.notEqual(await shown.locator('[data-market-scope]').getAttribute('data-mode'),'current');
+      assert.match(await shown.innerText(),mode==='failed'?/无法完成判断/:/等待收盘|过期|旧快照/);
+      assert.equal(await blocked.page.locator('#buyReminders [data-review-lead]').count(),0);
+      assert.deepEqual(blocked.errors,[]);
+      results.push({case:'homepage-coverage-'+mode+'-does-not-create-a-review',passed:true});
+    } finally {await blocked.context.close()}
+  }
+}
+
 export async function assertBuyReminders({open,navigate,geometry,firstScreen,through,instant,calendar,results}) {
   const current = '[data-buy-alert-symbol="'+symbol+'"][data-buy-alert-state="current"]';
   const anyCurrent = '#buyReminders [data-buy-alert-state="current"]';
@@ -81,6 +177,9 @@ export async function assertBuyReminders({open,navigate,geometry,firstScreen,thr
       const panel = page.locator('#buyReminders'), card = panel.locator(current);
       await card.waitFor();
       await firstScreen(page,'#buyReminderVerdict');
+      const original=sample.f.buyReminders.ledger.records.find(row=>row.id===sample.f.buyReminders.current[0].id);
+      assert.equal(await panel.locator('[data-review-lead]').getAttribute('data-review-id'),original.id);
+      await checkOriginalPrices(panel.locator('[data-review-lead]'),original);
       assert.match(await panel.innerText(),/合成样本甲/);
       assert.match(await card.innerText(),/142\.63/);
       assert.match(await panel.innerText(),new RegExp(through));
@@ -96,6 +195,7 @@ export async function assertBuyReminders({open,navigate,geometry,firstScreen,thr
       assert.match(await linked.innerText(),/142\.63/);
       assert.match(await linked.innerText(),/确认/);
       assert.equal(await linked.getAttribute('data-dossier-buy-reminder'),sample.f.buyReminders.current[0].id);
+      await checkRecordedCloses(linked,original);
       assert.equal(await dossier.locator('#rollingDossierDecision').evaluate(node=>node.open),false);
       await navigate(page,'home');
       await page.locator('#searchInput').fill('600036');
@@ -128,10 +228,56 @@ export async function assertBuyReminders({open,navigate,geometry,firstScreen,thr
       const confirmDate = calendar.sessions[calendar.sessions.indexOf(through)+3];
       if(mode==='buy-tracking' && confirmDate)assert.ok(panelText.includes('最早 '+confirmDate),panelText);
       else assert.doesNotMatch(panelText,/最早 *[0-9]{4}-[0-9]{2}-[0-9]{2}/);
+      await openWaitingSnapshot(page,pending.f.buyReminders.ledger.records[0],{touch:false});
       assert.deepEqual(pending.errors,[]);
       results.push({case:mode,width:1194,height:834,passed:true});
     } finally {await pending.context.close()}
   }
+  const twoCloses = await open(390,844,'buy-tracking');
+  try {
+    const {page,f}=twoCloses;
+    const history=calendar.sessions.filter(date=>date<=through).slice(-260);
+    setUpConfirmedReminder(f,history,calendar,2);
+    const original=f.buyReminders.ledger.records[0];
+    assert.equal(original.heldDays,2);
+    assert.equal(original.confirmationDate,null);
+    // The rolling analysis now quotes different levels. The homepage and
+    // dossier must still refer to the immutable original opportunity.
+    const quote=f.list.find(item=>item.symbol===original.symbol);
+    quote.levels={...quote.levels,breakout:original.breakout+10,invalidation:original.invalidation+1};
+    await page.reload({waitUntil:'networkidle'});
+    await openWaitingSnapshot(page,original,{touch:true});
+    const dossierUrl=new URL(page.url());
+    assert.equal(dossierUrl.searchParams.get('stock'),original.symbol);
+    assert.equal(dossierUrl.searchParams.get('reminder'),original.id);
+    assert.equal(dossierUrl.hash,'#dossier');
+    await page.reload({waitUntil:'networkidle'});
+    const fixed=page.locator('#dossierBuyReminder');
+    await fixed.waitFor();
+    assert.equal(await fixed.getAttribute('data-dossier-buy-reminder'),original.id);
+    assert.ok((await fixed.innerText()).includes(original.invalidation.toFixed(2)));
+    await checkRecordedCloses(fixed,original);
+    await page.locator('[data-reminder-evidence]').tap();
+    await page.locator('#reminderEvidence').waitFor();
+    assert.equal(new URL(page.url()).hash,'#reminderEvidence');
+    const evidence=page.locator('#reminderEvidence');
+    assert.equal(await evidence.getAttribute('data-reminder-evidence-state'),'current');
+    assert.ok((await evidence.locator('[data-reminder-stat="registered"]').innerText()).includes('1'));
+    assert.ok((await evidence.locator('[data-reminder-stat="ever-confirmed"]').innerText()).includes('0'));
+    assert.ok(await page.locator('[data-reminder-home]').isVisible());
+    await page.goBack();
+    await fixed.waitFor();
+    assert.equal(page.url(),dossierUrl.href);
+    assert.equal(await fixed.getAttribute('data-dossier-buy-reminder'),original.id);
+    await checkRecordedCloses(fixed,original);
+    await page.goBack();
+    const backAtHome=page.locator('#buyReminders [data-review-lead]');
+    await backAtHome.waitFor();
+    assert.equal(await backAtHome.getAttribute('data-review-id'),original.id);
+    assert.deepEqual(twoCloses.errors,[]);
+    results.push({case:'phone-waiting-opens-original-with-only-two-recorded-closes',passed:true});
+  } finally {await twoCloses.context.close()}
+  await checkMarketScope({open,results});
   const missed = await open(1194,834,'buy-historical');
   try {
     const {page,errors,remote} = missed;
