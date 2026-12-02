@@ -5,7 +5,7 @@ const staleAfter=22*60_000;
 const exchanges={sse:'.SS',szse:'.SZ'};
 const day=(stamp)=>new Date(stamp+8*60*60_000).toISOString().slice(0,10);
 const isoTime=(value)=>typeof value==='string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(value) ? Date.parse(value) : NaN;
-const empty=()=>({state:'loading',observedAt:null,coveredMarkets:[],events:[]});
+const empty=()=>({state:'loading',observedAt:null,recentCount:0,coveredMarkets:[],events:[]});
 function officialLink(value){
  try{
   const u=new URL(value);
@@ -45,7 +45,7 @@ export function normalizeNewsFeed(feed,now=Date.now()){
  const failed=feed.state==='failed'||coveredMarkets.length===0;
  return {
   state:failed?'unavailable':stale?'stale':feed.state==='partial'||coveredMarkets.length<2||items.length!==feed.events.length?'partial':'ready',
-  observedAt:feed.generatedAt,coveredMarkets:failed||stale?[]:coveredMarkets,events
+  observedAt:feed.generatedAt,recentCount:events.length,coveredMarkets:failed||stale?[]:coveredMarkets,events
  };
 }
 export function newsImpact(view,symbol){

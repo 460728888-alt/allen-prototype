@@ -436,6 +436,8 @@ try{
   await page.locator('#liveNewsHome [data-news-impact="review"]').first().waitFor();
   assert.equal(await lead.innerText(),after);
   assert.match(await page.locator('#liveNewsHome').innerText(),/复核|暂缓/);
+  assert.match(await page.locator('[data-news-priority="short"]').innerText(),/原先.*当前先看/);
+  await screenshot(page,'official-news-priority-ipad');
   assert.ok(await page.locator('[data-horizon-card="'+symbol+'"]').count());
   await page.locator('#searchInput').fill(symbol.slice(0,6));
   await page.locator('#searchResults [data-stock="'+symbol+'"]').click();
