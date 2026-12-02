@@ -12,6 +12,7 @@ import {selectResearchView,safeResearchUrl} from './research-domain.js';
 import {renderResearchPanel} from './research-ui.js';
 import {buildStudyView} from './study-compare.js';
 import {renderStudyPanel,renderBenchmarkCard} from './study-panel.js';
+import {calculateStockFees} from './stock-fees.js';
 const $=s=>document.querySelector(s),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const finite=x=>typeof x==='number'&&Number.isFinite(x),fmt=x=>finite(x)?x.toFixed(2):'未核验',pct=x=>finite(x)?(x*100).toFixed(2)+'%':'未核验',n=x=>Number.isInteger(x)?String(x):'未核验';
 const state={page:'home',stock:null,recordId:null,later:false,detail:null,researchCache:new Map(),researchCurrent:null,researchIndex:null,researchStatus:null,researchLoading:false,researchError:null,market:{stocks:[]},status:null,calendar:null,assessment:null,study:null,studyAudit:null,trainingReview:null,longReview:null,opportunityIndex:null,horizon:'short',horizonMinimum:70,horizonStage:'all',horizonWatch:false,horizonQuery:'',horizonLimit:6,horizonDue:null,studyCostBps:30,studyGroup:'legacy_observation',search:'',healthQuery:'',healthReason:'',healthPage:1,tool:'all',epoch:0,selection:0,saved:{watchlist:[],research:[],notes:[],portfolio:[],riskBudget:null},storeError:null};
@@ -232,7 +233,7 @@ function archiveView(){
 function dossier(){
  const {r,current,view:s,later,visible,a,e}=archiveView();if(!s)return title('DOSSIER / LINK EVIDENCE','先选择一只股票')+search()+empty('尚未选择研究对象','从机会卡或搜索进入研究档案。');
  const stage=stageOf(s,a,visible),l=r?.original?.levels||s.levels||{},canSave=quality(current).canJudge&&Array.isArray(state.detail?.history)&&state.detail.history.length>=60;
- return '<section id="researchArchive"><div class="archive-head"><div><div class="eyebrow">'+(r?'SAVED / 原始判断不可覆盖':'PUBLISHED / 尚未建立个人研究')+'</div><h1>'+esc(s.name||s.symbol)+' <small class="stock-code">'+esc(s.symbol)+'</small></h1><p>'+esc(r?'研究编号 '+r.id:'当前发布快照')+' · 数据截止 '+esc(s.dataThrough||'未知')+'</p>'+(r?'<p>实际保存时间 '+esc(r.createdAt)+'，不是事后重建的预测。</p>':'')+'</div>'+(r?'<div class="timebar">'+button('当时判断','data-time="original" aria-pressed="'+!later+'"')+button('后来结果','data-time="later" aria-pressed="'+!!later+'"')+'</div>':button(state.saved.watchlist.includes(s.symbol)?'已在股票池':'加入股票池','data-watch="'+esc(s.symbol)+'"'))+'</div>'+archiveScorePanel(s,!!r)+'<div class="archive-grid"><section><article class="card compact"><span class="pill '+esc(stage.id)+'">'+esc(stage.label)+'</span><h2>价格、成交量与研究标记</h2>'+chart({...s,levels:l,chartKey:'daily:'+s.symbol+':'+(r?r.id+':'+(later?'later':'original'):'current')})+'<div class="chartkeys">'+button('① 回调依据','data-marker="pullback"')+button('② 收窄依据','data-marker="compression"')+button('③ 突破为何待确认','data-marker="breakout"')+'</div><small>来源 '+esc(source(s))+' · 此快照内的提供方历史日线，未保存的判断不事后补成预测。</small>'+fetchAudit(s)+'</article><article class="card compact"><h2>支持证据与疑点</h2><div class="facts">'+e.support.map(f=>'<div class="fact"><h3>'+esc(f.title)+'</h3><p>'+esc(f.text)+'</p><small>'+esc(f.date)+' · '+esc(f.formula)+'</small></div>').join('')+'</div><p class="warning">最重要的疑点：'+esc(e.doubt)+'</p></article><article class="card compact"><h2>'+esc(later?'后来追加的记录与结果':'当时保留的判断')+'</h2><p>'+esc(e.reason)+'</p>'+(r?(later?(r.events.length?r.events.map(v=>'<div class="event"><time>'+esc(v.at||v.createdAt)+' · '+esc(v.type)+'</time><p>'+esc(v.note||v.reason||v.message||'追加了一次真实观察')+'</p></div>').join(''):'<p class="muted">尚无后来记录，不推断成功或失败。</p>'):'<p class="muted">只展示最初快照，不混入后来笔记。当前记录状态请在后来结果查看。</p>'):'<p class="muted">保存后才创建独立编号，今天看到的历史图不能冒充当时预测。</p>')+'<form id="noteForm" class="note-form"><label for="noteText">追加证据、疑点或投资逻辑</label><textarea id="noteText" maxlength="4000" placeholder="记录来源、日期、支持与反面证据；只保存在此浏览器。"></textarea><button class="primary" data-save-note type="submit">追加笔记</button></form></article>'+companyPanel()+'</section><aside><article class="card compact"><div class="eyebrow">CONDITIONAL / STRUCTURAL REFERENCE</div><h2>等待什么，何时放弃</h2><p class="muted">'+esc(e.confirmation)+'</p><p class="warning">'+esc(e.invalidation)+'</p><dl class="levels">'+[['入场参考',l.entry],['突破参考',l.breakout],['原始失效参考',l.invalidation??l.stop],['止损条件参考',l.stop],['T1结构参考',l.target1],['T1风险收益比',l.rr1],['T2参考（未启用）',l.target2]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+fmt(v)+'</dd>').join('')+'</dl><small>此前20根完整日线不含判断日。T1＋1.5配置不兼容，合格候选未判定，T2未启用；目标价不是收益承诺。</small>'+button(r?'另建一条独立研究':'保存原始研究','data-save-research '+(!canSave?'disabled':''),'primary')+'<small>'+esc(canSave?'新机会新编号，旧条件不覆盖。':'当前数据不可判断，暂停新建；旧记录保留。')+'</small></article><article class="card compact"><h3>风险预算：待设置</h3><p class="muted">暂不生成个人仓位建议。止损参考不能保证退出价格；跳空、跌停、停牌、T+1与流动性可能增加损失。</p><p class="muted">当前概率未验证，不显示。价格变化、模拟结果与真实交易收益分别保留。</p></article><article class="card"><h3>设备留档与备份</h3><p class="muted">本地记录不上传，不自动跨设备同步。保存失败会明确提示。</p>'+button('打开备份与跟踪','data-page="library"','link')+'</article></aside></div></section>';
+ return '<section id="researchArchive"><div class="archive-head"><div><div class="eyebrow">'+(r?'SAVED / 原始判断不可覆盖':'PUBLISHED / 尚未建立个人研究')+'</div><h1>'+esc(s.name||s.symbol)+' <small class="stock-code">'+esc(s.symbol)+'</small></h1><p>'+esc(r?'研究编号 '+r.id:'当前发布快照')+' · 数据截止 '+esc(s.dataThrough||'未知')+'</p>'+(r?'<p>实际保存时间 '+esc(r.createdAt)+'，不是事后重建的预测。</p>':'')+'</div>'+(r?'<div class="timebar">'+button('当时判断','data-time="original" aria-pressed="'+!later+'"')+button('后来结果','data-time="later" aria-pressed="'+!!later+'"')+'</div>':button(state.saved.watchlist.includes(s.symbol)?'已在股票池':'加入股票池','data-watch="'+esc(s.symbol)+'"'))+'</div>'+archiveScorePanel(s,!!r)+'<div class="archive-grid"><section><article class="card compact"><span class="pill '+esc(stage.id)+'">'+esc(stage.label)+'</span><h2>价格、成交量与研究标记</h2>'+chart({...s,levels:l,chartKey:'daily:'+s.symbol+':'+(r?r.id+':'+(later?'later':'original'):'current')})+'<div class="chartkeys">'+button('① 回调依据','data-marker="pullback"')+button('② 收窄依据','data-marker="compression"')+button('③ 突破为何待确认','data-marker="breakout"')+'</div><small>来源 '+esc(source(s))+' · 此快照内的提供方历史日线，未保存的判断不事后补成预测。</small>'+fetchAudit(s)+'</article><article class="card compact"><h2>支持证据与疑点</h2><div class="facts">'+e.support.map(f=>'<div class="fact"><h3>'+esc(f.title)+'</h3><p>'+esc(f.text)+'</p><small>'+esc(f.date)+' · '+esc(f.formula)+'</small></div>').join('')+'</div><p class="warning">最重要的疑点：'+esc(e.doubt)+'</p></article><article class="card compact"><h2>'+esc(later?'后来追加的记录与结果':'当时保留的判断')+'</h2><p>'+esc(e.reason)+'</p>'+(r?(later?(r.events.length?r.events.map(v=>'<div class="event"><time>'+esc(v.at||v.createdAt)+' · '+esc(v.type)+'</time><p>'+esc(v.note||v.reason||v.message||'追加了一次真实观察')+'</p></div>').join(''):'<p class="muted">尚无后来记录，不推断成功或失败。</p>'):'<p class="muted">只展示最初快照，不混入后来笔记。当前记录状态请在后来结果查看。</p>'):'<p class="muted">保存后才创建独立编号，今天看到的历史图不能冒充当时预测。</p>')+'<form id="noteForm" class="note-form"><label for="noteText">追加证据、疑点或投资逻辑</label><textarea id="noteText" maxlength="4000" placeholder="记录来源、日期、支持与反面证据；只保存在此浏览器。"></textarea><button class="primary" data-save-note type="submit">追加笔记</button></form></article>'+companyPanel()+'</section><aside><article class="card compact"><div class="eyebrow">CONDITIONAL / STRUCTURAL REFERENCE</div><h2>等待什么，何时放弃</h2><p class="muted">'+esc(e.confirmation)+'</p><p class="warning">'+esc(e.invalidation)+'</p><dl class="levels">'+[['入场参考',l.entry],['突破参考',l.breakout],['原始失效参考',l.invalidation??l.stop],['止损条件参考',l.stop],['T1结构参考',l.target1],['T1风险收益比',l.rr1],['T2参考（未启用）',l.target2]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+fmt(v)+'</dd>').join('')+'</dl><small>此前20根完整日线不含判断日。T1＋1.5配置不兼容，合格候选未判定，T2未启用；目标价不是收益承诺。</small>'+button(r?'另建一条独立研究':'保存原始研究','data-save-research '+(!canSave?'disabled':''),'primary')+'<small>'+esc(canSave?'新机会新编号，旧条件不覆盖。':'当前数据不可判断，暂停新建；旧记录保留。')+'</small></article><article class="card compact"><h3>风险预算：待设置</h3><p class="muted">暂不生成个人仓位建议。止损参考不能保证退出价格；跳空、跌停、停牌、T+1与流动性可能增加损失。</p><p class="muted">当前概率未验证，不显示。价格变化、模拟结果与真实交易收益分别保留。</p>'+button('试算卖出情景','data-tool="fees"','link')+'</article><article class="card"><h3>设备留档与备份</h3><p class="muted">本地记录不上传，不自动跨设备同步。保存失败会明确提示。</p>'+button('打开备份与跟踪','data-page="library"','link')+'</article></aside></div></section>';
 }
 function library(){
  if(state.storeError)return empty('本地记录暂不可读',state.storeError+'。原数据未清空，请保留网站数据。');
@@ -242,16 +243,60 @@ function validation(){
  return '<section class="hero"><div><div class="eyebrow">VALIDATION / FAIR COMPARISON</div><h1>用同条件结果检验上涨机会。</h1><p>补齐已有五日研究的成本、同日对照和季度检验。事后重建不代表当时预测，高正比例不代表稳定赚钱。</p></div><div class="conditions"><p>对标 Zacks Rank 的公开验证方式；市场、周期和成本不同，当前不能声称预测超过它。</p><p>模型与正式策略仍待验证，不生成未经支持的概率。</p></div></section>'+
  renderLongReview(state.longReview)+renderTrainingReview(state.trainingReview)+renderStudyPanel(state.study,{costBps:state.studyCostBps,groupId:state.studyGroup,audit:state.studyAudit})+renderBenchmarkCard()+banner();
 }
-const toolsList=[['health','数据复核','原因、覆盖与备用过程'],['company','公司研究','公开概况与来源'],['financial','财报关键值','报告期与披露可核对'],['industry','行业分析','同业数据待接入'],['events','事件雷达','公告索引·正文待核验'],['trend','趋势与量价','结构研究可用'],['risk','风险分析','条件复核可用'],['intraday','盘中观察','分钟线与历史回放'],['ai','AI研究对话','安全AI服务未接入'],['plans','投资逻辑与计划','本地留档可用'],['portfolio','持仓组合','本地记录可用'],['fees','费用计算','明确费率后可计算'],['brief','研究简报','本地生成可用']];
+const toolsList=[['health','数据复核','原因、覆盖与备用过程'],['company','公司研究','公开概况与来源'],['financial','财报关键值','报告期与披露可核对'],['industry','行业分析','同业数据待接入'],['events','事件雷达','公告索引·正文待核验'],['trend','趋势与量价','结构研究可用'],['risk','风险分析','条件复核可用'],['intraday','盘中观察','分钟线与历史回放'],['ai','AI研究对话','安全AI服务未接入'],['plans','投资逻辑与计划','本地留档可用'],['portfolio','持仓组合','本地记录可用'],['fees','费用计算与卖出情景','明确股数和费率后可计算'],['brief','研究简报','本地生成可用']];
 function brief(){return 'Allen 个人研究简报\n生成 '+new Date().toISOString()+'\n数据截止 '+(state.assessment?.dataThrough||'未知')+'\n数据状态 '+state.assessment?.title+'\n风险预算待设置，不生成仓位建议。\n\n股票池：'+state.saved.watchlist.join('、')+'\n\n独立研究：\n'+state.saved.research.map(r=>(r.name||r.symbol)+' '+r.id+' '+r.status+' 截止'+r.dataThrough).join('\n')+'\n\n笔记：\n'+state.saved.notes.slice(-10).map(x=>x.symbol+' '+x.createdAt+'\n'+x.text).join('\n\n')+'\n仅为本地研究整理；价格变化不等于实际收益。'}
+
+const feeFields=[
+ ['buy','买入价（元/股）'],['sell','卖出价（基准，元/股）'],['qty','股数'],
+ ['commission','佣金（万分之几）'],['minimum','最低单边佣金（元）'],
+ ['stamp','卖出印花税（万分之几）'],['transfer','单边过户费（万分之几）']
+];
+const feeDraft={};
+let feeBaseline=null,feeScenarioPrice='';
+
+function feeScenarioResult(){
+ if(!feeScenarioPrice)return '<p class="muted">输入另一个成交价，可比较扣费后的盈亏。</p>';
+ const scenario=calculateStockFees({...feeBaseline.inputs,sell:Number(feeScenarioPrice)});
+ if(!scenario)return '<p class="warning">请填写可计算且大于 0 的情景卖出价。</p>';
+ const difference=scenario.net-feeBaseline.result.net;
+ return '<p>情景净盈亏 <b id="feeScenarioNet">'+fmt(scenario.net)+'</b> 元</p>'
+  +'<p class="muted">相对基准的盈亏变化 <b id="feeScenarioDifference">'+fmt(difference)+'</b> 元</p>';
+}
+
+function feeResults(){
+ if(!feeBaseline)return '';
+ const {inputs,result}=feeBaseline;
+ const breakEven=result.breakEven===null?'给定费率下无有限回本价':'约 '+result.breakEven.toFixed(4)+' 元/股';
+ return '<dl class="fee-summary"><div><dt>基准净盈亏</dt><dd id="feeBaseNet">'+fmt(result.net)+' 元</dd></div>'
+  +'<div><dt>理论回本卖出价</dt><dd id="feeBreakEven">'+breakEven+'</dd></div>'
+  +'<div><dt>基准总费用</dt><dd>'+fmt(result.total)+' 元</dd></div></dl>'
+  +'<p class="muted">基准按 '+esc(inputs.sell)+' 元/股成交。双边佣金 '+fmt(result.commission)
+  +' 元 · 卖出印花税 '+fmt(result.tax)+' 元 · 双边过户费 '+fmt(result.transfer)+' 元</p>'
+  +'<section class="fee-scenario" aria-labelledby="feeScenarioTitle"><h3 id="feeScenarioTitle">如果按另一个价格卖出</h3>'
+  +'<p class="muted">沿用同一买入价、股数和费率，输入你想测试的成交价，比如低于原计划的跳空成交价。</p>'
+  +'<label for="feeScenarioSell">情景卖出价（元/股）</label><input id="feeScenarioSell" type="number" min="0" step="any" inputmode="decimal" value="'+esc(feeScenarioPrice)+'">'
+  +'<div id="feeScenarioResult" aria-live="polite" aria-atomic="true">'+feeScenarioResult()+'</div></section>'
+  +'<p class="muted">按给定价格一次买入、一次全部卖出估算。遇到跌停、停牌、T+1 或流动性不足，实际可能无法按输入价格成交。</p>';
+}
+
+function feeTool(){
+ const fields=feeFields.map(([name,label])=>'<label>'+label+'<input name="'+name+'" type="number" '
+  +(name==='qty'?'min="1" step="1" inputmode="numeric" ':'min="0" step="any" inputmode="decimal" ')
+  +'value="'+esc(feeDraft[name]??'')+'" required></label>').join('');
+ return '<article class="card fee-tool"><h2>A股费用计算与卖出情景</h2>'
+  +'<p class="muted">填写真实股数和费率。某项费用确实为零时，请输入 0。</p>'
+  +'<form id="feeForm"><div class="fields">'+fields+'</div><button class="primary" type="submit">计算费用和净盈亏</button></form>'
+  +'<div id="feeResult" aria-live="polite">'+feeResults()+'</div></article>';
+}
+
 function toolContent(){
  const t=state.tool,s=state.detail||bySymbol(state.stock);
  if(t==='all')return '';
  if(t==='health')return healthPanel();
  if(t==='intraday')return '<article class="card"><h2>盘中观察</h2><p>核对已完成的分钟线、条件和过期状态。历史回放可查看每次预判的实际结果。</p><a class="primary" href="./intraday-replay.html">打开盘中观察 ↗</a></article>';
- if(t==='fees')return '<article class="card"><h2>A股费用计算</h2><p class="muted">填写实际费率，缺失不当成0；不预设个人费率。</p><form id="feeForm"><div class="fields">'+[['buy','买入价'],['sell','卖出价'],['qty','股数'],['commission','佣金（万分之几）'],['minimum','最低单边佣金'],['stamp','卖出印花税（万分之几）'],['transfer','单边过户费（万分之几）']].map(([k,l])=>'<label>'+l+'<input name="'+k+'" type="number" min="0" step="any" required></label>').join('')+'</div><button class="primary">计算费用和估算净变化</button></form><div id="feeResult"></div></article>';
+ if(t==='fees')return feeTool();
  if(t==='brief')return '<article class="card"><h2>本地研究简报</h2><pre class="brief">'+esc(brief())+'</pre>'+button('下载本地简报','data-download-brief')+'</article>';
- if(['portfolio','plans'].includes(t))return '<article class="card"><h2>投资逻辑、计划与持仓</h2><p>只记录你填写的条件和实际持仓，不生成个人仓位建议。</p>'+button('打开股票池与跟踪','data-page="library"','primary')+'</article>';
+ if(['portfolio','plans'].includes(t))return '<article class="card"><h2>投资逻辑、计划与持仓</h2><p>只记录你填写的条件和实际持仓，不生成个人仓位建议。</p>'+button('打开股票池与跟踪','data-page="library"','primary')+button('费用与卖出情景','data-tool="fees"','link')+'</article>';
  if(['trend','risk'].includes(t))return '<article class="card"><h2>'+esc(toolsList.find(x=>x[0]===t)[1])+'</h2><p class="muted">'+esc(s?(s.name+' · '+s.symbol+' · '+(s.exchange||s.company?.exchange||'交易所未提供')+' · '+(s.currency||'币种未提供')):'先选择股票。')+'</p><p class="muted">价格结构、证据、确认与失效在同一个档案中核查。公司基础字段不等于完整尽调，未验证的概率不显示。</p>'+(s?button('打开当前个股档案','data-stock="'+esc(s.symbol)+'"','primary'):'')+search()+'</article>';
  if(t==='events')return eventRadar(60)+search();
  if(['company','financial'].includes(t))return s?companyPanel(t==='financial'?'financial':'company')+search():empty('先选择研究对象','公司资料与财报关键值需要核对具体股票。')+search();
@@ -338,12 +383,36 @@ document.addEventListener('click',async event=>{
 document.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.matches('g[data-marker]')){e.preventDefault();showEvidence(e.target.dataset.marker)}});
 document.addEventListener('compositionstart',e=>{if(e.target.id==='horizonQuery')horizonComposing=true});
 document.addEventListener('compositionend',e=>{if(e.target.id==='horizonQuery'){horizonComposing=false;state.horizonQuery=e.target.value;state.horizonLimit=6;renderHorizonArea('horizonQuery')}});
-document.addEventListener('input',e=>{if(e.target.id==='horizonQuery'){state.horizonQuery=e.target.value;state.horizonLimit=6;if(!e.isComposing&&!horizonComposing)renderHorizonArea('horizonQuery');return}if(e.target.id==='searchInput'){state.search=e.target.value;$('#searchResults').innerHTML=searchResults()}if(e.target.id==='healthSearch'){state.healthQuery=e.target.value;state.healthPage=1;$('#healthResults').innerHTML=healthRows()}});
+document.addEventListener('input',e=>{
+ if(e.target.form?.id==='feeForm'){
+  feeDraft[e.target.name]=e.target.value;
+  if(feeBaseline){feeBaseline=null;$('#feeResult').replaceChildren()}
+  return;
+ }
+ if(e.target.id==='feeScenarioSell'){
+  feeScenarioPrice=e.target.value;
+  $('#feeScenarioResult').innerHTML=feeScenarioResult();
+  return;
+ }
+ if(e.target.id==='horizonQuery'){state.horizonQuery=e.target.value;state.horizonLimit=6;if(!e.isComposing&&!horizonComposing)renderHorizonArea('horizonQuery');return}if(e.target.id==='searchInput'){state.search=e.target.value;$('#searchResults').innerHTML=searchResults()}if(e.target.id==='healthSearch'){state.healthQuery=e.target.value;state.healthPage=1;$('#healthResults').innerHTML=healthRows()}});
 document.addEventListener('change',async e=>{if(['horizonMin','horizonStage','horizonWatch'].includes(e.target.id)){if(e.target.id==='horizonMin')state.horizonMinimum=Number(e.target.value);if(e.target.id==='horizonStage')state.horizonStage=e.target.value;if(e.target.id==='horizonWatch')state.horizonWatch=e.target.checked;state.horizonLimit=6;renderHorizonArea(e.target.id);return}if(e.target.id==='studyCost'){state.studyCostBps=Number(e.target.value);render();return}if(e.target.id==='studyGroup'){state.studyGroup=e.target.value;render();return}if(e.target.id==='healthReason'){state.healthReason=e.target.value;state.healthPage=1;$('#healthResults').innerHTML=healthRows();return}if(e.target.id!=='importBackup')return;const f=e.target.files?.[0];if(!f)return;if(f.size>8*1024*1024){notice('导入失败：超过8MiB，请保留原备份。',true);return}try{await change(()=>f.text().then(text=>local.importJSON(text,{mode:'merge'})),'备份已合并，原始条件没有覆盖。')}catch(error){notice('导入失败：'+error.message,true)}});
 document.addEventListener('submit',async e=>{
  if(e.target.id==='noteForm'){e.preventDefault();const text=$('#noteText').value.trim();if(!text){notice('请先填写笔记。',true);return}const r=record();await change(()=>r?local.appendEvent(r.id,{type:'note',note:text}):local.addNote(state.stock,text),'笔记已追加，原始条件未改变。');return}
  if(e.target.id==='holdingForm'){e.preventDefault();const f=new FormData(e.target),symbol=String(f.get('symbol')).trim().toUpperCase(),quantity=Number(f.get('quantity')),cost=Number(f.get('cost'));if(!/^\d{6}\.(SS|SZ)$/.test(symbol)||!Number.isInteger(quantity)||quantity<=0||!finite(cost)||cost<=0){notice('请填写正确代码、正整数股数和正成本。',true);return}await change(()=>local.setHolding({symbol,name:bySymbol(symbol)?.name||symbol,quantity,cost}),'实际持仓记录已保存，不是仓位建议。');return}
- if(e.target.id==='feeForm'){e.preventDefault();const f=new FormData(e.target),v={};for(const key of ['buy','sell','qty','commission','minimum','stamp','transfer']){const t=String(f.get(key)||'');if(!t.trim()){notice('价格和费率需明确填写，缺失不当成0。',true);return}v[key]=Number(t)}if(Object.values(v).some(x=>!finite(x)||x<0)||v.buy<=0||v.sell<=0||!Number.isInteger(v.qty)||v.qty<=0){notice('价格和股数需大于0，费率需非负。',true);return}const buy=v.buy*v.qty,sell=v.sell*v.qty,commission=Math.max(v.minimum,buy*v.commission/10000)+Math.max(v.minimum,sell*v.commission/10000),tax=sell*v.stamp/10000,transfer=(buy+sell)*v.transfer/10000;$('#feeResult').innerHTML='<p>佣金 '+fmt(commission)+' · 印花税 '+fmt(tax)+' · 过户费 '+fmt(transfer)+'</p><p><b>按填写价格估算净变化 '+fmt(sell-buy-commission-tax-transfer)+' 元</b></p><p class="muted">未模拟实际滑点、停牌、涨跌停和部分成交，不是收益承诺。</p>'}
+ if(e.target.id==='feeForm'){
+  e.preventDefault();
+  const values=new FormData(e.target),inputs={};
+  for(const [name] of feeFields){
+   const value=String(values.get(name)??'').trim();
+   feeDraft[name]=value;
+   if(!value){notice('请填写每一项价格、股数和费率。',true);return}
+   inputs[name]=Number(value);
+  }
+  const result=calculateStockFees(inputs);
+  if(!result){notice('请填写正价格、正整数股数和可计算的非负费率。',true);return}
+  feeBaseline={inputs,result};
+  $('#feeResult').innerHTML=feeResults();
+ }
 });
 try{local=createPersonalStore();saved()}catch(error){state.storeError=error.message;local={read(){throw error}}}
 refresh(false).catch(error=>{$('#app').innerHTML=empty('无法完成判断',error.message);notice('数据初始化失败，不能解释为没有机会。',true)});

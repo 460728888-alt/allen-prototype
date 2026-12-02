@@ -273,6 +273,40 @@ try{
    results.push({case:mode,passed:true});
   }finally{await context.close()}
  }
+
+ for(const [width,height]of [[1194,834],[390,844]]){
+  const sample=await open(width,height);
+  const {page,context}=sample;
+  try{
+   await choose(page);
+   await page.locator('#researchArchive [data-tool="fees"]').click();
+   await page.locator('#feeForm').waitFor();
+   const values={buy:'10',sell:'9.5',qty:'1000',commission:'3',minimum:'5',stamp:'5',transfer:'0.1'};
+   assert.equal(await page.locator('#feeForm input[name="commission"]').inputValue(),'');
+   assert.equal(await page.locator('#feeBaseNet').count(),0);
+   for(const [name,value]of Object.entries(values))await page.locator('#feeForm input[name="'+name+'"]').fill(value);
+   await page.locator('#feeForm button[type="submit"]').click();
+   assert.match(await page.locator('#feeBaseNet').innerText(),/-514\.95/);
+   assert.match(await page.locator('#feeBreakEven').innerText(),/10\.0152/);
+   await page.locator('#feeScenarioSell').fill('9');
+   assert.equal(await page.locator('#feeScenarioNet').innerText(),'-1014.69');
+   assert.equal(await page.locator('#feeScenarioDifference').innerText(),'-499.75');
+   await navigate(page,'home');
+   await navigate(page,'tools');
+   assert.equal(await page.locator('#feeForm input[name="commission"]').inputValue(),'3');
+   assert.equal(await page.locator('#feeScenarioSell').inputValue(),'9');
+   await page.locator('#feeForm input[name="transfer"]').fill('');
+   assert.equal(await page.locator('#feeBaseNet').count(),0);
+   await page.locator('#feeForm input[name="transfer"]').fill('0');
+   await page.locator('#feeForm button[type="submit"]').click();
+   assert.match(await page.locator('#feeBaseNet').innerText(),/-514\.75/);
+   assert.equal(await page.locator('#feeScenarioNet').innerText(),'-1014.50');
+   await geometry(page);
+   assert.deepEqual(sample.errors,[]);
+   assert.deepEqual(sample.remote,[]);
+   results.push({case:'stock-fee-sale-scenario',width,height,passed:true});
+  }finally{await context.close()}
+ }
  const actual=await browser.newContext({viewport:{width:1194,height:834}});try{
   const page=await actual.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));await page.goto(base+prefix,{waitUntil:'networkidle'});await page.locator('#searchInput').waitFor();await geometry(page);
   const file=path.join(output,'screens','real-published-home.jpg');await page.screenshot({path:file,type:'jpeg',quality:72,fullPage:true});assert.deepEqual(errors,[]);console.log('PERSONAL_PREVIEW_IMAGE home '+fs.readFileSync(file).toString('base64'));results.push({case:'real-data-smoke',passed:true});

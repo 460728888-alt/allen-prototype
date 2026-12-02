@@ -3,7 +3,7 @@ import {cleanOfficialFiling} from '../official-filing.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 const base='https://460728888-alt.github.io/allen-prototype/';
-const files=['index.html','personal-app.js','personal-domain.js','personal-store.js','archive-state.js','study-compare.js','study-panel.js','study-audit.json','training-review.js','training-review.json','long-training-review.js','long-training-review.json','research-domain.js','official-filing.js','research-ui.js','research-review.js','data-health.js','horizon-score.js','opportunity-index.js','horizon-ui.js','personal.css','intraday-replay.html','intraday-replay.css','intraday-replay.js','intraday-engine.js','intraday-source.js','chart-inspector.js','chart-inspector.css'];
+const files=['index.html','personal-app.js','personal-domain.js','personal-store.js','archive-state.js','study-compare.js','study-panel.js','study-audit.json','training-review.js','training-review.json','long-training-review.js','long-training-review.json','research-domain.js','official-filing.js','research-ui.js','research-review.js','data-health.js','horizon-score.js','opportunity-index.js','horizon-ui.js','personal.css','intraday-replay.html','intraday-replay.css','intraday-replay.js','intraday-engine.js','intraday-source.js','chart-inspector.js','chart-inspector.css','stock-fees.js'];
 const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const utf8=new TextDecoder('utf-8',{fatal:true});
 const root=new URL('..',import.meta.url);
