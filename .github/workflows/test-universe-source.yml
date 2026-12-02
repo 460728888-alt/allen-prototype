@@ -1,33 +1,40 @@
-name: Real universe snapshot source integration
+name: Real saved turnover recovery
 on:
   push:
     branches: ['test/universe-data-source-v1']
 permissions:
   contents: read
 jobs:
-  source:
+  retention:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-      - run: node --test universe-data.test.js
-      - name: Validate real sector membership, dimensions and daily series
-        run: |
-          node scripts/build-universe-snapshot.mjs "$RUNNER_TEMP/actual-star-map"
+      - run: |
+          curl --silent --show-error --fail --max-time 25 -o "$RUNNER_TEMP/accepted.json" 'https://raw.githubusercontent.com/460728888-alt/allen-prototype/aa97b82a64d95d11b0fd34f074800a021d86a039/data/universe/snapshot.json'
           node --input-type=module <<'JS'
-          import fs from 'node:fs';
           import assert from 'node:assert/strict';
-          const s=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/actual-star-map/snapshot.json'));
-          assert.equal(s.stocks.length,200);
-          assert.equal(s.dates.length,260);
-          const coverage=s.coverage;
-          assert.ok(coverage.industries>10);
-          const stock=s.stocks.find(r=>r.symbol==='600809.SS');
-          const partial=stock ? {symbol:stock.symbol,name:stock.name,industry:stock.industry,source:stock.industrySource.provider,markers:stock.markers,amount:stock.amount,marketCap:stock.marketCap,close:stock.close,ratio:stock.volumeRatio} : null;
-          console.log('REAL_DATA_PROBE='+JSON.stringify({coverage,indices:s.indices.map(i=>[i.symbol,i.close]),actualStudy:partial,bytes:fs.statSync(process.env.RUNNER_TEMP+'/actual-star-map/snapshot.json').size}));
+          import {readFileSync} from 'node:fs';
+          import {alignSeries} from './scripts/universe-data.mjs';
+          import {retainAmountHistory} from './scripts/universe-amount-cache.mjs';
+          const prior=JSON.parse(readFileSync(process.env.RUNNER_TEMP+'/accepted.json'));
+          const now=new Date();
+          let retained=0,current=0,withHistory=0,incorrect=0,missing=0;
+          for(const old of prior.stocks){
+            const stock=JSON.parse(readFileSync('data/stocks/'+old.symbol+'.json'));
+            const dates=prior.dates,series=alignSeries(stock,stock,dates);
+            if(!series){missing++;continue}
+            const dim={amounts:dates.map(()=>null),amount:null,amountSource:null,historyAmountSource:null,historyUnavailable:true,quoteUnavailable:true};
+            const out=retainAmountHistory({stock,series,dates,dim,prior,priorStock:old,marketAt:prior.marketGeneratedAt,now});
+            for(let i=0;i<dates.length;i++){if(dim.amounts[i]!==null&&dim.amounts[i]!==old.series.amount[i])incorrect++}
+            retained+=out.retained;
+            if(dim.amounts.slice(0,-1).some(n=>n>0))withHistory++;
+            if(dim.amount>0)current++;
+          }
+          assert.equal(missing,0);
+          assert.equal(incorrect,0);
+          assert.ok(withHistory>175 && retained>25000);
+          console.log('REAL_RECOVERY='+JSON.stringify({priorThrough:prior.dataThrough,sourceAt:prior.generatedAt,retained,current,withHistory,incorrect}));
           JS
