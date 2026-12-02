@@ -1,0 +1,252 @@
+.stock-chart-workbench {
+ min-width:0;
+ border:1px solid #d7e1ec;
+ border-radius:12px;
+ background:#fff;
+}
+.stock-chart-toolbar {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ flex-wrap:wrap;
+ gap:7px 14px;
+ padding:9px 10px;
+ background:#f3f7fb;
+ border-bottom:1px solid #dbe5ee;
+ border-radius:11px 11px 0 0;
+}
+.stock-chart-heading {display:flex;align-items:baseline;gap:6px 9px;flex-wrap:wrap;min-width:0}
+.stock-chart-heading strong {font-size:14px;color:#183856}
+.stock-chart-window,.card .stock-chart-window {
+ margin:0;
+ font-size:12px;
+ color:#456580;
+ font-variant-numeric:tabular-nums;
+}
+.stock-chart-controls,.stock-chart-ranges,.stock-chart-navigation {
+ display:flex;
+ flex-wrap:wrap;
+ align-items:center;
+ gap:4px;
+ min-width:0;
+}
+.stock-chart-controls {gap:5px 9px}
+.stock-chart-toolbar button,.stock-chart-focus button[data-close-chart] {
+ min-width:44px;
+ min-height:44px;
+ padding:5px 9px;
+ border-radius:6px;
+ font-size:12px;
+ color:#244765;
+ border:1px solid #cfdeea;
+ background:#fff;
+}
+.stock-chart-toolbar button[aria-pressed="true"] {
+ background:#21476b;
+ border-color:#21476b;
+ color:#fff;
+}
+.stock-chart-toolbar button:disabled {opacity:.5;cursor:default}
+.stock-chart-toolbar button:focus-visible,.stock-chart-focus button[data-close-chart]:focus-visible {
+ outline:2px solid #ad712c;
+ outline-offset:2px;
+}
+.stock-chart-plot {
+ min-width:0;
+ position:relative;
+ touch-action:pan-y;
+ user-select:none;
+ -webkit-user-select:none;
+}
+.stock-chart-plot .candle-inspector svg.stock-chart-svg {
+ display:block;
+ width:100%;
+ height:auto;
+ max-height:none;
+}
+.stock-chart-plot .stock-chart-svg text,.stock-chart-inspector .stock-chart-svg text {
+ fill:#476582;
+ font-size:11.5px;
+ font-variant-numeric:tabular-nums;
+}
+.stock-chart-svg .stock-grid-line,.stock-chart-svg .stock-axis-rule {
+ vector-effect:non-scaling-stroke;
+ stroke:#e4ebf3;
+ stroke-width:1;
+}
+.stock-chart-svg .stock-grid-time {stroke:#e8eef5;stroke-dasharray:2 4}
+.stock-chart-svg .stock-axis-rule {stroke:#cddbe8}
+.stock-chart-svg .stock-volume-background {fill:#f7faff}
+.stock-chart-svg .stock-volume-title {font-weight:650;font-family:var(--allen-cjk)}
+.stock-chart-svg .stock-up {--stock-direction:#ad4850}
+.stock-chart-svg .stock-down {--stock-direction:#267b6b}
+.stock-chart-svg .stock-flat {--stock-direction:#61788d}
+.stock-chart-svg .stock-candle {fill:var(--stock-direction)}
+.stock-chart-svg .stock-candle line {
+ stroke:var(--stock-direction);
+ stroke-width:1;
+ vector-effect:non-scaling-stroke;
+}
+.stock-chart-svg .stock-candle.stock-partial rect {fill:#fff;stroke:var(--stock-direction);stroke-dasharray:2 1}
+.stock-chart-svg .stock-volume {fill:var(--stock-direction);opacity:.64}
+.stock-chart-svg .stock-last-rule,.stock-chart-svg .stock-reference {
+ stroke-width:1;
+ stroke-dasharray:4 3;
+ vector-effect:non-scaling-stroke;
+}
+.stock-chart-svg .stock-last-rule {stroke:#6785a0}
+.stock-chart-svg .stock-reference-level {stroke:#5c83ad}
+.stock-chart-svg .stock-reference-risk {stroke:#b4813f}
+.stock-chart-svg .stock-last-badge {fill:#315775}
+.stock-chart-plot .stock-chart-svg .stock-last-label {
+ fill:#fff;
+ font-weight:650;
+}
+.stock-chart-workbench .stock-ma-5 {--stock-ma:#a26920}
+.stock-chart-workbench .stock-ma-10 {--stock-ma:#296dac}
+.stock-chart-workbench .stock-ma-20 {--stock-ma:#825ba2}
+.stock-chart-svg .stock-average {
+ fill:none;
+ stroke:var(--stock-ma);
+ stroke-width:1.35;
+ vector-effect:non-scaling-stroke;
+ pointer-events:none;
+}
+.stock-chart-legend {
+ display:flex;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:4px 10px;
+ padding:5px 10px;
+ font-size:11.5px;
+ color:#456682;
+}
+.stock-chart-legend>span {display:inline-flex;align-items:center;gap:4px}
+.stock-chart-legend>span::before {content:"";display:inline-block;width:9px;height:2px;background:var(--stock-ma,#5c83ad)}
+.stock-chart-legend .stock-reference-risk::before {background:#b4813f}
+.stock-chart-svg .forecast-range {fill:#eaf1fb;stroke:#87a8c5;stroke-dasharray:3 3}
+.stock-chart-svg .forecast-mid {stroke:#496f9a;stroke-width:1.3;stroke-dasharray:4 3}
+.stock-chart-svg .stock-forecast-seam {stroke:#8cabca;stroke-dasharray:3 4}
+.stock-chart-plot .stock-chart-svg .stock-forecast-label {
+ fill:#3b638e;
+ font-family:var(--allen-cjk);
+}
+.stock-chart-svg .stock-marker {outline:none;cursor:pointer}
+.stock-chart-plot .stock-chart-svg .stock-marker .stock-marker-hit {
+ fill:transparent;
+ stroke:none;
+}
+.stock-chart-plot .stock-chart-svg .stock-marker .stock-marker-dot {
+ fill:#fff;
+ stroke:#275d8c;
+ stroke-width:1.4;
+}
+.stock-chart-plot .stock-chart-svg .stock-marker text {fill:#275d8c;font-weight:750}
+.stock-chart-plot .stock-chart-svg .stock-marker:focus-visible .stock-marker-dot {
+ stroke:#b27528;
+ stroke-width:3;
+}
+.stock-chart-inspector .candle-summary {
+ display:grid;
+ grid-template-columns:minmax(100px,auto) minmax(0,1fr);
+ align-items:center;
+ gap:4px 10px;
+ padding:5px 9px;
+ margin:0;
+ min-height:48px;
+ border:0;
+ border-top:1px solid #ebf0f6;
+ border-bottom:1px solid #ebf0f6;
+ border-radius:0;
+ background:#f8fbff;
+}
+.stock-chart-inspector .candle-quote-date {
+ color:#183d60;
+ font-size:12px;
+ font-weight:700;
+ font-variant-numeric:tabular-nums;
+}
+.stock-chart-inspector .candle-summary dl {
+ display:flex;
+ justify-content:space-between;
+ gap:4px 8px;
+ flex-wrap:wrap;
+ font-size:12px;
+}
+.stock-chart-inspector .candle-summary dl>div {display:flex;gap:2px 4px;align-items:baseline;white-space:nowrap}
+.stock-chart-inspector .candle-summary dd {color:#203e5c;font-weight:700;margin:0}
+.stock-chart-inspector .candle-axis {
+ min-height:39px;
+ margin:0;
+ border-top:0;
+}
+.stock-chart-inspector .candle-axis [data-candle-tick] {
+ color:#3f5f7e;
+ font-size:11.5px;
+ white-space:nowrap;
+ font-variant-numeric:tabular-nums;
+}
+.stock-chart-inspector .candle-axis [data-candle-date] {font-size:12px;z-index:1}
+.stock-chart-inspector [data-candle-cursor] line {stroke:#30597e;stroke-width:1;stroke-dasharray:4 3}
+.stock-chart-inspector [data-candle-price] rect {fill:#204f7d;stroke:none}
+.stock-chart-plot .stock-chart-inspector .stock-chart-svg [data-candle-price] text {
+ fill:#fff;
+ font-size:11px;
+ font-weight:700;
+}
+.stock-chart-inspector .candle-guide {
+ color:#405e79;
+ font-size:12px;
+ margin:0;
+ padding:3px 9px 8px;
+}
+.stock-chart-inspector .candle-steps button {font-size:12px}
+.stock-chart-empty {margin:0;padding:20px 12px;color:#446583}
+.stock-chart-focus {
+ color:#1d3a56;
+ position:fixed;
+ inset:0;
+ padding:14px;
+ margin:auto;
+ max-height:calc(100dvh - 18px);
+ max-width:none;
+ width:min(calc(100% - 20px),1400px);
+ overflow:auto;
+}
+.stock-chart-focus::backdrop {background:#142944a6}
+.stock-chart-focus .stock-chart-focus-header {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:10px;
+ margin-bottom:10px;
+}
+@media (max-width:580px){
+ .stock-chart-toolbar {padding:6px 7px}
+ .stock-chart-controls {width:100%}
+ .stock-chart-toolbar button {padding-inline:7px}
+ .stock-chart-inspector .candle-summary {grid-template-columns:minmax(0,1fr);gap:3px}
+ .stock-chart-inspector .candle-summary dl {justify-content:flex-start}
+ .stock-chart-inspector .candle-summary dd {font-size:11.5px}
+ .stock-chart-inspector .candle-guide {gap:3px 5px}
+ .stock-chart-focus {padding:9px}
+}
+
+#researchArchive .dossier-chart-heading {
+ display:flex;
+ justify-content:space-between;
+ align-items:flex-start;
+ flex-wrap:wrap;
+ gap:7px 12px;
+ margin:0 0 10px;
+}
+#researchArchive .dossier-chart-heading h2 {margin:0}
+.chart-periods {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.chart-periods button {min-width:44px;min-height:44px;padding:4px 9px;border-radius:6px}
+.chart-periods button[aria-pressed="true"] {background:#21476b;border-color:#21476b;color:#fff}
+.stock-chart-focus-header :is(h2,h3) {color:#173b5d;margin:0}
+.stock-chart-focus-body {min-width:0}
+@media (min-width:851px) and (max-width:1250px) {
+ #researchArchive .archive-grid {grid-template-areas:"chart chart" "evidence levels" "details risk" "details backup"}
+ #researchArchive .dossier-chart {padding:14px 16px}
+}
