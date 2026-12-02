@@ -22,9 +22,10 @@ jobs:
       - name: Unit tests and syntax checks
         run: |
           set -euo pipefail
-          git ls-files -z -- '*.js' '*.mjs' | xargs -0 -n1 node --check
+          git -c safe.directory="$PWD" ls-files -z -- '*.js' '*.mjs' | xargs -0 -n1 node --check
           node --test *.test.js
       - name: Use Chromium bundled with this runner image
+        if: ${{ !cancelled() }}
         run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
       - name: Check homepage and full star map using published data
         run: |
