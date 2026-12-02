@@ -38,3 +38,29 @@ jobs:
           node --test market-refresh-readiness.test.js
           node scripts/market-refresh-readiness.mjs
           node --test *.test.js | tail -10
+      - name: Confirm published market date and homepage readiness directly
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import {loadMarketCalendar} from './lib/market-calendar.js';
+          import {marketRefreshReadiness} from './scripts/market-refresh-readiness.mjs';
+          const files = {status:'status.json',market:'market.json',calendar:'calendar.json',opportunities:'opportunities.json',researchStatus:'research-status.json',researchIndex:'research-index.json'};
+          const base = 'https://460728888-alt.github.io/allen-prototype/data/';
+          let accepted = false;
+          for (let attempt = 0; attempt < 12; attempt++) {
+            try {
+              const stamp = Date.now();
+              const entries = await Promise.all(Object.entries(files).map(async ([key,file]) => {
+                const response = await fetch(base + file + '?market-verify=' + stamp,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+                if (!response.ok) throw Error(file + " HTTP " + response.status);
+                return [key, await response.json()];
+              }));
+              const published = Object.fromEntries(entries);
+              const readiness = marketRefreshReadiness({...published, officialCalendar:loadMarketCalendar()});
+              console.log("LIVE_HOME_DATA=" + JSON.stringify({readiness, status:published.status.state, through:published.status.dataThrough, usable:published.status.coverage?.usable, periods:Object.fromEntries(Object.entries(published.opportunities.coverage?.periods||{}).map(([id,row])=>[id,{evaluated:row.evaluated,candidates:row.candidates}]))}));
+              if (!readiness.needed) { accepted = true; break; }
+            } catch (error) { console.log('Rechecking Pages: ' + error.message); }
+            if (attempt < 11) await new Promise(resolve => setTimeout(resolve, 6000));
+          }
+          if (!accepted) process.exitCode = 1;
+          JS
