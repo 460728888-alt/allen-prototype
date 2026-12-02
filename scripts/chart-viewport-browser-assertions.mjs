@@ -64,25 +64,49 @@ export async function assertStockChartGestures(page, selector, {touch = false} =
    const pinched = await range(chart);
    assert.ok(widthOf(pinched)>=8 && widthOf(pinched)<60);
 
-   const held = await plot.evaluate((el,{left,right,y}) => {
-    const svg = el.querySelector('svg'), points = [...el.querySelectorAll('[data-candle-point]')];
-    const previous = el.querySelector('[data-candle-date]').textContent;
-    const p = svg.createSVGPoint(), m = svg.getScreenCTM();
-    const candidate = ["0.55","0.72","0.38"].map(Number).map(part => {
-     const x = left + (right-left)*part;
-     const nearest = points.reduce((best,node) => {
-      p.x = Number(node.dataset.x);
-      const d = Math.abs(p.matrixTransform(m).x-x);
-      return d < best.d ? {d,date:node.dataset.dateLabel} : best;
-     },{d:Infinity,date:null});
-     return {x,y,date:nearest.date};
-    });
-    return candidate.find(next => next.date && next.date !== previous);
-   },{left,right,y});
-   assert.ok(held,'long press needs a different candle from prior selection');
+   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+   await plot.scrollIntoViewIfNeeded();
+   const held = await plot.evaluate(el => {
+    const figure = el.querySelector('[data-candle-inspector]'), svg = figure.querySelector('svg');
+    const points = [...figure.querySelectorAll('[data-candle-point]')], current = figure.querySelector('[data-candle-date]').textContent;
+    const p = svg.createSVGPoint(), matrix = svg.getScreenCTM();
+    p.y = Number(figure.dataset.bottom) - 17;
+    for (const fraction of [.55,.72,.38]) {
+     const candle = points[Math.floor((points.length-1) * fraction)];
+     if (!candle || candle.dataset.dateLabel === current) continue;
+     p.x = Number(candle.dataset.x);
+     const {x,y} = p.matrixTransform(matrix), element = document.elementFromPoint(x,y);
+     if (element?.closest('svg') === svg && !element.closest('[data-marker]')) return {x,y,date:candle.dataset.dateLabel};
+    }
+    return null;
+   });
+   assert.ok(held,'long press needs a visible unselected candle after zoom settles');
+   const trace = await page.evaluateHandle(() => {
+    const entries = [], controller = new AbortController();
+    for (const type of ['pointerdown','pointerup','pointercancel','touchstart','touchend','touchcancel','contextmenu']) {
+     document.addEventListener(type,event => {
+      const element = event.target;
+      entries.push({type, pointerId:event.pointerId, pointerType:event.pointerType,
+       plot:element instanceof Element && Boolean(element.closest('.stock-chart-plot')),
+       tag:element instanceof Element ? element.tagName : null});
+     },{capture:true,signal:controller.signal});
+    }
+    return {entries,stop:() => controller.abort()};
+   });
    await dispatch('touchStart',[{id:1,x:held.x,y:held.y}]);
-   await page.waitForFunction(({selector,date})=>document.querySelector(selector+' [data-candle-date]')?.textContent===date,
-    {selector,date:held.date},{timeout:3000});
+   try {
+    await page.waitForFunction(({selector,date}) => {
+     const label = document.querySelector(selector+' [data-candle-date]');
+     return label && !label.hidden && label.textContent===date;
+    },{selector,date:held.date},{timeout:3000});
+   } catch (error) {
+    const entries = await trace.evaluate(record => record.entries);
+    const actual = await chart.locator('[data-candle-date]').evaluate(label => ({date:label.textContent,hidden:label.hidden}));
+    throw Error('Held candle mismatch '+JSON.stringify({expected:held, actual, entries}),{cause:error});
+   } finally {
+    await trace.evaluate(record => record.stop());
+    await trace.dispose();
+   }
    await dispatch('touchEnd',[]);
    const cursor = chart.locator('[data-candle-cursor]');
    assert.equal(await cursor.getAttribute('visibility'),'visible');
