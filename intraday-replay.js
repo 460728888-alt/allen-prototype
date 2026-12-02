@@ -55,7 +55,7 @@ function showCase(p,latest,events){
   return '<span class="state'+(replaced?' updated':'')+'">'+label+'</span>'+
     '<dl class="conditions"><dt>原判断时间</dt><dd>'+minute(p.cutoff)+'</dd><dt>到期时间</dt><dd>'+minute(p.expiresAt)+
     '</dd><dt>五分钟方向</dt><dd>'+dir[p.direction]+'</dd><dt>到期价格区间</dt><dd>'+money(p.range[0])+'–'+money(p.range[1])+
-    '</dd><dt>买入观察</dt><dd>'+trigger+'</dd><dt>卖出复核</dt><dd>完整收盘跌破 '+money(p.reviewBelow)+'</dd></dl>'+
+    '</dd><dt>上方观察价</dt><dd>'+trigger+'</dd><dt>下方复核价</dt><dd>完整收盘跌破 '+money(p.reviewBelow)+'</dd></dl>'+
     '<p class="note">实验规则以最近价差与波动计算，尚未验证为交易策略。触及条件时先复核行情和持仓。</p>';
 }
 function render(){
@@ -112,7 +112,7 @@ const statusText={calendar_unknown:'交易日历未核验，已暂停盘中判�
   source_regression:'行情时间倒退，已保留上一份行情并暂停条件判断。',
   discontinuous:'本时段连续分钟不足，暂时无法判断。',revision:'来源修订了已见分钟，先暂停价格条件。',observed:'行情已核验，等待新的完整分钟线。'};
 const emptyConditions='<p class="muted">当前无可核验的观察条件。</p>';
-const live={timer:null, controller:null, seq:0, calendar:null, symbol:null, bars:[], seen:new Map(), corrected:new Set()};
+const live={timer:null, controller:null, seq:0, calendar:null, symbol:null, finalBarRequested:null, bars:[], seen:new Map(), corrected:new Set()};
 function drawLive(mkt){
   const latest=live.bars.at(-1);
   const code=live.symbol?.slice(0,6);
@@ -126,9 +126,9 @@ function drawLive(mkt){
     else if(!levels)state='discontinuous';
   }
   byId('liveMessage').textContent=statusText[state]+(latest?(mkt.canJudge?' 行情时间 ':' 最后保留的行情时间 ')+minute(latest.end)+'。':'');
-  byId('liveConditions').innerHTML=levels?'<dl class="conditions"><dt>买入观察</dt><dd>'+
+  byId('liveConditions').innerHTML=levels?'<dl class="conditions"><dt>上方观察价</dt><dd>'+
     (levels.confirmTouched?'本次完整收盘已站上 '+money(levels.confirmAbove):'等待完整收盘站上 '+money(levels.confirmAbove))+
-    '</dd><dt>卖出复核</dt><dd>'+(levels.reviewTouched?'本次完整收盘已跌破 '+money(levels.reviewBelow):'完整收盘跌破 '+money(levels.reviewBelow)+' 时复核')+
+    '</dd><dt>下方复核价</dt><dd>'+(levels.reviewTouched?'本次完整收盘已跌破 '+money(levels.reviewBelow):'完整收盘跌破 '+money(levels.reviewBelow)+' 时复核')+
     '</dd></dl><p class="live-quiet">观察价和复核价分别为之前 20 根完整分钟线的最高和最低。条件触及后需核对可成交性。</p>':emptyConditions;
 }
 function stopLive(message){
@@ -139,10 +139,15 @@ function stopLive(message){
   if(message){byId('liveMessage').textContent=message;byId('liveConditions').innerHTML=emptyConditions}
 }
 async function refreshLive(force=false){
-  if(live.controller||!live.symbol||document.hidden||byId('liveMode').hidden)return;
-  const now=Date.now(), latest=live.bars.at(-1);
+  if(!live.symbol||document.hidden||byId('liveMode').hidden)return;
+  const now=Date.now(),latest=live.bars.at(-1);
   const phase=minuteFeedStatus({now,calendar:live.calendar,latest});
-  if(!force&&['outside_session','calendar_unknown'].includes(phase.state)){drawLive(phase);return}
+  const stopped=['outside_session','calendar_unknown'].includes(phase.state);
+  const finalBar=phase.finalBarEnd;
+  const fetchFinal=finalBar&&now>=finalBar+3000&&latest?.end!==finalBar&&live.finalBarRequested!==finalBar;
+  if(stopped||phase.state==='delayed'||live.controller&&!phase.canJudge)drawLive(phase);
+  if(live.controller||stopped&&!force&&!fetchFinal)return;
+  if(fetchFinal)live.finalBarRequested=finalBar;
   const seq=live.seq,controller=new AbortController();live.controller=controller;
   const timeout=setTimeout(()=>controller.abort(),7000);
   try{
@@ -182,7 +187,7 @@ byId('liveForm').addEventListener('submit',async e=>{
   if(!/^[036]\d{5}$/.test(code)){byId('liveMessage').textContent='请输入 6 位沪深 A 股股票代码。';return}
   stopLive();
   const seq=live.seq;
-  live.symbol=code+(code.startsWith('6')?'.SS':'.SZ');clearCandleSelection('live:'+live.symbol);live.bars=[];live.seen=new Map();live.corrected=new Set();
+  live.symbol=code+(code.startsWith('6')?'.SS':'.SZ');clearCandleSelection('live:'+live.symbol);live.finalBarRequested=null;live.bars=[];live.seen=new Map();live.corrected=new Set();
   byId('liveStart').disabled=true;byId('liveStop').disabled=false;
   drawLive({state:'insufficient',canJudge:false});
   byId('liveMessage').textContent='正在读取 '+code+' 的交易日历与分钟行情。';

@@ -43,6 +43,13 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/build-opportunities.mjs 2>&1 | tee test-logs/opportunities.log
+      - name: Register current public research and resolve mature observations
+        id: forward
+        if: steps.market.outcome == 'success' && steps.opportunities.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          node scripts/build-forward-study.mjs 2>&1 | tee test-logs/forward-study.log
       - name: Commit public files only
         id: commit
         run: |
@@ -68,7 +75,7 @@ jobs:
             const result = await github.rest.repos.requestPagesBuild(context.repo);
             core.info('Pages build requested: HTTP '+result.status+'. Publication is pending.');
       - name: Report acquisition failure
-        if: steps.market.outcome != 'success' || steps.research.outcome != 'success' || steps.opportunities.outcome != 'success'
+        if: steps.market.outcome != 'success' || steps.research.outcome != 'success' || steps.opportunities.outcome != 'success' || steps.forward.outcome == 'failure'
         run: |
           echo "Acquisition failed; old data is not a new signal."
           exit 1

@@ -15,9 +15,10 @@ import {renderResearchPanel} from './research-ui.js';
 import {buildStudyView} from './study-compare.js';
 import {renderStudyPanel,renderBenchmarkCard} from './study-panel.js';
 import {calculateStockFees} from './stock-fees.js';
+import {renderForwardScoreStudy} from './forward-study-ui.js';
 const $=s=>document.querySelector(s),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const finite=x=>typeof x==='number'&&Number.isFinite(x),fmt=x=>finite(x)?x.toFixed(2):'未核验',pct=x=>finite(x)?(x*100).toFixed(2)+'%':'未核验',n=x=>Number.isInteger(x)?String(x):'未核验';
-const state={page:'home',stock:null,recordId:null,later:false,detail:null,researchCache:new Map(),researchCurrent:null,researchIndex:null,researchStatus:null,researchLoading:false,researchError:null,market:{stocks:[]},status:null,calendar:null,assessment:null,study:null,studyAudit:null,trainingReview:null,longReview:null,opportunityIndex:null,candidateAudit:null,horizon:'short',horizonMinimum:70,horizonStage:'all',horizonWatch:false,horizonQuery:'',horizonLimit:6,horizonDue:null,studyCostBps:30,studyGroup:'legacy_observation',search:'',healthQuery:'',healthReason:'',healthPage:1,tool:'all',epoch:0,selection:0,saved:{watchlist:[],research:[],notes:[],portfolio:[],riskBudget:null},storeError:null};
+const state={page:'home',stock:null,recordId:null,later:false,detail:null,researchCache:new Map(),researchCurrent:null,researchIndex:null,researchStatus:null,researchLoading:false,researchError:null,market:{stocks:[]},status:null,calendar:null,assessment:null,study:null,studyAudit:null,trainingReview:null,longReview:null,opportunityIndex:null,candidateAudit:null,forwardStudy:null,horizon:'short',horizonMinimum:70,horizonStage:'all',horizonWatch:false,horizonQuery:'',horizonLimit:6,horizonDue:null,studyCostBps:30,studyGroup:'legacy_observation',search:'',healthQuery:'',healthReason:'',healthPage:1,tool:'all',epoch:0,selection:0,saved:{watchlist:[],research:[],notes:[],portfolio:[],riskBudget:null},storeError:null};
 let local,horizonComposing=false;
 const detailReader=createStockDetailReader(readJSON);
 const button=(text,attrs='',cls='')=>'<button class="'+cls+'" '+attrs+'>'+esc(text)+'</button>';
@@ -265,6 +266,7 @@ function library(){
 function validation(){
  return '<section class="hero"><div><div class="eyebrow">VALIDATION / FAIR COMPARISON</div><h1>用同条件结果检验上涨机会。</h1><p>补齐已有五日研究的成本、同日对照和季度检验。事后重建不代表当时预测，高正比例不代表稳定赚钱。</p></div><div class="conditions"><p>对标 Zacks Rank 的公开验证方式；市场、周期和成本不同，当前不能声称预测超过它。</p><p>模型与正式策略仍待验证，不生成未经支持的概率。</p></div></section>'+
  '<article class="card compact"><h2>原研究的独立复算</h2><p>已取得原冻结文件并核对校验值。6,944 条共同样本和 50,858 条扩展样本的概率误差与原报告一致。现有结果不足以选出稳定领先的模型，最终测试待开展。</p><a href="https://github.com/460728888-alt/allen-prototype/actions/runs/46781107377" target="_blank" rel="noopener noreferrer">查看复算证据 ↗</a></article>'+
+ renderForwardScoreStudy(state.forwardStudy)+
  '<article class="card compact" id="horizonEvidence"><h2>短、中、长期实测</h2><p class="muted">2025 年 32 股开发样本，次日开盘入场，按来回 0.30% 的成本情景计算。</p><ul><li><b>短期。</b>5 日四条件比同日对照高 0.47 个百分点。加缩量回踩确认后，信号从 588 减至 100，同日差约 0.01 个百分点。</li><li><b>中期。</b>现行 70 分门槛在 20、40、60 日均落后于同日对照，暂用于研究排序。</li><li><b>长期。</b>120 日价格条件只有 9 条可评，历史当时可得的财报仍待补齐。</li></ul><a href="https://github.com/460728888-alt/allen-prototype/actions/runs/46785381371" target="_blank" rel="noopener noreferrer">查看各周期实测 ↗</a></article>'+
  renderLongReview(state.longReview)+renderTrainingReview(state.trainingReview)+renderStudyPanel(state.study,{costBps:state.studyCostBps,groupId:state.studyGroup,audit:state.studyAudit})+renderBenchmarkCard()+banner();
 }
@@ -349,11 +351,12 @@ async function open(symbol,id=null){
  ]);
 }
 async function refresh(announce=true){
- const epoch=++state.epoch,r=await Promise.allSettled(['data/status.json','data/market.json','data/calendar.json','data/history-study.json','data/research-index.json','data/research-status.json','study-audit.json','training-review.json','long-training-review.json','data/opportunities.json'].map(readJSON));if(epoch!==state.epoch)return;
+ const epoch=++state.epoch,r=await Promise.allSettled(['data/status.json','data/market.json','data/calendar.json','data/history-study.json','data/research-index.json','data/research-status.json','study-audit.json','training-review.json','long-training-review.json','data/opportunities.json','data/forward-study.json'].map(readJSON));if(epoch!==state.epoch)return;
  state.status=r[0].status==='fulfilled'?r[0].value:{state:'failed',message:r[0].reason.message,coverage:{},failures:[{message:r[0].reason.message}]};
  state.market=r[1].status==='fulfilled'&&Array.isArray(r[1].value?.stocks)?r[1].value:{stocks:[]};state.market.stocks=state.market.stocks.map(norm);
  if(r[1].status==='rejected')state.status={...state.status,state:'failed',message:'股票文件无法读取，无法完成判断'};
  state.calendar=r[2].status==='fulfilled'?r[2].value:null;state.study=r[3].status==='fulfilled'?r[3].value:null;state.studyAudit=r[6].status==='fulfilled'&&r[6].value?.schema===1?r[6].value:null;state.trainingReview=r[7].status==='fulfilled'?r[7].value:null;state.longReview=r[8].status==='fulfilled'?r[8].value:null;state.opportunityIndex=r[9].status==='fulfilled'?r[9].value:null;
+ state.forwardStudy=r[10].status==='fulfilled'?r[10].value:null;
  const reviewed=reviewPublishedQuotes(state.status,state.market);
  const priceCheck=applyCandidatePriceAudit(reviewed.status,reviewed.market,state.opportunityIndex,new Date());
  state.status=priceCheck.status;state.market=priceCheck.market;state.candidateAudit=priceCheck.audit;

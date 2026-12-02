@@ -329,6 +329,7 @@ try{
   assert.match(await page.locator('#candidatePriceAudit').innerText(),/样本 2 只.*一致 1.*不一致 1/s);
   await navigate(page,'validation');
   assert.match(await page.locator('#horizonEvidence').innerText(),/中期.*20、40、60.*长期.*120/s);
+  assert.match(await page.locator('#forwardScoreStudy').innerText(),/等下一次有效的收盘数据/);
   assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
   results.push({case:'independent-price-integrity-and-study',passed:true});
  }finally{await sample.context.close()}
