@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#091522">
+  <meta name="robots" content="noindex,nofollow">
+  <title>A股星图 · Allen 机会演化研究台</title>
+  <link rel="stylesheet" href="./universe.css">
+</head>
+<body>
+<main id="universe" data-state="loading" data-mode="network">
+  <header class="mast">
+    <a class="brand" href="./" aria-label="返回 Allen 机会首页"><b>Allen</b><span>机会演化研究台</span></a>
+    <a class="home-link" href="./">返回机会首页 <span aria-hidden="true">↗</span></a>
+  </header>
+  <section class="titlebar" aria-labelledby="pageTitle">
+    <div><h1 id="pageTitle">A股星图 <span>A-Share Universe</span></h1><p id="universeSummary">正在读取已发布的市场样本</p></div>
+    <div class="search-wrap"><label class="sr" for="universeSearch">搜索股票名称或代码</label>
+      <input id="universeSearch" type="search" placeholder="搜索股票名称或代码" autocomplete="off" disabled aria-controls="universeResults">
+      <div id="universeResults" class="search-results" hidden></div></div>
+  </section>
+  <section class="market-line" aria-label="数据状态与指数">
+    <div id="universeStatus" role="status">正在核对行情、关系和交易日期</div><div id="universeIndices"></div>
+  </section>
+  <section id="universeError" class="error" hidden><h2>星图暂时无法读取</h2><p></p><button id="universeRetry" type="button">重新读取</button></section>
+  <div id="universeWorkspace" class="workspace" hidden>
+    <details class="filter-panel panel" id="universeFilters" open>
+      <summary>筛选星图</summary>
+      <div class="filter-body">
+        <label for="universeSector">行业星系</label><select id="universeSector"><option value="">全部行业</option></select>
+        <label for="universeConcept">市场概念</label><select id="universeConcept"><option value="">全部概念</option></select>
+        <small id="conceptCoverage" class="dim"></small>
+        <label for="universeDirection">涨跌方向</label>
+        <select id="universeDirection"><option value="all">全部方向</option><option value="up">上涨</option><option value="down">下跌</option><option value="flat">平盘</option></select>
+        <label for="universeSize">星球大小</label><select id="universeSize"><option value="amount">成交额</option><option value="marketCap">总市值</option></select>
+        <label for="universeRadar">机会雷达</label>
+        <select id="universeRadar"><option value="all">全部股票</option><option value="any">量价组合符合观察</option>
+          <option value="priorTrend">前置上涨</option><option value="pullback">正常回调</option><option value="volumeDry">回调缩量</option><option value="compression">波动收窄</option><option value="breakout">放量触发</option></select>
+        <fieldset id="universeRelations"><legend>关系图层</legend></fieldset>
+        <button id="universeReset" class="flat" type="button">清除筛选</button>
+      </div>
+    </details>
+    <section class="map-column">
+      <section class="chart-panel panel" aria-label="市场星图">
+        <div class="map-bar"><nav class="tabs" aria-label="星图视图">
+          <button type="button" data-mode="network" aria-pressed="true">关系网络</button>
+          <button type="button" data-mode="rotation" aria-pressed="false">板块轮动</button>
+          <button type="button" data-mode="events" aria-pressed="false">新闻冲击波</button>
+        </nav><button id="universeFullscreen" aria-pressed="false" type="button">全屏</button></div>
+        <div id="universeStage" class="stage">
+          <canvas id="universeCanvas" tabindex="0" aria-label="可缩放的A股关系星图，可用股票搜索或行业列表进行同样的选择。">可用股票搜索、行业筛选和下方证券列表研究相同数据。</canvas>
+          <div class="map-key"><b id="universeViewLabel">行业全景</b><span id="universeVisible"></span></div>
+          <div id="graphEmpty" role="status" hidden></div>
+          <div class="zoom-tools" aria-label="星图视角">
+            <button type="button" data-zoom="in" aria-label="放大星图">＋</button><button type="button" data-zoom="out" aria-label="缩小星图">−</button>
+            <button type="button" data-zoom="links" hidden aria-label="同屏查看关联股票">看连线</button><button type="button" data-zoom="home" aria-label="回到全景">全景</button>
+          </div>
+        </div>
+        <div class="map-legend"><span class="up">▲ 涨</span><span class="down">▼ 跌</span><span>● 平盘</span><span>○ 未知</span><span>辉光 · 异常量</span><span>◇ 研究条件</span></div>
+        <p id="universeScale" class="map-note"></p>
+        <details class="map-list"><summary>可见股票 <span id="universeListCount"></span></summary><div id="universeList"></div></details>
+      </section>
+    <section class="timeline panel" aria-label="历史市场回放">
+      <div class="time-head"><h2>市场回放</h2><strong id="universeDateLabel"></strong>
+        <button id="universeLatest" type="button">回到最新</button></div>
+      <div class="time-controls"><button id="universePlay" type="button" aria-pressed="false">播放</button>
+        <input id="universeDate" aria-label="选择已发布交易日期" type="range" min="0" max="0" value="0">
+        <select id="universeSpeed" aria-label="回放速度"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+      <div class="time-caption"><span id="universeFirstDate"></span><span id="universeReplayNote"></span><span id="universeLastDate"></span></div>
+    </section>
+      <section id="universeLayers" class="panel layers" hidden aria-live="polite"></section>
+    </section>
+    <aside id="universeInspector" class="panel inspector" aria-label="股票关系与证据"></aside>
+
+  </div>
+  <p id="universeAnnounce" class="sr" role="status" aria-live="polite"></p>
+  <noscript><p>请启用 JavaScript 以查看星图。</p></noscript>
+</main>
+<script type="module" src="./universe-app.js"></script>
+</body></html>

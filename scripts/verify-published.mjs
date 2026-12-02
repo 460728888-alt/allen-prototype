@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 const base='https://460728888-alt.github.io/allen-prototype/';
 const files=['index.html','personal-app.js','personal-domain.js','personal-store.js','archive-state.js','stock-fees.js','forward-study-ui.js','study-compare.js','study-panel.js','study-audit.json','training-review.js','training-review.json','long-training-review.js','long-training-review.json','research-domain.js','official-filing.js','research-ui.js','research-review.js','data-health.js','source-integrity-review.js','candidate-price-review.js','horizon-score.js','opportunity-index.js','horizon-ui.js','decision-summary.js','buy-reminders.js','buy-reminder-feed.js','buy-reminder-ui.js','live-news.js','personal.css','home-layout.css','opportunity-map-layout.css','intraday-replay.html','intraday-replay.css','intraday-replay.js','intraday-engine.js','intraday-source.js','chart-inspector.js','chart-inspector.css','stock-chart.js','stock-chart.css','chart-viewport.js','chart-periods.js'];
+files.push('universe.html','universe.css','universe-app.js','universe-graph.js','universe-relations.js','universe-layers.js','universe-publication.js','research-visuals.js');
 const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const utf8=new TextDecoder('utf-8',{fatal:true});
 const root=new URL('..',import.meta.url);
@@ -22,11 +23,22 @@ for(let attempt=0;attempt<18;attempt++){
    if(utf8.decode(published).includes('\uFFFD'))throw Error(file+' contains an invalid display character');
   }
   const load=async file=>{const r=await fetch(base+file+'?verify='+Date.now(),{signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error(file+' HTTP '+r.status);return r.json()};
+  const universe=await load('data/universe/manifest.json');
+  if(universe?.version!=='universe-publication-1'||!['ok','archived'].includes(universe.state))throw Error('Published universe manifest unavailable');
+  for(const name of ['snapshot','relations']){
+   const target=base+'data/universe/'+name+'.json?v='+universe.assets?.[name]?.sha256;
+   const reply=await fetch(target,{signal:AbortSignal.timeout(20000)});
+   if(!reply.ok||hash(Buffer.from(await reply.arrayBuffer()))!==universe.assets?.[name]?.sha256)
+    throw Error('Published universe '+name+' did not match manifest');
+  }
   const status=await load('data/status.json');
   const publishedAt=Date.parse(status.generatedAt);
   if(!Number.isFinite(publishedAt)||publishedAt<committedAt||
    (publishedAt===committedAt&&status.dataThrough!==committedStatus.dataThrough))
    throw Error('Published market status is older than or differs from the checked-out batch ('+committedStatus.generatedAt+')');
+  if(universe.state==='ok'&&['ok','partial'].includes(status.state)&&
+     (universe.dataThrough!==status.dataThrough || universe.marketGeneratedAt!==status.generatedAt))
+   throw Error('Published universe and market are on different batches');
   const market=await load('data/market.json'),calendar=await load('data/calendar.json');
   if(status.schema!==1||!['ok','partial','failed','unavailable'].includes(status.state)||market.schema!==1||!Array.isArray(market.stocks)||!Array.isArray(calendar.sessions))throw Error('Published data format unavailable');
   if(['ok','partial'].includes(status.state)&&(status.generatedAt!==market.generatedAt||status.dataThrough!==market.dataThrough))throw Error('Published market and status versions differ');
