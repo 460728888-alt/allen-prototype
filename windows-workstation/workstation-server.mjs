@@ -1,0 +1,115 @@
+import { createReadStream } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createPersonalStore } from './allen-prototype/allen-prototype-main/personal-store.js';
+
+const root = fileURLToPath(new URL('./allen-prototype/allen-prototype-main/', import.meta.url));
+const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+};
+const host = '127.0.0.1';
+const port = 8765;
+const workspace = fileURLToPath(new URL('./', import.meta.url));
+const python = join(workspace, 'runtime', 'ml', 'Scripts', 'python.exe');
+const backups = join(workspace, 'workstation-private', 'browser-exports');
+let forecasting = false;
+
+async function saveBrowserBackup(request, response, client) {
+  const limit = 8 * 1024 * 1024;
+  if (request.headers.origin !== 'http://127.0.0.1:8765'
+      || request.headers['content-type'] !== 'application/json'
+      || !/^[0-9a-f-]{36}$/.test(client)) {
+    response.writeHead(403).end();
+    return;
+  }
+  const length = Number(request.headers['content-length']);
+  if (!Number.isInteger(length) || length < 1 || length > limit) {
+    response.writeHead(413).end();
+    return;
+  }
+  let payload;
+  try {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    payload = Buffer.concat(chunks).toString('utf8');
+    const validator = createPersonalStore({ storage: { getItem: () => null, setItem() {} } });
+    validator.importJSON(payload);
+  } catch {
+    response.writeHead(400).end();
+    return;
+  }
+  try {
+    await mkdir(backups, { recursive: true });
+    const target = join(backups, client + '.json');
+    const temporary = target + '.' + crypto.randomUUID() + '.tmp';
+    await writeFile(temporary, payload, { flag: 'wx' });
+    await rename(temporary, target);
+    response.writeHead(204).end();
+  } catch {
+    response.writeHead(503).end();
+  }
+}
+
+createServer(async (request, response) => {
+  response.setHeader('X-Content-Type-Options', 'nosniff');
+  response.setHeader('Cache-Control', 'no-cache');
+  if (request.headers.host !== host + ':' + port) {
+    response.writeHead(403).end();
+    return;
+  }
+  const url = new URL(request.url, 'http://127.0.0.1:8765');
+  if (url.pathname === '/workstation/browser-backup' && request.method === 'POST') {
+    await saveBrowserBackup(request, response, url.searchParams.get('client') ?? '');
+    return;
+  }
+  if (!['GET', 'HEAD'].includes(request.method)) {
+    response.writeHead(405, { Allow: 'GET, HEAD' }).end();
+    return;
+  }
+  if (url.pathname === '/workstation/chronos' && request.method === 'GET') {
+    const symbol = url.searchParams.get('symbol') ?? '';
+    const send = (status, value) => response.writeHead(status, {
+      'Content-Type': types['.json'], 'Cache-Control': 'no-store',
+    }).end(value);
+    if (!/^\d{6}\.(SS|SZ)$/.test(symbol)) return send(400, '{"error":"Invalid symbol"}');
+    if (forecasting) return send(429, '{"error":"A forecast is already running"}');
+    const stock = await stat(join(root, 'data', 'stocks', symbol + '.json')).catch(() => null);
+    if (!stock?.isFile()) return send(404, '{"error":"Daily bars unavailable"}');
+    if (forecasting) return send(429, '{"error":"A forecast is already running"}');
+    forecasting = true;
+    execFile(python, [join(workspace, 'model-smoke.py'), 'chronos', '--forecast', symbol], {
+      timeout: 60000,
+      maxBuffer: 128 * 1024,
+      env: { ...process.env, HF_HOME: join(workspace, 'runtime', 'huggingface'),
+        HF_HUB_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', OMP_NUM_THREADS: '4',
+        CHRONOS_MODEL: 'amazon/chronos-bolt-tiny', PYTHONIOENCODING: 'utf-8' },
+    }, (error, stdout) => {
+      forecasting = false;
+      if (error) send(503, '{"error":"Local forecast unavailable"}');
+      else send(200, stdout);
+    });
+    return;
+  }
+  const path = url.pathname === '/' ? '/index.html' : url.pathname;
+  const allowed = /^\/[a-z0-9-]+\.(html|css|js|json)$/i.test(path)
+    || /^\/(data|lib)(\/[a-z0-9_.-]+)+\.(js|json)$/i.test(path);
+  if (!allowed || path.split('/').some(part => part.startsWith('.'))) {
+    response.writeHead(404).end();
+    return;
+  }
+  const file = join(root, path.slice(1));
+  const info = await stat(file).catch(() => null);
+  if (!info?.isFile()) {
+    response.writeHead(404).end();
+    return;
+  }
+  response.writeHead(200, { 'Content-Type': types[extname(path)], 'Content-Length': info.size });
+  if (request.method === 'HEAD') response.end();
+  else createReadStream(file).on('error', () => response.destroy()).pipe(response);
+}).listen(port, host, () => console.log('http://' + host + ':' + port));
