@@ -9,7 +9,7 @@ import {renderLongReview} from './long-training-review.js';
 import {renderTrainingReview} from './training-review.js';
 import {createPersonalStore} from './personal-store.js';
 import {createStockDetailReader, latestResearchSnapshot} from './archive-state.js';
-import {assessData,isCurrentResearchBatch,stockQuality,isObservation,stageOf,explain,selectFocus} from './personal-domain.js';
+import {assessData,waitingForClosingData,isCurrentResearchBatch,stockQuality,isObservation,stageOf,explain,selectFocus} from './personal-domain.js';
 import {buildReviewQueue} from './research-review.js';
 import {buildDataHealth} from './data-health.js';
 import {dailySourceReview,reviewPublishedQuotes,reviewQuote} from './source-integrity-review.js';
@@ -23,7 +23,7 @@ import {renderForwardScoreStudy} from './forward-study-ui.js';
 const $=s=>document.querySelector(s),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const finite=x=>typeof x==='number'&&Number.isFinite(x),fmt=x=>finite(x)?x.toFixed(2):'未核验',pct=x=>finite(x)?(x*100).toFixed(2)+'%':'未核验',n=x=>Number.isInteger(x)?String(x):'未核验';
 const state={page:'home',stock:null,recordId:null,later:false,detail:null,researchCache:new Map(),researchCurrent:null,researchIndex:null,researchStatus:null,researchLoading:false,researchError:null,market:{stocks:[]},status:null,calendar:null,assessment:null,study:null,studyAudit:null,trainingReview:null,longReview:null,opportunityIndex:null,chartPeriod:'daily',candidateAudit:null,forwardStudy:null,horizon:'short',horizonMinimum:70,horizonStage:'all',horizonWatch:false,horizonQuery:'',horizonLimit:6,horizonDue:null,studyCostBps:30,studyGroup:'legacy_observation',search:'',healthQuery:'',healthReason:'',healthPage:1,tool:'all',epoch:0,selection:0,saved:{watchlist:[],research:[],notes:[],portfolio:[],riskBudget:null},storeError:null};
-let local,horizonComposing=false;
+let local,horizonComposing=false,marketProbeRunning=false,lastMarketProbe=-Infinity,marketReload={key:null,attempts:0,at:-Infinity};
 const detailReader=createStockDetailReader(readJSON);
 const liveNews=createLiveNews({render:updateLiveNews});
 const newsClock=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -147,13 +147,14 @@ function banner(compact=false){
  const a=state.assessment||{},c=a.coverage||state.status?.coverage||{},fail=a.batchMismatch?[]:[...(Array.isArray(state.status?.sourceFailures)?state.status.sourceFailures:[]),...(Array.isArray(state.status?.failures)?state.status.failures:[])];
  const batchAlert=state.status?.integrityReviewed?state.status.message:fail.find(f=>f.code==='repeated_open_batch')?.message;
  const quoteAlert=state.candidateAudit?.mismatch?state.status.sourceFailures?.find(f=>f.code==='independent_candidate_ohlc_mismatch')?.message:null;
- const coverage='可判断 '+n(c.usable)+'／'+n(c.poolSize)+' · 请求失败 '+n(c.failed)+' · 不足 '+n(c.insufficient)+' · 过期 '+n(c.stale);
+ const waiting=waitingForClosingData(a),title=waiting?'等待收盘行情':a.title||'数据待核验';
+ const coverage=(waiting?'上次快照可判断 ':'可判断 ')+n(c.usable)+'／'+n(c.poolSize)+' · 请求失败 '+n(c.failed)+' · 不足 '+n(c.insufficient)+' · 过期 '+n(c.stale);
  const fullCoverage='目标 '+n(c.targetRequested)+' · 股票池 '+n(c.poolSize)+' · 请求 '+n(c.requested)+' · 返回 '+n(c.returned)+' · '+coverage+' · 未请求 '+n(c.notRequested)+' · 合格候选：未判定';
- const reason=esc(a.message||state.status?.message||'')+(c.fallback?' 当前为备用样本，不是全市场覆盖。':'');
+ const reason=esc(waiting?'等 '+a.expectedThrough+' 的完整收盘行情发布后重新判断。':a.message||state.status?.message||'')+(c.fallback?' 当前为备用样本，不是全市场覆盖。':'');
  return '<section class="data-banner'+(compact?' home-data-banner':'')+'" role="status"><div class="data-banner-summary"><div class="row">'+
- '<span class="pill '+esc(a.state)+'">'+esc(a.title||'数据待核验')+'</span><b>数据截止 '+esc(a.dataThrough||state.market.dataThrough||'未知')+'</b>'+
- (!compact?'<span>应有完整日线 '+esc(a.expectedThrough||'未核验')+'</span>':'')+'</div>'+
- (compact?'<div class="home-data-actions">'+button('数据复核','data-tool="health"','home-health')+button('刷新数据','data-refresh','home-refresh')+'</div>':'')+'</div><p class="data-banner-coverage">'+(compact?coverage:fullCoverage)+
+ '<span class="pill '+esc(a.state)+'">'+esc(title)+'</span><b>数据截止 '+esc(a.dataThrough||state.market.dataThrough||'未知')+'</b>'+
+ ((!compact||waiting)?'<span>'+(waiting?'等待日期 ':'应有完整日线 ')+esc(a.expectedThrough||'未核验')+'</span>':'')+'</div>'+
+ (compact?'<div class="home-data-actions">'+button('数据复核','data-tool="health"','home-health')+button(waiting?'重新读取行情':'刷新数据','data-refresh','home-refresh')+'</div>':'')+'</div><p class="data-banner-coverage">'+(compact?coverage:fullCoverage)+
  (compact?'<span class="live-news-status" id="liveNewsStatus">'+newsStatus(liveNews.view())+'</span>':'')+'</p>'+
  ((!compact||!a.canJudge||c.fallback)?'<p>'+reason+'</p>':'')+
  (batchAlert?'<p class="warning">'+esc(batchAlert)+'</p>':'')+(quoteAlert?'<p class="warning">'+esc(quoteAlert)+'</p>':'')+
@@ -675,7 +676,46 @@ async function refresh(announce=true){
  if(epoch!==state.epoch)return;renderKeepingNote();if(announce)notice(state.assessment.canJudge?'已读取最新发布文件；不是实时扫描。':'读取完成，但'+state.assessment.title+'；不能据此判断没有机会。',!state.assessment.canJudge);
 }
 function showEvidence(key){const {view:s,visible,a,e}=archiveView();if(!s)return;$('#evidenceContent').innerHTML='<div class="eyebrow">EXPLAIN / DATE · FORMULA · SOURCE</div><h2>'+esc({pullback:'回调依据',compression:'收窄依据',breakout:'突破为什么仍待确认'}[key])+'</h2><p>数据截止 '+esc(s.dataThrough)+'</p><h3>支持证据</h3>'+e.support.map(f=>'<p><b>'+esc(f.title)+'</b><br>'+esc(f.text)+'<br><small>日期 '+esc(f.date)+'<br>计算 '+esc(f.formula)+'<br>来源 '+esc(f.source||source(s))+'</small></p>').join('')+'<h3>疑点</h3><p class="warning">'+esc(e.doubt)+'</p><h3>确认条件</h3><p>'+esc(e.confirmation)+'</p><h3>失效条件</h3><p>'+esc(e.invalidation)+'</p><small>规则解释不是AI预测，也不是收益保证。</small>';if(!$('#evidenceDialog').open)$('#evidenceDialog').showModal()}
-function recheck(){if(!state.status)return;const next=assessData(state.status,state.market,state.calendar,new Date());const horizonDay=new Date(Date.now()+8*3600000).toISOString().slice(0,10),dueChanged=horizonDay!==state.horizonDue;state.horizonDue=horizonDay;const changed=dueChanged||JSON.stringify([next.state,next.expectedThrough,next.canJudge])!==JSON.stringify([state.assessment?.state,state.assessment?.expectedThrough,state.assessment?.canJudge]);state.assessment=next;if(dueChanged){attachHorizonResearch();detailReader.clear();if(state.detail?.horizonResearch)state.detail={...state.detail,horizonResearch:currentHorizonResearch(state.detail.horizonResearch)}}if(changed){const draft=$('#noteText')?.value;render();if(typeof draft==='string'&&$('#noteText'))$('#noteText').value=draft}}
+async function probeMarketPublication(assessment){
+ const time=Date.now();
+ const indexPending=assessment.canJudge&&(state.opportunityIndex?.marketGeneratedAt!==state.market.generatedAt
+  ||state.opportunityIndex?.priceDataThrough!==assessment.expectedThrough);
+ const batchPending=assessment.batchMismatch||indexPending;
+ if(state.page!=='home'||document.visibilityState!=='visible'||marketProbeRunning||time-lastMarketProbe<60_000
+  ||(!waitingForClosingData(assessment)&&!batchPending))return;
+ marketProbeRunning=true;
+ lastMarketProbe=time;
+ const epoch=state.epoch;
+ try{
+  const fresh=await readJSON('data/status.json');
+  if(epoch!==state.epoch||state.page!=='home'||document.visibilityState!=='visible'||fresh?.schema!==1
+   ||!['ok','partial'].includes(fresh.state)||fresh.dataThrough!==assessment.expectedThrough
+   ||!Number.isFinite(Date.parse(fresh.generatedAt))||Date.parse(fresh.generatedAt)>Date.now()+5000)return;
+  const changed=fresh.generatedAt!==state.status?.generatedAt||fresh.dataThrough!==state.status?.dataThrough;
+  const key=fresh.generatedAt+'|'+fresh.dataThrough;
+  const repeat=marketReload.key===key;
+  if(!(changed||batchPending)||repeat&&(marketReload.attempts>=2||time-marketReload.at<300_000))return;
+  marketReload={key,attempts:repeat?marketReload.attempts+1:1,at:time};
+  await refresh(false);
+ }catch{
+  // Keep the published assessment until another status check succeeds.
+ }finally{marketProbeRunning=false}
+}
+function recheck(){
+ if(!state.status)return;
+ const next=assessData(state.status,state.market,state.calendar,new Date());
+ const horizonDay=new Date(Date.now()+8*3600000).toISOString().slice(0,10),dueChanged=horizonDay!==state.horizonDue;
+ state.horizonDue=horizonDay;
+ const changed=dueChanged||JSON.stringify([next.state,next.expectedThrough,next.canJudge])!==
+  JSON.stringify([state.assessment?.state,state.assessment?.expectedThrough,state.assessment?.canJudge]);
+ state.assessment=next;
+ if(dueChanged){
+  attachHorizonResearch();detailReader.clear();
+  if(state.detail?.horizonResearch)state.detail={...state.detail,horizonResearch:currentHorizonResearch(state.detail.horizonResearch)};
+ }
+ if(changed)renderKeepingNote();
+ void probeMarketPublication(next);
+}
 window.addEventListener('focus',recheck);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')recheck()});setInterval(recheck,60000);
 function download(name,text,type='application/json'){const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 async function change(fn,text){try{if(state.storeError)throw Error(state.storeError);const result=await fn();saved();render();notice(typeof text==='function'?text(result):text);return result}catch(error){notice('保存失败：'+error.message+'；没有确认保存成功，原始记录不覆盖。',true);return null}}
