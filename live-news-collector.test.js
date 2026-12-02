@@ -171,6 +171,7 @@ test('a transient outage preserves first observation separately from current act
 
 test('market notices cannot infer active halts or make ordinary titles affect the ranking', () => {
   assert.equal(classifyAnnouncement('关于公司股票交易被实施其他风险警示的公告'), 'risk');
+  assert.equal(classifyAnnouncement('关于公司股票将被终止上市的公告（香港联交所）'), 'review');
   assert.equal(classifyAnnouncement('关于公司股票可能被实施退市风险警示的公告'), 'review');
   assert.equal(classifyAnnouncement('关于撤销公司股票退市风险警示的公告'), 'review');
   assert.equal(classifyAnnouncement('关于公司股票复牌的公告'), 'review');
