@@ -36,6 +36,10 @@ export function assessData(status,market,calendar,now=new Date()){
  const partial=status.state==='partial'||coverage.fallback===true||readable.length!==items.length||['failed','stale','insufficient','notRequested'].some(k=>finite(coverage[k])&&coverage[k]>0);
  return result(partial?'partial':'ok',partial?'部分覆盖':'数据正常',partial?'仅在本次有效范围内判断；未覆盖或失败部分仍未知。':'只使用应有交易日的完整日线，不代表存在机会。',true);
 }
+export function waitingForClosingData(assessment){
+ return assessment?.state==='stale'&&assessment.canJudge===false&&validDate(assessment.dataThrough)
+  &&validDate(assessment.expectedThrough)&&assessment.dataThrough<assessment.expectedThrough;
+}
 export function stockQuality(stock,a){
  let state='insufficient',reason='有效价格或完整日线缺失，暂停判断。';
  if(!a?.canJudge){state=a?.state||'unverified';reason=a?.message||'全局数据状态未核验。'}

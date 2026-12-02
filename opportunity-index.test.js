@@ -22,6 +22,17 @@ test('all data failures close recommendations rather than fabricate no opportuni
  const v=view(index(),{assessment:{canJudge:false,state:'failed',title:'无法完成判断'}});
  assert.equal(v.state,'unavailable');assert.equal(v.rows.length,0);assert(v.overview.every(x=>x.candidateCount===null));assert.match(v.message,/无法完成判断/);
 });
+test('an older batch waits for a verified closing date without reusing last session candidates',()=>{
+ const assessment={canJudge:false,state:'stale',dataThrough:'2026-11-30',expectedThrough:'2026-12-01'};
+ const v=view(index(),{assessment});
+ assert.equal(v.state,'unavailable');
+ assert.equal(v.awaitingClose,'2026-12-01');
+ assert.deepEqual(v.rows,[]);
+ assert(v.overview.every(row=>row.candidateCount===null&&row.top===null));
+ assert.match(v.message,/2026-11-30.*2026-12-01/);
+ assert.equal(view(index(),{assessment:{...assessment,state:'failed'}}).awaitingClose,undefined);
+ assert.equal(view(index(),{assessment:{...assessment,expectedThrough:'2026-02-31'}}).awaitingClose,undefined);
+});
 test('long missing history or financials pauses only long horizon',()=>{
  assert.equal(view(index(),{horizon:'long'}).state,'insufficient');assert.equal(view().state,'ready');
  assert.equal(view().overview.find(x=>x.id==='long').candidateCount,null);

@@ -6,6 +6,8 @@ on:
     paths: ['.github/workflows/refresh-market.yml']
   schedule:
     - cron: '10 7 * * 1-5'
+    - cron: '27 7 * * 1-5'
+    - cron: '13 8 * * 1-5'
 permissions:
   contents: write
   pages: write
@@ -27,38 +29,52 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
+      - name: Check whether public data needs a refresh
+        id: policy
+        run: |
+          set -euo pipefail
+          printf 'source_commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node scripts/market-refresh-readiness.mjs
       - name: Refresh files with explicit failure status
         id: market
+        if: steps.policy.outputs.needed == 'true'
         continue-on-error: true
         run: |
           set -euo pipefail
           mkdir -p test-logs
-          node scripts/refresh-market.mjs 2>&1 | tee test-logs/market.log
+          GITHUB_SHA="${{ steps.policy.outputs.source_commit }}" node scripts/refresh-market.mjs 2>&1 | tee test-logs/market.log
       - name: Refresh independent public research context
         id: research
+        if: steps.policy.outputs.needed == 'true'
         continue-on-error: true
         run: |
           set -euo pipefail
-          node scripts/refresh-research.mjs 2>&1 | tee test-logs/research.log
+          GITHUB_SHA="${{ steps.policy.outputs.source_commit }}" node scripts/refresh-research.mjs 2>&1 | tee test-logs/research.log
       - name: Build current short, medium and long research index
         id: opportunities
+        if: steps.policy.outputs.needed == 'true'
         continue-on-error: true
         run: |
           set -euo pipefail
           node scripts/build-opportunities.mjs 2>&1 | tee test-logs/opportunities.log
       - name: Register current public research and resolve mature observations
         id: forward
-        if: steps.market.outcome == 'success' && steps.opportunities.outcome == 'success'
+        if: steps.policy.outputs.needed == 'true' && steps.market.outcome == 'success' && steps.opportunities.outcome == 'success'
         continue-on-error: true
         run: |
           set -euo pipefail
           node scripts/build-forward-study.mjs 2>&1 | tee test-logs/forward-study.log
       - name: Commit public files only
         id: commit
+        if: steps.policy.outputs.needed == 'true'
         run: |
           set -euo pipefail
           branch_tip="$(git ls-remote origin refs/heads/main | cut -f1)"
-          test "$branch_tip" = "$GITHUB_SHA"
+          test "$branch_tip" = "${{ steps.policy.outputs.source_commit }}"
           git diff --exit-code -- . ':!data'
           git add -- data
           if git diff --cached --quiet; then
@@ -78,12 +94,12 @@ jobs:
             const result = await github.rest.repos.requestPagesBuild(context.repo);
             core.info('Pages build requested: HTTP '+result.status+'. Publication is pending.');
       - name: Report acquisition failure
-        if: steps.market.outcome != 'success' || steps.research.outcome != 'success' || steps.opportunities.outcome != 'success' || steps.forward.outcome == 'failure'
+        if: steps.policy.outputs.needed == 'true' && (steps.market.outcome != 'success' || steps.research.outcome != 'success' || steps.opportunities.outcome != 'success' || steps.forward.outcome == 'failure')
         run: |
           echo "Acquisition failed; old data is not a new signal."
           exit 1
       - name: Retain source and failure evidence
-        if: always()
+        if: always() && steps.policy.outputs.needed == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: public-market-refresh-evidence

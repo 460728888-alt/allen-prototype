@@ -80,6 +80,7 @@ async function open(width,height,mode='active'){
  if(mode==='training-missing')await page.route('**/training-review.json*',route=>route.fulfill({status:503,json:{error:'synthetic-training-review-outage'}}));
  if(mode==='long-training-missing')await page.route('**/long-training-review.json*',route=>route.fulfill({status:503,json:{error:'synthetic-long-review-outage'}}));
  const f=fixture(mode);
+ f.requests={};
  f.disclosures={schema:1,source:'巨潮资讯',state:'partial',generatedAt:new Date(instant-5_000).toISOString(),
   markets:{sse:{state:'partial'},szse:{state:'partial'}},events:[]};
  await page.route(url=>url.href.startsWith(NEWS_URL+'?'),route=>f.disclosures?
@@ -87,11 +88,12 @@ async function open(width,height,mode='active'){
   route.fulfill({status:503,headers:{'access-control-allow-origin':'*'}}));
  await page.route('**/data/**',async route=>{
   const pathname=new URL(route.request().url()).pathname,key=pathname.slice(pathname.indexOf('/data/')+6);
+  f.requests[key]=(f.requests[key]||0)+1;
   if(key==='history-study.json'&&mode==='study-missing')return route.fulfill({status:503,json:{error:'synthetic-study-outage'}});
   if(key==='opportunities.json'){
    if(mode==='opportunities-missing')return route.fulfill({status:503,json:{error:'synthetic-opportunity-index-outage'}});
    const index=buildOpportunityIndex({market:f.market,status:f.status,calendar,details:Object.fromEntries(f.list.map(s=>[s.symbol,s])),researchBundles:f.researchBundles,researchIndex:f.researchIndex,asOf:new Date(instant).toISOString()});
-   if(mode==='opportunities-stale')index.marketGeneratedAt='old-version';
+   if(mode==='opportunities-stale'&&!f.recoveredOpportunityIndex)index.marketGeneratedAt='old-version';
    if(mode==='independent-price-check')index.dailyPriceCheck={schema:1,source:'Tencent',
     marketGeneratedAt:f.market.generatedAt,priceDataThrough:through,checkedAt:new Date(instant).toISOString(),
     rows:{'000001.SZ':{state:'mismatch',fields:['open'],date:through},
@@ -142,7 +144,14 @@ try{
     assert.match(text,/无法完成判断/);assert.ok(!/暂无符合.*结构观察/.test(text));
     assert.deepEqual(await page.locator('[data-period-result] strong').allInnerTexts(),['暂不判断','暂不判断','暂不判断']);
    }
-   if(mode==='stale')assert.match(text,/数据过期|过期/);
+   if(mode==='stale'){
+    const banner=page.locator('.data-banner');
+    assert.match(await banner.innerText(),/等待收盘行情/);
+    assert.match(await banner.innerText(),new RegExp('数据截止 '+dates.at(-2)));
+    assert.match(await banner.innerText(),new RegExp('等待日期 '+through));
+    assert.deepEqual(await page.locator('[data-period-result] strong').allTextContents(),Array(3).fill('等待收盘行情'));
+    assert.equal(await page.locator('[data-lead-outcome]').count(),0);
+   }
    if(mode==='empty')assert.match(text,/暂无.*研究条件|没有.*候选|数据不足/);
    if(mode==='partial'){assert.match(text,/部分|失败|覆盖/);await page.locator('summary').filter({hasText:/失败原因/}).first().click();assert.match(await page.locator('#app').innerText(),/合成请求超时/)}
    await geometry(page);await screenshot(page,'home-'+mode+'-'+width);
@@ -320,7 +329,14 @@ try{
   const sample=await open(1194,834);try{
    await choose(sample.page);const before=await sample.page.evaluate(()=>localStorage.getItem('allen.personal.v1'));
    await sample.page.evaluate(({instant,focusEvent})=>{const PreviousDate=Date;globalThis.Date=class extends PreviousDate{constructor(...args){super(...(args.length?args:[instant]))}static now(){return instant}};if(focusEvent)window.dispatchEvent(new Event('focus'))},{instant:nextInstant,focusEvent});
-   if(focusEvent){await sample.page.waitForFunction(()=>document.querySelector('[data-save-research]')?.disabled===true);await navigate(sample.page,'home');assert.match(await sample.page.locator('#app').innerText(),/数据过期|行情过期/)}
+   if(focusEvent){
+    await sample.page.waitForFunction(()=>document.querySelector('[data-save-research]')?.disabled===true);
+    await navigate(sample.page,'home');
+    const banner=await sample.page.locator('.data-banner').innerText();
+    assert.match(banner,/等待收盘行情/);
+    assert.ok(banner.includes('等待日期 '+nextThrough));
+    assert.deepEqual(await sample.page.locator('[data-period-result] strong').allTextContents(),Array(3).fill('等待收盘行情'));
+   }
    else {await sample.page.evaluate(()=>document.querySelector('[data-save-research]').click());await sample.page.locator('#notice').filter({hasText:/过期|不可判断|未保存|暂停/}).waitFor()}
    assert.equal(await sample.page.evaluate(()=>localStorage.getItem('allen.personal.v1')),before);assert.deepEqual(sample.errors,[]);assert.deepEqual(sample.remote,[]);results.push({case:focusEvent?'overnight-focus':'overnight-save-guard',passed:true});
   }finally{await sample.context.close()}
@@ -447,7 +463,10 @@ try{
   assert.match(await page.locator('#candidatePriceAudit').innerText(),/样本 2 只.*一致 1.*不一致 1/s);
   await navigate(page,'validation');
   assert.match(await page.locator('#horizonEvidence').innerText(),/中期.*20、40、60.*长期.*120/s);
-  assert.match(await page.locator('#forwardScoreStudy').innerText(),/等下一次有效的收盘数据/);
+  const ledger=JSON.parse(fs.readFileSync(path.join(root,'data/forward-study.json'),'utf8'));
+  const registry=await page.locator('#forwardScoreStudy').innerText();
+  if(ledger.batches.length)assert.ok(registry.includes('已登记 '+ledger.batches.length+' 个交易日'));
+  else assert.match(registry,/等下一次有效的收盘数据/);
   assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
   results.push({case:'independent-price-integrity-and-study',passed:true});
  }finally{await sample.context.close()}
@@ -498,6 +517,49 @@ try{
   assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
   results.push({case:'stock-chart-ipad-1024',passed:true});
  }finally{await smallerPad.context.close()}
+ const waiting=await open(1194,834,'stale');try{
+  const {page,f}=waiting;
+  const marketBefore=f.requests['market.json'];
+  const firstStatus=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/data/status.json'));
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await (await firstStatus).finished();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(f.requests['market.json'],marketBefore);
+  const initialStatus=f.requests['status.json'];
+  const next=fixture('active');
+  next.status.generatedAt=next.market.generatedAt=new Date(Date.parse(generatedAt)+30_000).toISOString();
+  Object.assign(f,next);
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.waitForLoadState('networkidle');
+  assert.equal(f.requests['status.json'],initialStatus);
+  await page.evaluate(()=>{window.__newsTestOffset=61_000;window.dispatchEvent(new Event('focus'))});
+  await page.locator('[data-period-result="short"] strong').filter({hasText:'合成样本'}).waitFor();
+  assert.equal(f.requests['market.json'],marketBefore+1);
+  assert.match(await page.locator('.data-banner').innerText(),new RegExp('数据截止 '+through));
+  assert.deepEqual(waiting.errors,[]);
+  results.push({case:'closing-market-wait-recovers-on-new-publication',passed:true});
+ }finally{await waiting.context.close()}
+ const mixed=await open(1194,834,'opportunities-stale');try{
+  const {page,f}=mixed;
+  const initial=f.requests['market.json'];
+  const reloading=['market.json','opportunities.json'].map(path=>page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/data/'+path)));
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await Promise.all((await Promise.all(reloading)).map(response=>response.finished()));
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(f.requests['market.json'],initial+1);
+  assert.match(await page.locator('#horizonResults').innerText(),/无法完成判断/);
+  f.recoveredOpportunityIndex=true;
+  const checkedStatus=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/data/status.json'));
+  await page.evaluate(()=>{window.__newsTestOffset=61_000;window.dispatchEvent(new Event('focus'))});
+  await (await checkedStatus).finished();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(f.requests['market.json'],initial+1);
+  await page.evaluate(()=>{window.__newsTestOffset=301_000;window.dispatchEvent(new Event('focus'))});
+  await page.locator('[data-period-result="short"] strong').filter({hasText:'合成样本'}).waitFor();
+  assert.equal(f.requests['market.json'],initial+2);
+  assert.deepEqual(mixed.errors,[]);
+  results.push({case:'close-batch-recovers-after-index-publishes',passed:true});
+ }finally{await mixed.context.close()}
  const actual=await browser.newContext({viewport:{width:1194,height:834}});try{
   const page=await actual.newPage(),errors=[];await page.route(url=>url.href.startsWith(NEWS_URL+'?'),route=>route.fulfill({status:503,headers:{'access-control-allow-origin':'*'}}));page.on('pageerror',error=>errors.push(error.message));await page.goto(base+prefix,{waitUntil:'networkidle'});await page.locator('#searchInput').waitFor();await geometry(page);
   await previewFold(page,'real-home-ipad');

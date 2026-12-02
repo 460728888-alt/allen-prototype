@@ -7,6 +7,9 @@ const files=['index.html','personal-app.js','personal-domain.js','personal-store
 const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const utf8=new TextDecoder('utf-8',{fatal:true});
 const root=new URL('..',import.meta.url);
+const committedStatus=JSON.parse(fs.readFileSync(new URL('data/status.json',root),'utf8'));
+const committedAt=Date.parse(committedStatus.generatedAt);
+if(!Number.isFinite(committedAt))throw Error('Committed market status has no valid generation time');
 let finalError;
 for(let attempt=0;attempt<18;attempt++){
  try{
@@ -18,7 +21,12 @@ for(let attempt=0;attempt<18;attempt++){
    if(utf8.decode(published).includes('\uFFFD'))throw Error(file+' contains an invalid display character');
   }
   const load=async file=>{const r=await fetch(base+file+'?verify='+Date.now(),{signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error(file+' HTTP '+r.status);return r.json()};
-  const status=await load('data/status.json'),market=await load('data/market.json'),calendar=await load('data/calendar.json');
+  const status=await load('data/status.json');
+  const publishedAt=Date.parse(status.generatedAt);
+  if(!Number.isFinite(publishedAt)||publishedAt<committedAt||
+   (publishedAt===committedAt&&status.dataThrough!==committedStatus.dataThrough))
+   throw Error('Published market status is older than or differs from the checked-out batch ('+committedStatus.generatedAt+')');
+  const market=await load('data/market.json'),calendar=await load('data/calendar.json');
   if(status.schema!==1||!['ok','partial','failed','unavailable'].includes(status.state)||market.schema!==1||!Array.isArray(market.stocks)||!Array.isArray(calendar.sessions))throw Error('Published data format unavailable');
   if(['ok','partial'].includes(status.state)&&(status.generatedAt!==market.generatedAt||status.dataThrough!==market.dataThrough))throw Error('Published market and status versions differ');
   const sample=market.stocks.find(s=>s.data?.state==='ok');
@@ -58,7 +66,7 @@ for(let attempt=0;attempt<18;attempt++){
   const minuteReplay=await load('data/intraday-replay.json');
   if(minuteReplay.schema!==1||minuteReplay.mode!=='historical_replay'||!Array.isArray(minuteReplay.rows)||minuteReplay.rows.length<3
    ||minuteReplay.rows.some(v=>!Array.isArray(v.bars)||v.bars.length<60||v.bars.some(b=>!validMinute(b))))throw Error('Published minute replay invalid');
-  console.log('PAGES_LIVE_STATUS='+JSON.stringify({page:base,checkedAt:new Date().toISOString(),sourceCommit:process.env.GITHUB_SHA||null,assets:files,forward:{batches:forward.batches.length,outcomes:forward.outcomes.length},minuteReplay:{stocks:minuteReplay.rows.length,collection:minuteReplay.collection},status:status.state,dataThrough:market.dataThrough,coverage:status.coverage,horizons:{state:opportunities.state,coverage:opportunities.coverage},sample:sample?.symbol||null,research:{state:researchStatus.state,counts:researchStatus.storedCounts,sample:researchSample,officialFilings:official?.states||null,filing}}));
+  console.log('PAGES_LIVE_STATUS='+JSON.stringify({page:base,checkedAt:new Date().toISOString(),sourceCommit:process.env.GITHUB_SHA||null,assets:files,forward:{batches:forward.batches.length,outcomes:forward.outcomes.length},minuteReplay:{stocks:minuteReplay.rows.length,collection:minuteReplay.collection},status:status.state,dataThrough:market.dataThrough,expectedThrough:status.expectedThrough,marketBatchAt:status.generatedAt,coverage:status.coverage,horizons:{state:opportunities.state,coverage:opportunities.coverage},sample:sample?.symbol||null,research:{state:researchStatus.state,counts:researchStatus.storedCounts,sample:researchSample,officialFilings:official?.states||null,filing}}));
   process.exit(0);
  }catch(error){finalError=error;console.log('Waiting for published files, attempt '+(attempt+1)+': '+error.message);if(attempt<17)await new Promise(resolve=>setTimeout(resolve,10000))}
 }
