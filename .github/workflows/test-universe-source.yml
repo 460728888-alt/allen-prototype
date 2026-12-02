@@ -1,4 +1,4 @@
-name: Check public sizing source fields
+name: Real universe snapshot source integration
 on:
   push:
     branches: ['test/universe-data-source-v1']
@@ -7,24 +7,27 @@ permissions:
 jobs:
   source:
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Observe two public issuers, index, money and volume units
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test universe-data.test.js
+      - name: Validate real sector membership, dimensions and daily series
         run: |
+          node scripts/build-universe-snapshot.mjs "$RUNNER_TEMP/actual-star-map"
           node --input-type=module <<'JS'
-          const today='20261202';
-          const urls={
-            qq:'https://qt.gtimg.cn/q=sh600809,sh600519,sh000001,sz399001,sz399006',
-            east:'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=1.600809&klt=101&fqt=0&beg=20261123&end='+today+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61',
-            qqk:'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600809,day,2026-11-25,2026-12-02,8,',
-            sina:'https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?num=2&sort=amount&asc=0&node=hs_a&symbol=&page=1'
-          };
-          const out=await Promise.allSettled(Object.entries(urls).map(async ([name,url])=>{
-           const r=await fetch(url,{headers:{Referer:name==='east'?'https://quote.eastmoney.com/':'https://finance.qq.com/','User-Agent':'Mozilla/5.0'},signal:AbortSignal.timeout(8000)});
-           const s=new TextDecoder(name==='qq'?'gb18030':'utf-8').decode(await r.arrayBuffer());
-           if(name==='qq')return [name,r.status,s.split(';').slice(0,4).map(l=>l.trim().split('~').slice(0,50))];
-           if(name==='qqk'){const d=JSON.parse(s);return [name,r.status,d?.data?.sh600809?.day,d?.data?.sh600809?.qt?.sh600809?.slice(27,52)];}
-           return [name,r.status,s.slice(0,2800)];
-          }));
-          console.log('SOURCE_PROBE='+JSON.stringify(out.map(x=>x.value??String(x.reason))));
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const s=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/actual-star-map/snapshot.json'));
+          assert.equal(s.stocks.length,200);
+          assert.equal(s.dates.length,260);
+          const coverage=s.coverage;
+          assert.ok(coverage.industries>10);
+          const stock=s.stocks.find(r=>r.symbol==='600809.SS');
+          const partial=stock ? {symbol:stock.symbol,name:stock.name,industry:stock.industry,source:stock.industrySource.provider,markers:stock.markers,amount:stock.amount,marketCap:stock.marketCap,close:stock.close,ratio:stock.volumeRatio} : null;
+          console.log('REAL_DATA_PROBE='+JSON.stringify({coverage,indices:s.indices.map(i=>[i.symbol,i.close]),actualStudy:partial,bytes:fs.statSync(process.env.RUNNER_TEMP+'/actual-star-map/snapshot.json').size}));
           JS
