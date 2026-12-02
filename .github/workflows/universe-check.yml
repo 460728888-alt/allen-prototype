@@ -1,0 +1,47 @@
+name: Check A-share universe
+on:
+  pull_request:
+    paths:
+      - 'universe*'
+      - 'scripts/*universe*'
+      - 'data/universe/**'
+      - 'index.html'
+      - 'personal-app.js'
+      - 'research-visuals.js'
+      - '.github/workflows/universe-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Unit tests and syntax checks
+        run: |
+          set -euo pipefail
+          git ls-files -z -- '*.js' '*.mjs' | xargs -0 -n1 node --check
+          node --test *.test.js
+      - name: Install Chromium driver
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fc-match -f '%{family}\n' ':lang=zh-cn' | grep -i 'Noto'
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+          if ! command -v google-chrome >/dev/null; then npx playwright install chromium; fi
+      - name: Verify the star map against the published sample
+        run: |
+          export CHROME_BIN="$(command -v google-chrome || true)"
+          node scripts/universe-browser-check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: universe-browser-evidence
+          path: test-results/universe
+          retention-days: 7

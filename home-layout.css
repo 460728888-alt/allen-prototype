@@ -5,7 +5,7 @@
  background:#10253f;
 }
 .shell>header nav {gap:4px}
-.shell>header nav button {
+.shell>header nav button,.shell>header nav .universe-link {
  padding:8px 11px;
  border-color:transparent;
  background:transparent;
@@ -14,7 +14,7 @@
  font-size:13px;
  border-radius:7px;
 }
-.shell>header nav button:hover,.shell>header nav button.selected {
+.shell>header nav button:hover,.shell>header nav .universe-link:hover,.shell>header nav button.selected {
  color:#fff;
  background:#244668;
 }
@@ -305,3 +305,21 @@
 .dossier-reminder>.buy-reminder-item {margin:0 0 5px}
 .dossier-reminder>small {color:#465f74;font-size:12px}
 #rollingDossierDecision>summary {min-height:44px;align-content:center;color:#24547b;font-weight:650;cursor:pointer}
+
+.shell>header nav .universe-link {display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap;line-height:1.35}
+.shell>header nav .universe-link:focus-visible {outline:2px solid #e6b964;outline-offset:2px}
+.dossier-universe-link {color:#185b77;text-underline-offset:3px}
+
+.coverage-strip {display:inline-flex;vertical-align:middle;width:3.5rem;height:.45rem;overflow:hidden;border-radius:.2rem;margin-right:.45rem;background:repeating-linear-gradient(120deg,#cad6de 0 2px,#e6ecf0 2px 4px)}
+.coverage-strip i {display:block;background:#28687f}
+.structure-price {margin:10px 0 14px;padding:10px 11px;background:#edf3f7;border-radius:6px;color:#23455f}
+.structure-price figcaption {font-size:13px;font-weight:650}
+.structure-axis {position:relative;margin:16px 2px 10px;height:2px;background:#9aaeb9}
+.structure-axis i {position:absolute;height:12px;top:-5px;border-left:2px solid #185c7c}
+.structure-axis .stop {border-left:2px dashed #945323}
+.structure-axis .close {top:-8px;height:0;width:0;transform:translateX(-50%);border:4px solid transparent;border-top:7px solid #10253f}
+.structure-key {display:flex;gap:4px 11px;flex-wrap:wrap;font-size:12px}
+
+.opportunity-map-stage-links a .stage-distribution {display:block;flex:0 0 100%;grid-column:1 / -1;width:100%;height:5px;margin-top:3px;background:#d9e3eb;border-radius:4px;overflow:hidden}
+.opportunity-map-stage-links a .stage-distribution i {display:block;height:100%;background:#28687f}
+.opportunity-map-stage-links a:has(.stage-distribution) {display:grid;grid-template-columns:1fr auto;align-content:center}

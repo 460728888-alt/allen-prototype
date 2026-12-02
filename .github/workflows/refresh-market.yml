@@ -75,9 +75,22 @@ jobs:
           set -euo pipefail
           mkdir -p test-logs
           node scripts/build-buy-reminders.mjs 2>&1 | tee test-logs/buy-reminders.log
+      - name: Publish the coherent A-share universe or keep its dated archive
+        id: universe
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          export UNIVERSE_NEWS_FILE="$RUNNER_TEMP/universe-public-news.json"
+          if ! (git fetch --depth=1 --no-tags origin refs/heads/news-feed && git show FETCH_HEAD:news.json > "$UNIVERSE_NEWS_FILE"); then
+            unset UNIVERSE_NEWS_FILE
+          fi
+          node scripts/build-universe.mjs
+      - name: Report a delayed universe
+        if: steps.universe.outcome == 'failure'
+        run: echo "::warning::A-share universe did not refresh. The existing dated archive is retained."
       - name: Commit public files only
         id: commit
-        if: steps.policy.outputs.needed == 'true' || steps.reminders.outcome == 'success'
+        if: steps.policy.outputs.needed == 'true' || steps.reminders.outcome == 'success' || steps.universe.outcome != 'skipped'
         run: |
           set -euo pipefail
           branch_tip="$(git ls-remote origin refs/heads/main | cut -f1)"
