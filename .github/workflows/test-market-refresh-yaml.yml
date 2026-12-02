@@ -1,0 +1,40 @@
+name: Verify refresh catch-up checks
+on:
+  push:
+    branches: ['test/market-refresh-catchup-check-2026-12-02']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Confirm workflow structure and shell syntax
+        run: |
+          set -euo pipefail
+          ruby -ryaml - .github/workflows/refresh-market.yml <<'RUBY'
+          workflow = YAML.load_file(ARGV[0])
+          triggers = workflow['on'] || workflow[true]
+          abort 'dispatch trigger removed' unless triggers.key?('workflow_dispatch')
+          abort 'unscoped push trigger' unless triggers['push'] == {'branches'=>['main'], 'paths'=>['.github/workflows/refresh-market.yml']}
+          abort 'unexpected schedules' unless triggers['schedule'].map { |entry| entry['cron'] } == ['10 7 * * 1-5','27 7 * * 1-5','13 8 * * 1-5']
+          scripts = workflow['jobs']['refresh']['steps'].filter_map { |step| step['run'] }
+          scripts.each do |script|
+            IO.popen(["bash", "-n"], "w") { |shell| shell.write(script.gsub(/\$\{\{[^}]+\}\}/, "unknown")) }
+            abort 'runner shell syntax failed' unless $?.success?
+          end
+          puts "Validated #{scripts.length} Bash steps, branch restriction and three schedules."
+          RUBY
+      - name: Run catch-up and project checks
+        run: |
+          set -euo pipefail
+          node --check scripts/market-refresh-readiness.mjs
+          node --test market-refresh-readiness.test.js
+          node scripts/market-refresh-readiness.mjs
+          node --test *.test.js | tail -10
