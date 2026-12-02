@@ -255,9 +255,109 @@ function archiveView(){
  return {r,current,view,later,visible,a,e:evidence?explain(evidence,a,paused?null:visible):null};
 }
 function dossier(){
- const {r,current,view:s,later,visible,a,e}=archiveView();if(!s)return title('DOSSIER / LINK EVIDENCE','先选择一只股票')+search()+empty('尚未选择研究对象','从机会卡或搜索进入研究档案。');
- const stage=stageOf(s,a,visible),l=!r&&s.data?.sourceIntegrity?.state==='quarantined'?{}:r?.original?.levels||s.levels||{},canSave=quality(current).canJudge&&Array.isArray(state.detail?.history)&&state.detail.history.length>=60;
- return '<section id="researchArchive"><div class="archive-head"><div><div class="eyebrow">'+(r?'SAVED / 原始判断不可覆盖':'PUBLISHED / 尚未建立个人研究')+'</div><h1>'+esc(s.name||s.symbol)+' <small class="stock-code">'+esc(s.symbol)+'</small></h1><p>'+esc(r?'研究编号 '+r.id:'当前发布快照')+' · 数据截止 '+esc(s.dataThrough||'未知')+'</p><p data-stock-price-audit>'+esc(candidatePriceLabel(s))+(s.priceAudit?.state==='mismatch'?' · '+esc(s.priceAudit.reason):'')+'</p>'+(r?'<p>实际保存时间 '+esc(r.createdAt)+'，不是事后重建的预测。</p>':'')+'</div>'+(r?'<div class="timebar">'+button('当时判断','data-time="original" aria-pressed="'+!later+'"')+button('后来结果','data-time="later" aria-pressed="'+!!later+'"')+'</div>':button(state.saved.watchlist.includes(s.symbol)?'已在股票池':'加入股票池','data-watch="'+esc(s.symbol)+'"'))+'</div>'+archiveScorePanel(s,!!r)+'<div class="archive-grid"><section><article class="card compact"><span class="pill '+esc(stage.id)+'">'+esc(stage.label)+'</span><h2>价格、成交量与研究标记</h2>'+chart({...s,levels:l,chartKey:'daily:'+s.symbol+':'+(r?r.id+':'+(later?'later':'original'):'current')})+'<div class="chartkeys">'+button('① 回调依据','data-marker="pullback"')+button('② 收窄依据','data-marker="compression"')+button('③ 突破为何待确认','data-marker="breakout"')+'</div><small>来源 '+esc(source(s))+' · 此快照内的提供方历史日线，未保存的判断不事后补成预测。</small>'+fetchAudit(s)+'</article><article class="card compact"><h2>支持证据与疑点</h2><div class="facts">'+e.support.map(f=>'<div class="fact"><h3>'+esc(f.title)+'</h3><p>'+esc(f.text)+'</p><small>'+esc(f.date)+' · '+esc(f.formula)+'</small></div>').join('')+'</div><p class="warning">最重要的疑点：'+esc(e.doubt)+'</p></article><article class="card compact"><h2>'+esc(later?'后来追加的记录与结果':'当时保留的判断')+'</h2><p>'+esc(e.reason)+'</p>'+(r?(later?(r.events.length?r.events.map(v=>'<div class="event"><time>'+esc(v.at||v.createdAt)+' · '+esc(v.type)+'</time><p>'+esc(v.note||v.reason||v.message||'追加了一次真实观察')+'</p></div>').join(''):'<p class="muted">尚无后来记录，不推断成功或失败。</p>'):'<p class="muted">只展示最初快照，不混入后来笔记。当前记录状态请在后来结果查看。</p>'):'<p class="muted">保存后才创建独立编号，今天看到的历史图不能冒充当时预测。</p>')+'<form id="noteForm" class="note-form"><label for="noteText">追加证据、疑点或投资逻辑</label><textarea id="noteText" maxlength="4000" placeholder="记录来源、日期、支持与反面证据；只保存在此浏览器。"></textarea><button class="primary" data-save-note type="submit">追加笔记</button></form></article>'+companyPanel()+'</section><aside><article class="card compact"><div class="eyebrow">CONDITIONAL / STRUCTURAL REFERENCE</div><h2>等待什么，何时放弃</h2><p class="muted">'+esc(e.confirmation)+'</p><p class="warning">'+esc(e.invalidation)+'</p><dl class="levels">'+[['入场参考',l.entry],['突破参考',l.breakout],['原始失效参考',l.invalidation??l.stop],['止损条件参考',l.stop],['T1结构参考',l.target1],['T1风险收益比',l.rr1],['T2参考（未启用）',l.target2]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+fmt(v)+'</dd>').join('')+'</dl><small>此前20根完整日线不含判断日。T1＋1.5配置不兼容，合格候选未判定，T2未启用；目标价不是收益承诺。</small>'+button(r?'另建一条独立研究':'保存原始研究','data-save-research '+(!canSave?'disabled':''),'primary')+'<small>'+esc(canSave?'新机会新编号，旧条件不覆盖。':'当前数据不可判断，暂停新建；旧记录保留。')+'</small></article><article class="card compact"><h3>风险预算：待设置</h3><p class="muted">暂不生成个人仓位建议。止损参考不能保证退出价格；跳空、跌停、停牌、T+1与流动性可能增加损失。</p><p class="muted">当前概率未验证，不显示。价格变化、模拟结果与真实交易收益分别保留。</p>'+button('试算卖出情景','data-tool="fees"','link')+'</article><article class="card"><h3>设备留档与备份</h3><p class="muted">本地记录不上传，不自动跨设备同步。保存失败会明确提示。</p>'+button('打开备份与跟踪','data-page="library"','link')+'</article></aside></div></section>';
+ const {r,current,view:s,later,visible,a,e}=archiveView();
+ if(!s)return title('DOSSIER / LINK EVIDENCE','先选择一只股票')+search()+empty('尚未选择研究对象','从机会卡或搜索进入研究档案。');
+
+ const stage=stageOf(s,a,visible);
+ const l=!r&&s.data?.sourceIntegrity?.state==='quarantined'?{}:r?.original?.levels||s.levels||{};
+ const canSave=quality(current).canJudge&&Array.isArray(state.detail?.history)&&state.detail.history.length>=60;
+ const auditMismatch=s.priceAudit?.state==='mismatch';
+ const through=s.dataThrough?'<time datetime="'+esc(s.dataThrough)+'">'+esc(s.dataThrough)+'</time>':'未核验';
+ const controls=r
+  ?'<div class="timebar" aria-label="档案时间">'+button('当时判断','data-time="original" aria-pressed="'+!later+'"')
+   +button('后来结果','data-time="later" aria-pressed="'+!!later+'"')+'</div>'
+  :button(state.saved.watchlist.includes(s.symbol)?'已在股票池':'加入股票池','data-watch="'+esc(s.symbol)+'"');
+ const snapshotText=r?'研究编号 '+esc(r.id)+' · 实际保存时间 '+esc(r.createdAt):'当前发布快照';
+ const titleBlock=`<div class="archive-head dossier-head">
+  <div>
+   <h1>${esc(s.name||s.symbol)} <small class="stock-code">${esc(s.symbol)}</small></h1>
+   <p>${snapshotText}</p>
+   <p data-stock-price-audit>${esc(candidatePriceLabel(s))}${auditMismatch?' · '+esc(s.priceAudit.reason):''}</p>
+  </div>
+  ${controls}
+ </div>`;
+ const decision=`<section class="dossier-brief" aria-label="决策简报">
+  <article class="dossier-status">
+   <h2>${r?(later?'后来状态':'当时状态'):'当前状态'}</h2>
+   <p class="dossier-stage">${esc(stage.label)}</p>
+   <p>${esc(e.reason)}</p>
+   <p class="dossier-cutoff">数据截止 ${through}</p>
+  </article>
+  <article class="dossier-confirm">
+   <h2>确认条件</h2>
+   <p>${esc(e.confirmation)}</p>
+  </article>
+  <article class="dossier-invalidate">
+   <h2>失效条件</h2>
+   <p>${esc(e.invalidation)}</p>
+  </article>
+ </section>`;
+ const chartKey='daily:'+s.symbol+':'+(r?r.id+':'+(later?'later':'original'):'current');
+ const priceChart=`<article class="card compact dossier-chart">
+  <span class="pill ${esc(stage.id)}">${esc(stage.label)}</span>
+  <h2>价格、成交量与研究标记</h2>
+  ${chart({...s,levels:l,chartKey})}
+  <div class="chartkeys">${button('① 回调依据','data-marker="pullback"')}${button('② 收窄依据','data-marker="compression"')}${button('③ 突破为何待确认','data-marker="breakout"')}</div>
+  <small>来源 ${esc(source(s))} · 此快照内的提供方历史日线，未保存的判断不事后补成预测。</small>
+  ${fetchAudit(s)}
+ </article>`;
+ const facts=e.support.map(f=>`<div class="fact"><h3>${esc(f.title)}</h3><p>${esc(f.text)}</p><small>${esc(f.date)} · ${esc(f.formula)}</small></div>`).join('');
+ const evidence=`<article class="card compact dossier-evidence">
+  <h2>支持证据与疑点</h2>
+  <div class="facts">${facts}</div>
+  <p class="warning">最重要的疑点：${esc(e.doubt)}</p>
+ </article>`;
+ const levelRows=[
+  ['入场参考',l.entry],['突破参考',l.breakout],['原始失效参考',l.invalidation??l.stop],
+  ['止损条件参考',l.stop],['T1结构参考',l.target1],['T1风险收益比',l.rr1],['T2参考（未启用）',l.target2]
+ ].map(([label,value])=>`<dt>${label}</dt><dd>${fmt(value)}</dd>`).join('');
+ const levels=`<article class="card compact dossier-levels">
+  <h2>关键价位</h2>
+  <dl class="levels">${levelRows}</dl>
+  <small>此前20根完整日线不含判断日。T1＋1.5配置不兼容，合格候选未判定，T2未启用；目标价不是收益承诺。</small>
+  ${button(r?'另建一条独立研究':'保存原始研究','data-save-research '+(!canSave?'disabled':''),'primary')}
+  <small>${canSave?'新机会新编号，旧条件不覆盖。':'当前数据不可判断，暂停新建；旧记录保留。'}</small>
+ </article>`;
+ const timeline=r&&later&&r.events.length?r.events.map(v=>`<div class="event">
+  <time>${esc(v.at||v.createdAt)} · ${esc(v.type)}</time>
+  <p>${esc(v.note||v.reason||v.message||'追加了一次真实观察')}</p>
+ </div>`).join(''):'';
+ const archiveNote=!r?'保存后才创建独立编号，今天看到的历史图不能冒充当时预测。'
+  :later?'尚无后来记录，不推断成功或失败。':'只展示最初快照，不混入后来笔记。当前记录状态请在后来结果查看。';
+ const researchLog=`<article class="card compact dossier-log">
+  <h2>${later?'后来追加的记录与结果':'当时保留的判断'}</h2>
+  ${timeline||'<p class="muted">'+archiveNote+'</p>'}
+  <form id="noteForm" class="note-form">
+   <label for="noteText">追加证据、疑点或投资逻辑</label>
+   <textarea id="noteText" maxlength="4000" placeholder="记录来源、日期、支持与反面证据；只保存在此浏览器。"></textarea>
+   <button class="primary" data-save-note type="submit">追加笔记</button>
+  </form>
+ </article>`;
+ return `<section id="researchArchive">
+  ${titleBlock}
+  ${decision}
+  <div class="archive-grid">
+   <section class="dossier-chart-column">${priceChart}</section>
+   <aside class="dossier-level-column">${levels}</aside>
+   ${evidence}
+   <article class="card compact dossier-risk">
+    <h3>风险预算：待设置</h3>
+    <p class="muted">暂不生成个人仓位建议。止损参考不能保证退出价格；跳空、跌停、停牌、T+1与流动性可能增加损失。</p>
+    <p class="muted">当前概率未验证，不显示。价格变化、模拟结果与真实交易收益分别保留。</p>
+    ${button('试算卖出情景','data-tool="fees"','link')}
+   </article>
+   <div class="dossier-details">
+    ${archiveScorePanel(s,!!r)}
+    ${researchLog}
+    ${companyPanel()}
+   </div>
+   <article class="card dossier-backup">
+    <h3>设备留档与备份</h3>
+    <p class="muted">本地记录只保存在当前浏览器。保存失败会明确提示。</p>
+    ${button('打开备份与跟踪','data-page="library"','link')}
+   </article>
+  </div>
+ </section>`;
 }
 function library(){
  if(state.storeError)return empty('本地记录暂不可读',state.storeError+'。原数据未清空，请保留网站数据。');
