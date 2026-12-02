@@ -16,14 +16,15 @@ function Invoke-Build([string]$Script, [string[]]$Arguments = @()) {
     if ($LASTEXITCODE) { throw "$Script failed with exit code $LASTEXITCODE. See $log." }
 }
 
-Set-Location $site
+Push-Location $site
+try {
 switch ($Job) {
     'Market' {
         $calendar = (& $node --input-type=module -e "import {loadMarketCalendar} from './lib/market-calendar.js'; console.log(JSON.stringify(loadMarketCalendar()))") | ConvertFrom-Json
         if (!$calendar -or $date -lt $calendar.validFrom -or $date -gt $calendar.validThrough) {
             throw "Exchange calendar does not cover $date."
         }
-        if ($date -notin $calendar.sessions -or $china.Hour -lt 15) { return }
+        if ($date -notin $calendar.sessions -or $china.TimeOfDay -lt [TimeSpan]::FromMinutes(905)) { return }
         $ready = (& $node scripts/market-refresh-readiness.mjs) -replace '^PUBLIC_REFRESH_READINESS=', '' | ConvertFrom-Json
         $failures = @()
         if ($ready.needed) {
@@ -63,4 +64,7 @@ switch ($Job) {
         Get-FileHash -LiteralPath $archive -Algorithm SHA256 | Out-String | Set-Content -LiteralPath "$archive.sha256.txt"
         Get-Item -LiteralPath $archive | Select-Object Name,Length | Out-String | Add-Content -LiteralPath $log
     }
+}
+} finally {
+    Pop-Location
 }
