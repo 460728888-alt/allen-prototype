@@ -163,10 +163,10 @@ function banner(compact=false){
  const quoteAlert=state.candidateAudit?.mismatch?state.status.sourceFailures?.find(f=>f.code==='independent_candidate_ohlc_mismatch')?.message:null;
  const waiting=waitingForClosingData(a),title=waiting?'等待收盘行情':a.title||'数据待核验';
  const through=failed?state.status?.dataThrough:a.batchMismatch?null:a.dataThrough||state.market.dataThrough;
- const previous=failed&&state.market.dataThrough&&state.market.dataThrough!==through?state.market.dataThrough:null;
+ const previous=failed&&state.market.dataThrough&&(state.market.dataThrough!==through||state.market.generatedAt!==state.status?.generatedAt)?state.market.dataThrough:null;
  const reason=esc(waiting?'等 '+a.expectedThrough+' 的完整收盘行情发布后重新判断。':a.message||state.status?.message||'')+(c.fallback?' 当前为备用样本。':'');
  return '<section class="data-banner'+(compact?' home-data-banner':'')+'" role="status"><div class="data-banner-summary"><div class="row">'+
- '<span class="pill '+esc(a.state)+'">'+esc(title)+'</span><b>'+(failed?'本次行情截止 ':'数据截止 ')+esc(through||(failed?'未取得':'未核验'))+'</b>'+
+ '<span class="pill '+esc(a.state)+'">'+esc(title)+'</span><b>'+(failed?(through?'任务标注截止 ':'本次行情截止 '):'数据截止 ')+esc(through||(failed?'未取得':'未核验'))+'</b>'+
  ((!compact||waiting)?'<span>'+(waiting?'等待日期 ':'应有完整日线 ')+esc(a.expectedThrough||'未核验')+'</span>':'')+'</div>'+
  (compact?'<div class="home-data-actions">'+button('数据复核','data-tool="health"','home-health')+button(waiting?'重新读取行情':'刷新数据','data-refresh','home-refresh')+'</div>':'')+'</div>'+
  '<p class="data-banner-coverage">'+scope.summary+(compact?'<span class="live-news-status" id="liveNewsStatus">'+newsStatus(liveNews.view())+'</span>':'')+'</p>'+
