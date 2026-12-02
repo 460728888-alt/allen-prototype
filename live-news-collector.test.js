@@ -178,3 +178,25 @@ test('market notices cannot infer active halts or make ordinary titles affect th
   assert.equal(classifyAnnouncement('关于参股公司进入退市整理期的公告'), 'review');
   assert.equal(classifyAnnouncement('关于召开股东会的提示性公告'), 'info');
 });
+
+test('conflicting copies disqualify an individually queried issuer',async()=>{
+ const {fetchImpl}=fixture({sse:[response([sh])],szse:[response(null)],
+  '600276':[response([{...sh,announcementTitle:'更正后的不同标题'}])]});
+ const result=await collectLiveNews({fetchImpl,clock:()=>now,prioritySymbols:['600276.SS']});
+ assert.equal(result.coverage.priority['600276.SS'].state,'partial');
+ assert.equal(result.coverage.priority['600276.SS'].error,'conflicting_rows');
+});
+
+test('a verified hard risk survives a new search window and changed copy of the same official ID',async()=>{
+ const earlier=new Date(now-2*86_400_000).toISOString();
+ const old={symbol:'600276.SS',id:sh.announcementId,sourceDate:'2026-11-30',observedAt:earlier,
+  title:sh.announcementTitle,url:'https://static.cninfo.com.cn/'+sh.adjunctUrl};
+ const previous={schema:1,source:'巨潮资讯',events:[old]};
+ const {fetchImpl}=fixture({sse:[response([{...sh,announcementTitle:'关于召开股东会的公告'}])],szse:[response(null)]});
+ const repeat=async previous=>collectLiveNews({fetchImpl,clock:()=>now,previous});
+ const once=await repeat(previous), twice=await repeat(once);
+ for(const result of [once,twice]){
+  assert.equal(result.firstSeenHistory[0].kind,'risk');
+  assert.equal(result.firstSeenHistory[0].observedAt,earlier);
+ }
+});
