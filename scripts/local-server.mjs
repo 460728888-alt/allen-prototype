@@ -223,6 +223,17 @@ export async function startLocalServer({
         if (PRIVATE_ROOT_FILES.has(relative[0]) || (relative.length === 1 && extension === '.json' && !PUBLIC_JSON.has(relative[0]))) throw error('未找到公开文件。', 404);
       }
       const asset = staticFile(root, fileParts);
+      if (relative.length === 1 && relative[0] === 'index.html') {
+        const marker = '<meta name="allen-storage-mode" content="local">';
+        let html = fs.readFileSync(asset.file, 'utf8');
+        // The server, not a fallible status request, identifies this document as
+        // using computer storage. Do not write this marker into the static site.
+        if (/<head\b[^>]*>/i.test(html)) html = html.replace(/<head\b[^>]*>/i, opening => opening + marker);
+        else if (/<!doctype\b[^>]*>/i.test(html)) html = html.replace(/<!doctype\b[^>]*>/i, opening => opening + marker);
+        else html = marker + html;
+        response.writeHead(200, {'Content-Type': MIME[extension], 'Content-Length': Buffer.byteLength(html)});
+        return response.end(request.method === 'HEAD' ? undefined : html);
+      }
       response.writeHead(200, {'Content-Type': MIME[extension], 'Content-Length': asset.size});
       if (request.method === 'HEAD') return response.end();
       const stream = fs.createReadStream(asset.file);

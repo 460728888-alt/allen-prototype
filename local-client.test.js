@@ -37,6 +37,42 @@ test('static HTML or 404 probe uses the existing browser store without any uploa
  }
 });
 
+for(const failure of ['503','timeout'])test('a first local page visit with '+failure+' locks the local mode without creating browser records',async()=>{
+ const storage=memory(),browser=createPersonalStore({storage}),modeStorage=memory(),calls=[];
+ browser.addWatch('600036.SS');const before=browser.exportJSON();let openedBrowser=0;
+ const local=await connectPersonalStore({expectedLocal:true,modeStorage,browserFactory(){openedBrowser++;return browser},fetchImpl:async(url,options)=>{
+  assert.equal(modeStorage.getItem('allen.local-workstation.v1'),'local','The storage mode must be remembered before API discovery');
+  calls.push({url,options});
+  if(failure==='timeout')throw new DOMException('Synthetic timeout','TimeoutError');
+  return json({error:'Synthetic local API outage'},503);
+ }});
+ assert.equal(local.mode,'local');assert.equal(local.connection().connected,false);assert.equal(openedBrowser,0);
+ assert.throws(()=>local.read(),/无法连接/);
+ await assert.rejects(local.addWatch('000001.SZ'),error=>error.code==='local_unavailable');
+ assert.equal(browser.exportJSON(),before);assert.equal(calls.some(call=>call.options.method==='POST'),false);
+ const reloaded=await connectPersonalStore({expectedLocal:false,modeStorage,browserFactory(){throw Error('remembered local mode must not downgrade')},fetchImpl:async()=>{throw Error('offline')}});
+ assert.equal(reloaded.mode,'local');assert.equal(reloaded.connection().connected,false);
+});
+
+test('the local HTML declaration is read before discovery while callers can explicitly test a static page',async()=>{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{querySelector(selector){assert.equal(selector,'meta[name="allen-storage-mode"]');return {content:'local'}}}});
+ try{
+  const local=await connectPersonalStore({modeStorage:memory(),browserFactory(){throw Error('HTML-declared local mode must not downgrade')},fetchImpl:async()=>json({error:'offline'},503)});
+  assert.equal(local.mode,'local');assert.equal(local.connection().connected,false);
+  const browser=await connectPersonalStore({expectedLocal:false,modeStorage:memory(),browserFactory:()=>createPersonalStore({storage:memory()}),fetchImpl:async()=>new Response('<html>static</html>',{headers:{'Content-Type':'text/html'}})});
+  assert.equal(browser.mode,'browser');
+ }finally{
+  if(previous)Object.defineProperty(globalThis,'document',previous);else delete globalThis.document;
+ }
+});
+
+test('declared local mode cannot downgrade even if session storage is unavailable',async()=>{
+ const local=await connectPersonalStore({expectedLocal:true,modeStorage:{getItem(){throw Error('blocked')},setItem(){throw Error('blocked')}},browserFactory(){throw Error('must not create split storage')},fetchImpl:async()=>json({error:'offline'},503)});
+ assert.equal(local.mode,'local');assert.equal(local.connection().connected,false);
+ await assert.rejects(local.setHolding({symbol:'600036.SS',name:'合成股票',quantity:100,cost:10}),error=>error.code==='local_unavailable');
+});
+
 test('local discovery keeps browser records untouched until explicit merge',async()=>{
  const backend=server(),storage=memory(),browser=createPersonalStore({storage});browser.addWatch('600036.SS');
  let openedBrowser=0;

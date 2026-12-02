@@ -33,6 +33,39 @@ try{
   assert.match(await page.locator('#localConnection').innerText(),/电脑记录已连接/);
   return {context,page,errors,external};
  }
+ for(const failure of ['http-503','network-timeout']){
+  const context=await browser.newContext({viewport:{width:1194,height:834}});
+  try{
+   await context.addInitScript(raw=>{globalThis.__initialLocalMode=sessionStorage.getItem('allen.local-workstation.v1');localStorage.setItem('allen.personal.v1',raw)},seedStorage.raw);
+   const page=await context.newPage(),errors=[],external=[],writes=[];
+   page.on('pageerror',error=>errors.push(error.message));
+   page.on('request',request=>{
+    const url=new URL(request.url());
+    if(/^https?:$/.test(url.protocol)&&url.origin!==app.url)external.push(request.url());
+    if(url.pathname.startsWith('/api/local/')&&request.method()==='POST')writes.push(request.url());
+   });
+   await page.route('**/api/local/**',route=>failure==='http-503'?route.fulfill({status:503,json:{error:'Synthetic first-visit API outage'}}):route.abort('timedout'));
+   await page.goto(app.url,{waitUntil:'networkidle'});
+   await page.locator('#searchInput').waitFor();
+   assert.equal(await page.locator('meta[name="allen-storage-mode"]').getAttribute('content'),'local');
+   await page.locator('#localConnection').waitFor();
+   assert.match(await page.locator('#localConnection').innerText(),/电脑记录连接中断/);
+   assert.equal(await page.evaluate(()=>globalThis.__initialLocalMode),null,'The test must start without a remembered local mode');
+   assert.equal(await page.evaluate(()=>sessionStorage.getItem('allen.local-workstation.v1')),'local');
+   await page.locator('nav [data-page="library"]').click();
+   assert.match(await page.locator('#app').innerText(),/本地记录暂不可读/);
+   assert.equal(await page.locator('#holdingForm').count(),0,'An unavailable local database must not expose a browser-backed saving form');
+   assert.equal(await page.evaluate(()=>localStorage.getItem('allen.personal.v1')),seedStorage.raw);
+   assert.deepEqual(writes,[]);assert.deepEqual(app.db.read().data.watchlist,[]);
+   await page.unroute('**/api/local/**');
+   await page.locator('#localConnection [data-local-sync]').click();
+   await page.locator('#holdingForm').waitFor();
+   assert.match(await page.locator('#localConnection').innerText(),/电脑记录已连接/);
+   assert.equal(await page.evaluate(()=>localStorage.getItem('allen.personal.v1')),seedStorage.raw);
+   assert.deepEqual(app.db.read().data.watchlist,[]);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+   results.push({case:'first-local-visit-'+failure+'-never-uses-browser-storage',passed:true});
+  }finally{await context.close()}
+ }
  const first=await open({seedBrowser:true}),page=first.page;
  assert.deepEqual(app.db.read().data.watchlist,[],'Existing browser data must not be imported on connection');
  const browserBefore=await page.evaluate(()=>localStorage.getItem('allen.personal.v1'));

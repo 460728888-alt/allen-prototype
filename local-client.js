@@ -97,20 +97,23 @@ export function createLocalClient({fetchImpl=globalThis.fetch,initialStatus=null
  return api;
 }
 
-// A remembered local origin stays local when the server is temporarily unreachable.
-// This marker contains no personal records and prevents split storage after a reload.
+// The local server declares its storage mode in the HTML before API discovery.
+// This also protects a first visit when the API is temporarily unavailable. The
+// session marker contains no personal records and keeps that choice on reload.
 export async function connectPersonalStore({fetchImpl=globalThis.fetch,modeStorage,
+ expectedLocal=globalThis.document?.querySelector?.('meta[name="allen-storage-mode"]')?.content==='local',
  browserFactory=()=>createPersonalStore()}={}){
  if(modeStorage===undefined)try{modeStorage=globalThis.sessionStorage}catch{}
  let remembered=false,status=null;
  try{remembered=modeStorage?.getItem(MODE_KEY)==='local'}catch{}
+ if(expectedLocal===true)try{modeStorage?.setItem(MODE_KEY,'local')}catch{}
  try{
   const response=await fetchImpl('/api/local/status',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(2000)});
   if(response.ok&&(response.headers?.get?.('content-type')||'').toLowerCase().includes('application/json')){
    const candidate=await response.json();if(candidate?.mode==='local')status=candidate;
   }
  }catch{}
- if(!status&&!remembered){const store=browserFactory();store.mode='browser';return store}
+ if(!status&&!remembered&&expectedLocal!==true){const store=browserFactory();store.mode='browser';return store}
  if(status)try{modeStorage?.setItem(MODE_KEY,'local')}catch{}
  const store=createLocalClient({fetchImpl,initialStatus:status});
  try{await store.refresh()}catch{}

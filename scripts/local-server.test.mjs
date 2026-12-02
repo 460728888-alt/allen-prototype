@@ -34,6 +34,28 @@ function rawGet(url, route, headers = {}) {
   });
 }
 
+test('local index responses carry a runtime storage marker with correct GET and HEAD lengths without changing source files', async t => {
+  const f = await fixture(t);
+  const file = path.join(f.projectDir, 'index.html');
+  const source = '<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><title>本地测试</title></head><body>完整内容</body></html>';
+  fs.writeFileSync(file, source);
+  const marker = '<meta name="allen-storage-mode" content="local">';
+  const expected = source.replace('<head>', '<head>' + marker);
+  for (const route of ['/', '/index.html']) {
+    const response = await f.get(route);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), expected);
+    assert.equal(Number(response.headers.get('content-length')), Buffer.byteLength(expected));
+    const head = await fetch(f.app.url + route, {method: 'HEAD'});
+    assert.equal(head.status, 200);
+    assert.equal(Number(head.headers.get('content-length')), Buffer.byteLength(expected));
+    assert.equal(await head.text(), '');
+  }
+  assert.equal(fs.readFileSync(file, 'utf8'), source, 'the repository index must remain a static-site document');
+  assert.ok(!fs.readFileSync(file, 'utf8').includes('allen-storage-mode'));
+  assert.equal(await (await f.get('/personal-app.js')).text(), 'export const fixture=true;', 'other static assets are not transformed');
+});
+
 test('local HTTP API saves records and reports CAS conflicts without lost writes', async t => {
   const f = await fixture(t);
   const status = await (await f.get('/api/local/status')).json();
