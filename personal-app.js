@@ -152,6 +152,19 @@ function healthPanel(){
  (h.unattributedFailures||[]).map(f=>'<p>'+esc(f.message||f.code||'全局失败原因未保存')+'</p>').join('')+'</details></section>';
 }
 
+const scopeReasonsCache=new WeakMap();
+function compactFailureReasons(status){
+ if(!status||typeof status!=='object')return '';
+ if(scopeReasonsCache.has(status))return scopeReasonsCache.get(status);
+ const health=buildDataHealth(status,[],{pageSize:1});
+ const groups=health.groups.slice(0,3).map(item=>'<li>'+esc(item.label)+' <b>'+item.count+' 只</b></li>').join('');
+ const sources=[...health.sourceFailures,...health.unattributedFailures].slice(0,3).map(row=>
+  '<p>'+esc(row.source||row.provider||'获取任务')+' · '+esc(row.message||row.reason||row.code||'原因待核验')+'</p>').join('');
+ const result=(groups?'<p><b>逐股记录中的主要原因</b></p><ul class="market-scope-reasons">'+groups+'</ul>':'')+sources+
+  (health.total?button('查看全部 '+n(health.total)+' 只异常股票','data-tool="health"','link'):'');
+ scopeReasonsCache.set(status,result);
+ return result;
+}
 function banner(compact=false){
  const a=state.assessment||{},c=a.coverage||state.status?.coverage||{};
  const scope=renderMarketScope(a,state.status);
@@ -177,7 +190,7 @@ function banner(compact=false){
  '<p>应有完整日线 '+esc(a.expectedThrough||'未核验')+' · 合格候选：未判定</p>'+
  '<p>股票池来源 '+esc(c.poolSource||'未知')+' · 本次尝试 '+esc(state.status?.attemptedAt||'未核验')+
  ' · 行情文件发布 '+esc(state.market.generatedAt||'未取得')+'</p>'+
- failures.slice(0,15).map(f=>'<p>'+esc(f.symbol||f.source||'数据源')+' · '+esc(f.code||'')+' · '+esc(f.message||f.reason||'未返回原因')+'</p>').join('')+
+ (compact?(a.batchMismatch?'':compactFailureReasons(state.status)):failures.slice(0,15).map(f=>'<p>'+esc(f.symbol||f.source||'数据源')+' · '+esc(f.code||'')+' · '+esc(f.message||f.reason||'未返回原因')+'</p>').join(''))+
  '<p>按收盘后发布文件更新。交易日历覆盖至 '+esc(state.calendar?.validThrough||'未核验')+'。</p>'+
  (compact?'':button('查看全部异常股票与获取过程','data-tool="health"','link'))+'</details></section>';
 }
