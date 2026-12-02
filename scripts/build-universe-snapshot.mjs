@@ -3,6 +3,7 @@ import { resolve, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildUniverseEvents } from '../universe-layers.js';
 import { VERSION, verifiedBatch, eligibleStock, alignSeries, chooseSample, industryEvidence, volumeRatio, researchMarks, positive } from './universe-data.mjs';
+import { retainAmountHistory } from './universe-amount-cache.mjs';
 import { collectDimensions } from './universe-sizing.mjs';
 import { isCurrentReminderFeed } from '../buy-reminder-feed.js';
 
@@ -38,12 +39,16 @@ export async function buildUniverseSnapshot({outputDir=join(projectData,'univers
   if(!selected.length)throw Error('没有同时核验行情和行业的真实股票，保留原星图');
   const {dims,indices,metrics}=await collectDimensions(selected.map(r=>({symbol:r.stock.symbol,rawBars:r.series.rawBars})),dates,{fetchImpl});
   const generatedAt=new Date().toISOString();
+  const priorBySymbol=new Map((Array.isArray(prior?.stocks)?prior.stocks:[]).map(s=>[s.symbol,s]));
+  let retainedAmountRows=0;
   const stocks=selected.map(({stock:s,sector,series})=>{
     const d=dims.get(s.symbol),ratio=volumeRatio(series.volume);
+    const {evidence,retained}=retainAmountHistory({stock:s,series,dates,dim:d,prior,priorStock:priorBySymbol.get(s.symbol),marketAt:market.generatedAt,now:new Date(generatedAt)});
+    retainedAmountRows+=retained;
     const previous=series.close.at(-2);
     return {symbol:s.symbol,name:s.name,industry:sector.industry,industryId:sector.industry,industrySource:sector.source,
       close:s.price,changePct:positive(previous)?(s.price/previous-1)*100:null,volumeRatio:ratio,
-      amount:d.amount,marketCap:d.marketCap,amountSource:d.amountSource,capSource:d.capSource,historyAmountSource:d.historyAmountSource,
+      amount:d.amount,marketCap:d.marketCap,amountSource:d.amountSource,capSource:d.capSource,historyAmountSource:d.historyAmountSource,amountEvidence:evidence,
       priceSource:{provider:s.source.provider,observedAt:s.source.fetchedAt,url:'https://finance.yahoo.com/quote/'+s.symbol+'/history/'},
       ...researchMarks(s,batch.short.get(s.symbol),ratio),series:{close:series.close,volume:series.volume,amount:d.amounts}};
   });
@@ -53,7 +58,7 @@ export async function buildUniverseSnapshot({outputDir=join(projectData,'univers
     industries:new Set(stocks.map(s=>s.industry)).size,unverifiedIndustry:classificationMissing.length,unverifiedHistory:detailMissing.length,
     withAmount:stocks.filter(s=>positive(s.amount)).length,withMarketCap:stocks.filter(s=>positive(s.marketCap)).length,
     withHistoricalAmount:stocks.filter(s=>s.series.amount.slice(0,-1).some(positive)).length,
-    withMarkers:stocks.filter(s=>s.opportunity).length,indices:indices.length,sourceRequests:metrics};
+    withMarkers:stocks.filter(s=>s.opportunity).length,indices:indices.length,sourceRequests:metrics,retainedAmountRows};
   const snapshot={schema:1,version:VERSION,generatedAt,dataThrough:market.dataThrough,marketGeneratedAt:market.generatedAt,
     scoreGeneratedAt:opportunities.generatedAt,researchGeneratedAt:researchIndex.generatedAt,dates,stocks,indices,events,coverage,
     priceBasis:'judgment_day_adjusted_close',amountUnit:'CNY',marketCapUnit:'CNY',
