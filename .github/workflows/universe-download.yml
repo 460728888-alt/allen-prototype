@@ -1,0 +1,56 @@
+name: Build a portable iPad star-map copy
+on:
+  push:
+    branches: ['test/universe-ipad-download-db00e6a3']
+    paths: ['scripts/dev-export-universe.mjs','.github/workflows/universe-download.yml']
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      SOURCE_COMMIT: db00e6a3b73a3a6465b5acf812900cba1f2ce4b0
+      ARTIFACT_BRANCH: preview/a-share-universe-v1-20261202-db00e6a3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Confirm exact source and prepare offline browser
+        run: |
+          set -euo pipefail
+          git diff --exit-code "$SOURCE_COMMIT" HEAD -- . ':!.github/workflows/universe-download.yml' ':!scripts/dev-export-universe.mjs'
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fc-match -f '%{family}\n' ':lang=zh-cn' | grep -i Noto
+          npm install --no-save --ignore-scripts --no-package-lock --no-audit --no-fund esbuild@0.25.10 playwright@1.64.0
+          if ! command -v google-chrome >/dev/null; then npx playwright install chromium; fi
+      - name: Verify the embedded real sample and test the file offline
+        run: |
+          set -euo pipefail
+          export CHROME_BIN="$(command -v google-chrome || true)"
+          node scripts/dev-export-universe.mjs "$RUNNER_TEMP/universe-export"
+      - name: Preserve the download on the dedicated isolated branch
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code origin "refs/heads/$ARTIFACT_BRANCH" > "$RUNNER_TEMP/existing-preview"; then
+            echo "Preview branch already exists. Refusing to replace its artifacts."
+            exit 1
+          else
+            result=$?
+            test "$result" = 2
+          fi
+          git switch --orphan "$ARTIFACT_BRANCH"
+          cd "$GITHUB_WORKSPACE"
+          for file in A-Share-Universe.html A-Share-Universe.zip 01-Overview.jpg 02-Stock-Relations.jpg READ-ME.txt preview.json; do
+            cp "$RUNNER_TEMP/universe-export/$file" "$file"
+            git add -- "$file"
+          done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Preserve the offline interactive universe, real-frame screenshots and verification"
+          git push origin "HEAD:refs/heads/$ARTIFACT_BRANCH"
+          echo "DOWNLOAD_COMMIT=$(git rev-parse HEAD)"
