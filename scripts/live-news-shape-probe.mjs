@@ -1,81 +1,45 @@
-import { collectLiveNews } from './collect-live-news.mjs';
-import { officialIssuerDirectory, safeOfficialPdf } from '../official-filing.js';
-
-const mapSymbol = code => typeof code === 'string' && /^6\d{5}$/.test(code) ? code + '.SS'
-  : typeof code === 'string' && /^[03]\d{5}$/.test(code) ? code + '.SZ' : null;
-const safeId = value => /^[a-z0-9_-]{1,48}$/i.test(String(value ?? '')) ? String(value) : null;
-const day = ms => new Date(ms + 28_800_000).toISOString().slice(0, 10);
-const now = Date.now(), through = day(now), since = day(now - 86_400_000);
-let directory = new Map(), directorySize = null;
-const seenByMarket = {};
-const reasonByMarket = {};
-const firstRejectByMarket = {};
-const datesByMarket = {};
-const pages = [];
-const sample = {};
-const add = (counter, key) => (counter[key] = (counter[key] ?? 0) + 1);
-
-function inspect(rows, exchange, attempt) {
-  const marketSuffix = exchange === 'sse' ? '.SS' : '.SZ';
-  const diagnostics = reasonByMarket[exchange] ??= {};
-  const first = firstRejectByMarket[exchange] ??= {};
-  const records = sample[exchange] ??= {};
-  const dates = datesByMarket[exchange] ??= {};
-  const ids = seenByMarket[exchange] ??= new Set();
-  for (const row of rows) {
-    const symbol = mapSymbol(row?.secCode);
-    const id = safeId(row?.announcementId);
-    const expectedOrg = directory.get(symbol);
-    const path = typeof row?.adjunctUrl === 'string' && /^finalpage\/\d{4}-\d{2}-\d{2}\/\d{5,24}\.(?:PDF|pdf)$/.test(row.adjunctUrl) ? row.adjunctUrl : null;
-    const url = path ? safeOfficialPdf('https://static.cninfo.com.cn/' + path) : null;
-    const ms = !Number.isNaN(Number(row?.announcementTime)) && /^\d{13}$/.test(String(row?.announcementTime)) ? Number(row.announcementTime) : null;
-    const date = ms !== null ? day(ms) : null;
-    const title = typeof row?.announcementTitle === 'string' ? row.announcementTitle : null;
-    const titleSafe = title && title.length <= 500 && !/[<>]/.test(title.normalize('NFKC').replace(/<\/?em(?:\s+class=["'][A-Za-z0-9 _-]{1,60}["'])?>/gi,''));
-    add(dates, date ?? 'invalid');
-    const reasons = [];
-    if (!symbol) reasons.push('not_a_share');
-    else if (!symbol.endsWith(marketSuffix)) reasons.push('wrong_market');
-    if (!expectedOrg) reasons.push('directory_missing');
-    else if (expectedOrg !== row.orgId) reasons.push('org_mismatch');
-    if (!titleSafe) reasons.push('title_invalid');
-    if (!/^(?:pdf)$/i.test(row?.adjunctType ?? '')) reasons.push('not_pdf');
-    if (!url) reasons.push('attachment_path');
-    else if (url.fileId !== id) reasons.push('id_differs_from_pdf');
-    if (ms === null) reasons.push('epoch_invalid');
-    else if (ms > attempt) reasons.push('epoch_in_future');
-    if (date && (date < since || date > through)) reasons.push('day_outside');
-    if (id && ids.has(id)) reasons.push('duplicate_id');
-    if (id) ids.add(id);
-    for (const reason of reasons) {
-      add(diagnostics, reason);
-      if (records[reason]) continue;
-      records[reason] = { symbol, id, actualOrg: safeId(row?.orgId), directoryOrg: safeId(expectedOrg), sourceTime: ms === null ? null : new Date(ms).toISOString(), date,
-        path, pathKind: typeof row?.adjunctUrl === 'string' ? row.adjunctUrl.match(/^[a-zA-Z/]{1,30}/)?.[0] ?? null : null, adjType: safeId(row?.adjunctType),
-        titleLength: title?.length, titlePrefix: title?.replace(/<[^>]*>/g,'').slice(0,35) };
+const host = 'https://www.cninfo.com.cn';
+const endpoint = host + '/new/hisAnnouncement/query';
+const headers = { Accept:'application/json', 'User-Agent':'Mozilla/5.0 AllenPublicResearch/1',
+  Referer:host+'/new/commonUrl/pageOfSearch?url=disclosure/list/search',
+  'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8', Origin:host, 'X-Requested-With':'XMLHttpRequest' };
+const day = ms => new Date(ms + 28_800_000).toISOString().slice(0,10);
+const now = Date.now(), period = day(now-86_400_000)+'~'+day(now);
+const dirRes = await fetch(host+'/new/data/szse_stock.json',{headers:{Accept:'application/json','User-Agent':headers['User-Agent']},signal:AbortSignal.timeout(6000)});
+const stocks = (await dirRes.json()).stockList;
+const lookup = new Map(stocks.map(s => [s.code,s.orgId]));
+const options = [
+  { label:'combined_recent', stock:'', column:'', page:'1', size:'30' },
+  { label:'Shanghai_observed', stock:'688525', column:'sse', page:'1', size:'30' },
+  { label:'Shenzhen_observed', stock:'301310', column:'szse', page:'1', size:'30' },
+  { label:'Shanghai_priority_example', stock:'600276', column:'sse', page:'1', size:'30' },
+  { label:'Shenzhen_priority_example', stock:'000858', column:'szse', page:'1', size:'30' },
+  { label:'Shanghai_latest_plate', stock:'', column:'sse', plate:'shmb;shkcb;', page:'1', size:'30' },
+  { label:'Shenzhen_latest_plate', stock:'', column:'szse', plate:'szmb;szcy;', page:'1', size:'30' },
+];
+const results = [];
+let next = 0;
+async function worker() {
+  while (next < options.length) {
+    const option = options[next++];
+    try {
+      const orgId = lookup.get(option.stock);
+      const response = await fetch(endpoint,{method:'POST',headers,signal:AbortSignal.timeout(7000),
+        body:new URLSearchParams({ pageNum:option.page,pageSize:option.size, column:option.column,tabName:'fulltext',
+          plate:option.plate??'',stock:orgId?option.stock+','+orgId:'',searchkey:'',secid:'',category:'',
+          trade:'',seDate:period,sortName:'',sortType:'',isHLtitle:'false' })});
+      const data = await response.json();
+      const items = data.announcements ?? [];
+      const histogram = Object.create(null);
+      for (const { secCode } of items) histogram[secCode] = (histogram[secCode]??0)+1;
+      results.push({ label:option.label, http:response.status, querySymbol:option.stock||null, issuerPresent:Boolean(orgId),
+        announcementsType:Array.isArray(data.announcements)?'array':typeof data.announcements, total:data.totalRecordNum, hasMore:data.hasMore,
+        totalPages:data.totalpages, rows:items.length, symbolCounts:histogram, targetCount:items.filter(x=>x.secCode===option.stock&&x.orgId===orgId).length,
+        samplePublicIds:items.slice(0,3).map(x=>x.announcementId) });
+    } catch (error) {
+      results.push({ label:option.label, error:error?.cause?.code||error.name });
     }
-    add(first, reasons[0] ?? 'accepted');
   }
 }
-
-async function fetchImpl(url, options) {
-  const res = await fetch(url, options);
-  if (!res.ok) return res;
-  const data = await res.clone().json();
-  if (new URL(url).pathname.endsWith('szse_stock.json') && Array.isArray(data?.stockList)) {
-    const symbols = data.stockList.map(row => mapSymbol(row?.code)).filter(Boolean);
-    directory = officialIssuerDirectory(data, symbols);
-    directorySize = { raw: data.stockList.length, sh: [...directory.keys()].filter(x => x.endsWith('.SS')).length,
-      sz: [...directory.keys()].filter(x => x.endsWith('.SZ')).length };
-  }
-  if (new URL(url).pathname.endsWith('hisAnnouncement/query') && Array.isArray(data?.announcements)) {
-    const exchange = options.body.get('column');
-    pages.push({ exchange, page: options.body.get('pageNum'), rowCount: data.announcements.length, keys: Object.keys(data),
-      total: data.totalRecordNum, hasMore: data.hasMore, totalpages: data.totalpages });
-    inspect(data.announcements, exchange, Date.now());
-  }
-  return res;
-}
-
-const feed = await collectLiveNews({ fetchImpl });
-console.log('LIVE_NEWS_SHAPE=' + JSON.stringify({ directorySize, pages, datesByMarket, reasonByMarket, firstRejectByMarket, sample, markets: feed.markets }));
+await Promise.all([worker(),worker(),worker()]);
+console.log('LIVE_NEWS_QUERY_VARIANTS='+JSON.stringify({period,results}));
