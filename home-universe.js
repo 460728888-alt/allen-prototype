@@ -77,6 +77,24 @@ function chartHealth(publication,host){
     return {state:'unverified',message:'星图与首页行情尚未同步，先查看原日期的快照。'};
   return health;
 }
+function evidenceDate(value){
+  if(typeof value!=='string')return null;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value)return value;
+  const time=/T/.test(value)?Date.parse(value):NaN;
+  return Number.isFinite(time)?new Date(time+8*3600_000).toISOString().slice(0,10):null;
+}
+function proofLink(edge,stock){
+  const evidence=edge?.evidence||stock.industrySource;
+  if(!evidence?.url)return '';
+  let u;
+  try{u=new URL(evidence.url)}catch{return ''}
+  if(u.protocol!=='https:'||u.username||u.password)return '';
+  const published=evidenceDate(evidence.publishedAt),observed=evidenceDate(evidence.observedAt);
+  const label=edge?'证据原文':'行业出处';
+  const date=published?'披露 '+published:observed?'取得 '+observed:'披露日期未知';
+  return '<a class="hu-proof" data-hu-proof href="'+escape(u.href)+'" target="_blank" rel="noopener noreferrer" aria-label="'+
+    escape((evidence.title||label)+' · '+date)+'"><span>'+label+' ↗</span><small>'+escape(date)+'</small></a>';
+}
 function breadth(items){
   let up=0,down=0,flat=0,missing=0;
   for(const {fact} of items){
@@ -98,7 +116,7 @@ const shell=`<header class="hu-top">
 </header>
 <div class="hu-stage">
  <canvas data-hu-canvas tabindex="0" aria-label="A股行业星图，点星系展开，点股票查看证据，也可使用图下的行业和股票选择框。"></canvas>
- <div class="hu-map-label" aria-hidden="true"><span class="hu-dot"></span><b data-hu-view>行业全景</b></div>
+ <div class="hu-map-label"><span class="hu-dot" aria-hidden="true"></span><b data-hu-view>行业全景</b><span class="hu-cue">星系是行业，星点是股票。点选看关系。</span></div>
  <span class="hu-origin" data-hu-source></span>
  <div class="hu-zoom"><button type="button" data-hu-zoom="in" aria-label="放大首页星图">＋</button><button type="button" data-hu-zoom="out" aria-label="缩小首页星图">−</button><button type="button" data-hu-reset aria-label="重置首页星图">全景</button></div>
 </div>
@@ -176,11 +194,12 @@ export function mountHomeUniverse(host,{onOpenStock}={}){
         next+='<p>与 '+escape(other)+' · '+escape(best.label||'有披露依据的关系')+'</p>';
       }else if(health.state==='current'&&stock.opportunity===true) next+='<p>当前符合量价观察条件，确认和失效参考见档案。</p>';
       else next+='<p>'+escape(sectorName(chosen.sectorId))+' · '+(finite(fact.close)?'收盘 '+fact.close.toFixed(2)+' 元':'收盘待核验')+'</p>';
-      action.innerHTML='<a class="hu-research" data-hu-dossier href="'+dossier(symbol)+'">研究档案 <span aria-hidden="true">↗</span></a>';
+      action.innerHTML=proofLink(best,stock)+'<a class="hu-research" data-hu-dossier href="'+dossier(symbol)+'">研究档案 <span aria-hidden="true">↗</span></a>';
     }else{
       const firms=active.data.bySymbol;
       const example=health.state==='current'?(active.publication.relations?.supplyChain||[]).find(e=>e.evidence?.url&&firms.has(e.from)&&firms.has(e.to)&&(!sector||firms.get(e.from).sectorId===sector||firms.get(e.to).sectorId===sector)&&active.api.related(active.publication.relations,e.from,active.publication.snapshot.dataThrough).some(row=>row.kind==='supplyChain'&&row.id===e.id)):null;
-      next='<div class="hu-distribution"><b>'+escape(scope)+'涨跌</b>'+distribution+'</div>';
+      const balance=b.count===b.missing?'涨跌待核验':b.up>b.down?'涨多于跌':b.down>b.up?'跌多于涨':b.up?'涨跌家数持平':'已核验均平盘';
+      next='<div class="hu-distribution"><b>'+escape(scope)+' · '+balance+'</b>'+distribution+'</div>';
       if(example){
         const issuer=sector&&firms.get(example.from).sectorId!==sector?example.to:example.from;
         action.innerHTML='<button class="hu-evidence" type="button" data-hu-pair="'+escape(issuer)+'" data-pair-id="'+escape(example.id)+'"><small>已披露产业关系</small><span>'+escape(firms.get(example.from).stock.name)+' → '+escape(firms.get(example.to).stock.name)+' ↗</span></button>';
@@ -219,6 +238,7 @@ export function mountHomeUniverse(host,{onOpenStock}={}){
   function initGraph(){
     host.innerHTML=shell;
     graph=active.api.createGraph(get('[data-hu-canvas]'),{
+      fitWide:true,
       onSelect:value=>selectStock(value,''),
       onSector:value=>selectSector(value,''),
       onView:({level,sectorId})=>{

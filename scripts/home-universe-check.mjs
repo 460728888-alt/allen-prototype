@@ -41,9 +41,13 @@ async function source(base, file) {
 function counts(rows) {
   const expected = {up:0, down:0, flat:0, missing:0, count:rows.length};
   for (const stock of rows) {
-    if (!Number.isFinite(stock.changePct)) expected.missing++;
-    else if (stock.changePct > 0) expected.up++;
-    else if (stock.changePct < 0) expected.down++;
+    const close = stock.series?.close?.at(-1), previous = stock.series?.close?.at(-2);
+    const valid = Number.isFinite(close) && close>0 && Number.isFinite(previous) && previous>0;
+    if (!valid) { expected.missing++; continue; }
+    assert.ok(Number.isFinite(stock.changePct) && Math.sign(stock.changePct) === Math.sign(close-previous),
+      'published direction disagrees with consecutive closes for '+stock.symbol);
+    if (close > previous) expected.up++;
+    else if (close < previous) expected.down++;
     else expected.flat++;
   }
   return expected;
@@ -67,7 +71,8 @@ async function settled(page) {
     const host = document.querySelector('[data-home-universe]');
     const state = host?.dataset.state || host?.querySelector('.home-universe')?.dataset.state;
     const c = host?.querySelector('[data-hu-canvas]');
-    return ['ready','stale','unverified'].includes(state) && Number(c?.dataset.visibleNodes) > 0;
+    return ['ready','stale','unverified'].includes(state) && Number(c?.dataset.visibleNodes) > 0 &&
+      Boolean(document.querySelector('#homeDecisions #buyReminders'));
   }, null, {timeout:30000});
 }
 
@@ -144,6 +149,32 @@ async function monitorDrawing(context) {
   });
 }
 
+async function clickMapItem(page, type, choices) {
+  const canvas=page.locator(mapCanvas);
+  const target=await canvas.evaluate((el,{type,choices})=>{
+    const rect=el.getBoundingClientRect();
+    const candidates=new Set(choices);
+    const step=type==='stock'?4:12;
+    for(let y=step/2;y<rect.height;y+=step) for(let x=step/2;x<rect.width;x+=step) {
+      const px=rect.left+x, py=rect.top+y;
+      if(document.elementFromPoint(px,py)!==el) continue;
+      el.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',clientX:px,clientY:py}));
+      const id=type==='stock'?el.dataset.hoverSymbol:!el.dataset.hoverSymbol&&el.dataset.hoverSector;
+      if(id&&candidates.has(id)) return {id,x,y};
+    }
+    return null;
+  },{type,choices});
+  assert.ok(target, 'Canvas has no clickable '+type+' in the visible frame');
+  // Probe only discovers geometry; Playwright sends a separate real pointer click at that point.
+  await canvas.click({position:{x:target.x,y:target.y}});
+  await page.waitForFunction(({type,id})=>{
+    const host=document.querySelector('[data-home-universe]');
+    return (type==='stock'?host?.dataset.selected:host?.dataset.sector)===id;
+  },{type,id:target.id});
+  await frames(page);
+  return target.id;
+}
+
 async function reminders(page) {
   const panel = page.locator('#buyReminders');
   await panel.waitFor();
@@ -154,7 +185,7 @@ async function reminders(page) {
   await history.locator('summary').click();
 }
 
-async function device(browser, base, snap, local, viewport, name) {
+async function device(browser, base, snap, relations, local, viewport, name) {
   const context = await browser.newContext({viewport, hasTouch:true, deviceScaleFactor:name==='home-ipad'?2:1, locale:'zh-CN', reducedMotion:'reduce'});
   await monitorDrawing(context);
   const page = await context.newPage(), errors=[];
@@ -169,6 +200,29 @@ async function device(browser, base, snap, local, viewport, name) {
     const metrics = await auditPaint(page, viewport);
     await visual(page, name);
     const numbers = await checkScope(page, snap.stocks);
+    const example=page.locator(hero+' [data-hu-pair]');
+    if (await example.count()) {
+      assert.equal(status,'ready','recent-evidence shortcut should be gated on verified current data');
+      const id=await example.getAttribute('data-pair-id');
+      const relation=relations.supplyChain.find(edge=>edge.id===id);
+      assert.ok(relation?.evidence?.url && relation.from && relation.to && relation.from!==relation.to);
+      const issuer=await example.getAttribute('data-hu-pair');
+      assert.ok([relation.from,relation.to].includes(issuer));
+      await example.click();
+      const proof=page.locator(hero+' [data-hu-proof]');
+      const cite=new URL(await proof.getAttribute('href'),base);
+      assert.equal(cite.href,new URL(relation.evidence.url).href);
+      assert.equal(cite.protocol,'https:');
+      assert.ok(relation.evidence.publishedAt && (await proof.innerText()).includes(relation.evidence.publishedAt.slice(0,10)));
+      await page.waitForFunction(symbol=>{
+        const c=document.querySelector('[data-hu-canvas]');
+        return c?.dataset.selected===symbol && Number(c.dataset.visibleEdges)>0;
+      },issuer);
+      const peer=snap.stocks.find(s=>s.symbol===(relation.from===issuer?relation.to:relation.from));
+      assert.ok((await page.locator(hero+' [data-hu-summary]').innerText()).includes(peer.name));
+      await page.locator(hero+' [data-hu-reset]').click();
+      await frames(page);
+    }
     const sector = page.locator(hero + ' [data-hu-sector]');
     const stockSelect = page.locator(hero + ' [data-hu-stock]');
     for (const control of [sector,stockSelect]) {
@@ -184,6 +238,14 @@ async function device(browser, base, snap, local, viewport, name) {
     }
     const sectorIds = await sector.locator('option').evaluateAll(options => options.map(o=>o.value).filter(Boolean).sort());
     assert.deepEqual(sectorIds,[...groups.keys()].sort(), 'selectable sectors must match published classifications');
+    const clickedSector=await clickMapItem(page,'sector',[...groups.keys()]);
+    const clickedGroup=groups.get(clickedSector);
+    await checkScope(page,clickedGroup);
+    const picked=await clickMapItem(page,'stock',clickedGroup.map(s=>s.symbol));
+    const pickedSummary=await page.locator(hero+' [data-hu-summary]').innerText();
+    assert.ok(pickedSummary.includes(picked) && pickedSummary.includes(clickedGroup.find(s=>s.symbol===picked).name));
+    await page.locator(hero+' [data-hu-reset]').click();
+    await frames(page);
     const [sectorId,group] = [...groups].sort((a,b)=>b[1].length-a[1].length)[0];
     const stock = group.find(s => marketCode.test(s.symbol));
     assert.ok(stock);
@@ -241,7 +303,7 @@ async function device(browser, base, snap, local, viewport, name) {
     await page.waitForFunction(symbol=>document.querySelector('#universe')?.dataset.selected===symbol,stock.symbol);
     assert.ok((await page.locator('#universeInspector').innerText()).includes(stock.name));
     assert.deepEqual(errors,[]);
-    tests.push({test:name,viewport,status,stock:stock.symbol,source:snap.dataThrough,scope:numbers,industries:groups.size,paint:metrics,startMs,detachedCanvas:drawn.length-1});
+    tests.push({test:name,viewport,status,stock:stock.symbol,clickedSector,clickedStock:picked,source:snap.dataThrough,scope:numbers,industries:groups.size,paint:metrics,startMs,detachedCanvas:drawn.length-1});
   } finally { await context.close(); }
 }
 
@@ -281,7 +343,12 @@ async function fallback(browser, base, snap, calendar, kind) {
     if (stale || unavailable) {
       assert.ok(message.includes(snap.dataThrough));
       assert.match(message,/历史|截至|已存|已保存|待核验|未核验/);
+      assert.ok(await page.locator(hero+' [data-hu-warning]').isVisible());
       await checkScope(page,snap.stocks);
+      const marked=snap.stocks.find(stock=>stock.markers?.length) || snap.stocks[0];
+      await page.locator(hero+' [data-hu-stock]').selectOption(marked.symbol);
+      await frames(page);
+      assert.doesNotMatch(await page.locator(hero+' [data-hu-summary]').innerText(),/当前符合量价观察条件/);
     } else {
       assert.match(message,/无法|未能|暂不可用|暂不可读|失败|未通过|不符|稍后|未加载/);
       assert.doesNotMatch(message,/暂无机会|没有机会|被篡改的股票/);
@@ -337,7 +404,7 @@ try {
     base=local.base;server=local.server;
   }
   base=new URL(base.endsWith('/')?base:base+'/').href;
-  const [snapshot,manifest,calendar]=await Promise.all(['data/universe/snapshot.json','data/universe/manifest.json','data/calendar.json'].map(file=>source(base,file)));
+  const [snapshot,manifest,calendar,relations]=await Promise.all(['data/universe/snapshot.json','data/universe/manifest.json','data/calendar.json','data/universe/relations.json'].map(file=>source(base,file)));
   assert.equal(snapshot.version,'a-share-universe-1');
   assert.equal(snapshot.generatedAt,manifest.generatedAt);
   assert.equal(snapshot.dataThrough,manifest.dataThrough);
@@ -346,7 +413,7 @@ try {
   assert.equal(snapshot.stocks.length,snapshot.coverage.selected);
   browser=await chromium.launch(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{});
   for (const [name,viewport] of [['home-ipad',{width:1194,height:834}],['home-phone',{width:390,height:844}]]) {
-    await device(browser,base,snapshot,Boolean(server),viewport,name);
+    await device(browser,base,snapshot,relations,Boolean(server),viewport,name);
   }
   for(const kind of ['stale','status-unavailable','missing-manifest','data-unavailable','corrupt-snapshot']) {
     await fallback(browser,base,snapshot,calendar,kind);
