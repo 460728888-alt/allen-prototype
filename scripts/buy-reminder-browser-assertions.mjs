@@ -128,8 +128,21 @@ export async function assertBuyReminders({open,navigate,geometry,firstScreen,thr
     await page.locator('#buyReminderVerdict').waitFor();
     assert.equal(await page.locator(anyCurrent).count(),0);
     assert.match(await page.locator('#buyReminders').innerText(),/公告|核查/);
-    // A published feed from another score batch cannot be presented as a fresh trigger.
+    // Exchange coverage alone must not release a previously confirmed ticker.
+    f.disclosures = {...f.disclosures, generatedAt:new Date(instant-5_000).toISOString(), coverage:{}};
+    await page.reload({waitUntil:'networkidle'});
+    assert.equal(await page.locator(anyCurrent).count(),0);
+    // A company's current official risk disclosure takes priority over an otherwise valid price trigger.
     f.disclosures = markIssuerChecked(f.disclosures,new Date(instant-5_000).toISOString(),through);
+    Object.assign(f.disclosures.coverage.priority[symbol],{providerRows:1,providerTotal:1,acceptedEvents:1});
+    f.disclosures.events = [{id:'1234567890', symbol, kind:'risk', title:'关于公司股票被实施退市风险警示的公告',
+      sourceDate:through, observedAt:f.disclosures.generatedAt,
+      url:'https://static.cninfo.com.cn/finalpage/'+through+'/1234567890.PDF'}];
+    await page.reload({waitUntil:'networkidle'});
+    assert.equal(await page.locator(anyCurrent).count(),0);
+    assert.match(await page.locator('#buyReminders').innerText(),/公告|风险/);
+    // A published feed from another score batch cannot be presented as a fresh trigger.
+    f.disclosures = markIssuerChecked({...f.disclosures,events:[]},new Date(instant-5_000).toISOString(),through);
     f.buyReminders = {...f.buyReminders, scoreGeneratedAt:new Date(instant-3_000).toISOString()};
     await page.reload({waitUntil:'networkidle'});
     assert.equal(await page.locator(anyCurrent).count(),0);
