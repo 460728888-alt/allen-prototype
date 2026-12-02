@@ -24,12 +24,12 @@ function afterSessions(sessions,at,count){
  const index=sessions.indexOf(at);
  return index<0?null:sessions[index+count]||null;
 }
-function reminderItem(row,group,marketSymbols,sessions){
+function reminderItem(row,group,sessions,interactive=true){
  const label={current:'放量突破，守位已确认',tracking:'已触发，等待守位',paused:'暂停复核',history:'过往记录'}[group];
  const name=escape(row.name||row.symbol),date=tradeDate(row.lastCheckedDate||row.confirmationDate||row.triggerDate);
  const key=escape(row.id);
  const confirmed=Boolean(row.confirmationDate);
- const ack=confirmed?row.read?'<span class="buy-reminder-read">已看过</span>':
+ const ack=confirmed&&interactive?row.read?'<span class="buy-reminder-read">已看过</span>':
   '<button type="button" class="buy-ack" data-ack-reminder="'+key+'">标为已看</button>':'';
  let basis='触发日 '+tradeDate(row.triggerDate)+'，收盘 '+price(row.triggerClose)+'，原突破价 '+price(row.breakout)+'，成交量达到前 20 日均量的 1.5 倍。';
  if(confirmed)basis+=' 确认日 '+tradeDate(row.confirmationDate)+'，触发后连续 3 个交易日收盘守住。';
@@ -38,12 +38,12 @@ function reminderItem(row,group,marketSymbols,sessions){
  const reviewDate=group==='tracking'?afterSessions(sessions,row.triggerDate,3):null;
  const next=group==='current'?(nextDay?'下一交易日 '+nextDay:'下一交易日期待交易日历确认')+'，到可成交时点先核对实际报价和公告。跳空后重新评估，停牌或无法成交就等待。':
   group==='tracking'?(reviewDate?'最早 '+reviewDate+' 收盘后复核。':'最早复核日待交易日历确认。')+'连续完整收盘都守住才提醒。':row.displayReason;
- const dossier=marketSymbols.has(row.symbol)?'<button type="button" data-horizon-context="short" data-stock="'+escape(row.symbol)+'">看个股档案</button>':'';
+ const dossier=interactive?'<button type="button" data-horizon-context="short" data-stock="'+escape(row.symbol)+'" data-open-reminder="'+key+'">看个股档案</button>':'';
  return '<article class="buy-reminder-item" data-buy-alert-symbol="'+escape(row.symbol)+'" data-buy-alert-state="'+group+'">'+
   '<div class="buy-item-heading"><strong>'+name+'</strong><span>'+escape(row.symbol)+'</span><b>'+escape(label)+'</b></div>'+
   '<p>'+escape(basis)+'</p><p>'+escape(next||row.endReason||'等待下一批完整行情。')+'</p>'+
   '<p>守位期间，任一完整收盘低于原突破价就中断确认。收盘 ≤ 原失效价 '+escape(price(row.invalidation))+' 时，结束原结构观察。<small> 最近核对 '+escape(date)+'</small></p>'+
-  '<div class="buy-item-actions">'+dossier+ack+'</div></article>';
+  (dossier||ack?'<div class="buy-item-actions">'+dossier+ack+'</div>':'')+'</article>';
 }
 
 function formatTime(value){
@@ -64,11 +64,26 @@ export function createBuyReminderPanel(){
  function markup(input){
   return '<section id="buyReminders" class="buy-reminders" aria-label="短线买入条件提醒">'+content(input)+'</section>';
  }
- function content(input){
+ function resolve(input){
   const usable=current(input),valid=usable||readable(input.feed);
   const assessment=usable?input.assessment:{...input.assessment,canJudge:false};
   const view=buyReminderView(valid?input.feed.ledger:null,{market:input.market,assessment,index:input.index,
    calendar:input.calendar,now:input.now,news:input.news,acknowledged:{}});
+  return {view,valid,usable,known:usable&&['ready','waiting'].includes(view.status)};
+ }
+ function dossier(input,id,symbol){
+  const {view,known,valid}=resolve(input);
+  const groups=[[known?view.ready:[],'current'],[known?view.tracking:[],'tracking'],[view.paused,'paused'],[view.history,'history']];
+  for(const [rows,group] of groups){
+   const row=rows.find(item=>item.id===id&&item.symbol===symbol);
+   if(row)return '<h2>这条买入条件提醒</h2>'+reminderItem(row,group,verifiedSessions(input),false)+
+    '<small>固定提醒编号 '+escape(id)+' · 触发时的原价位已保留</small>';
+  }
+  return '<h2>这条买入条件提醒暂时无法核对</h2><p>'+escape(valid?'当前档案未能核实这个编号，先等待资料更新。':'提醒档案尚未取得。')+'</p>'+
+   '<small>提醒编号 '+escape(id)+'</small>';
+ }
+ function content(input){
+  const {view,valid,known}=resolve(input);
   const all=[...view.ready,...view.tracking,...view.paused,...view.history];
   let unreadable=false;
   const marked=new Set();
@@ -76,12 +91,10 @@ export function createBuyReminderPanel(){
    const storage=globalThis.localStorage;
    for(const row of all)if(row.confirmationDate&&storage.getItem(seenPrefix+row.id)==='1')marked.add(row.id);
   }catch{unreadable=true}
-  const marketSymbols=new Set((input.market?.stocks??[]).map(stock=>stock.symbol));
   const sessions=verifiedSessions(input);
-  const card=(row,group)=>reminderItem({...row,read:marked.has(row.id)},group,marketSymbols,sessions);
+  const card=(row,group)=>reminderItem({...row,read:marked.has(row.id)},group,sessions);
   const list=(rows,group)=>rows.map(row=>card(row,group)).join('');
   const drawer=(key,title,html)=>'<details data-buy-drawer="'+key+'"><summary>'+escape(title)+'</summary>'+html+'</details>';
-  const known=usable&&['ready','waiting'].includes(view.status);
   const tracking=known?[...view.tracking].sort((a,b)=>b.heldDays-a.heldDays||a.symbol.localeCompare(b.symbol)):[];
   const ready=known?[...view.ready].sort((a,b)=>Number(marked.has(a.id))-Number(marked.has(b.id))||
    String(b.confirmationDate).localeCompare(String(a.confirmationDate))||a.symbol.localeCompare(b.symbol)||a.id.localeCompare(b.id)):[];
@@ -153,5 +166,5 @@ export function createBuyReminderPanel(){
   panel.innerHTML=html;panel._buyReminderHtml=html;
   restore(panel,previous);
  }
- return {markup,update,readable,current,ownsKey,acknowledge,moreHistory,capture,restore};
+ return {markup,update,dossier,readable,current,ownsKey,acknowledge,moreHistory,capture,restore};
 }

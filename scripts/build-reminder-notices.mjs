@@ -32,6 +32,7 @@ export function buildReminderNotices({ market, status, calendar, opportunities, 
   const expiry = Math.min(endOfBatch, endOfNews, calendarLimit);
   if (!Number.isFinite(expiry) || expiry <= now.getTime()) return base;
   const view = buyReminderView(feed.ledger, { ...context, index: opportunities, news, acknowledged: {} });
+  if (view.status === 'unavailable') return base;
   const ready = view.ready.map(({ id, symbol, name, triggerDate, confirmationDate, breakout, invalidation }) => ({
     id, symbol, name, triggerDate, confirmationDate, breakout, invalidation
   }));
