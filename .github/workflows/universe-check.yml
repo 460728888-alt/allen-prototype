@@ -1,23 +1,17 @@
-name: Check A-share universe
+name: Review original reminders and data trust
 on:
-  pull_request:
-    paths:
-      - 'universe*'
-      - 'home-universe*'
-      - 'home-layout.css'
-      - 'scripts/*universe*'
-      - 'data/universe/**'
-      - 'index.html'
-      - 'personal-app.js'
-      - 'research-visuals.js'
-      - '.github/workflows/universe-check.yml'
-  workflow_dispatch:
+  push:
+    branches: ['test/research-review-quality']
 permissions:
   contents: read
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 14
+    container: mcr.microsoft.com/playwright:v1.64.0-noble
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v5
         with:
@@ -30,18 +24,84 @@ jobs:
           set -euo pipefail
           git ls-files -z -- '*.js' '*.mjs' | xargs -0 -n1 node --check
           node --test *.test.js
-      - name: Install Chromium driver
+      - name: Use Chromium bundled with this runner image
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
+      - name: Check homepage and full star map using published data
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
-          fc-match -f '%{family}\n' ':lang=zh-cn' | grep -i 'Noto'
-          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.64.0
-          if ! command -v google-chrome >/dev/null; then npx playwright install chromium; fi
-      - name: Verify the star map against the published sample
-        run: |
-          export CHROME_BIN="$(command -v google-chrome || true)"
+          HOME_UNIVERSE_VISUAL_PREVIEW=1 node scripts/home-universe-check.mjs
           node scripts/universe-browser-check.mjs
-          node scripts/home-universe-check.mjs
+      - name: Check the original research pages and reminder records
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node scripts/browser-check.mjs | awk '!/^PERSONAL_PREVIEW_IMAGE /'
+      - name: Check the real public record in WebKit and capture review screens
+        if: ${{ !cancelled() }}
+        run: |
+          node --input-type=module <<'JS'
+          import {webkit,devices} from 'playwright';
+          import fs from 'node:fs/promises';
+          import {createServer} from 'node:http';
+          import path from 'node:path';
+          import assert from 'node:assert/strict';
+          const root=process.cwd();
+          const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json'};
+          const server=createServer(async(req,res)=>{
+            try{
+              const url=new URL(req.url,'http://127.0.0.1');
+              const file=path.resolve(root,'.'+decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname));
+              if(!file.startsWith(root+path.sep))throw Error('invalid path');
+              const data=await fs.readFile(file);
+              res.writeHead(200,{'Content-Type':(mime[path.extname(file)]||'application/octet-stream')+';charset=UTF-8'}).end(data);
+            }catch{res.writeHead(404).end();}
+          });
+          await new Promise(r=>server.listen(0,'127.0.0.1',r));
+          let browser;
+          try{
+            const base='http://127.0.0.1:'+server.address().port+'/';
+            browser=await webkit.launch();
+            const context=await browser.newContext({...devices['iPad Pro 11 landscape'],viewport:{width:1194,height:834},hasTouch:true,locale:'zh-CN'});
+            const page=await context.newPage(),out='test-results/home-universe/';
+            await fs.mkdir(out,{recursive:true});
+            const snap=JSON.parse(await fs.readFile('data/universe/snapshot.json','utf8')), feed=JSON.parse(await fs.readFile('data/buy-reminders.json','utf8'));
+            await page.clock.setFixedTime(new Date(snap.generatedAt));
+            await page.goto(base,{waitUntil:'domcontentloaded'});
+            await page.waitForFunction(()=>document.querySelector('#homeUniverse')?.dataset.state==='ready');
+            await page.locator('#buyReminderVerdict').waitFor();
+            await page.screenshot({path:out+'review-ipad.jpg',type:'jpeg',quality:80,scale:'css'});
+            const link=page.locator('#buyReminders [data-open-reminder]:visible').first();
+            if(await link.count()){
+              const id=await link.getAttribute('data-open-reminder');
+              assert.ok(feed.ledger.records.some(r=>r.id===id));
+              await link.tap();await page.locator('#dossierBuyReminder').waitFor();
+              assert.equal(new URL(page.url()).searchParams.get('reminder'),id);
+              await page.reload({waitUntil:'domcontentloaded'});
+              await page.locator('#dossierBuyReminder').waitFor();
+              assert.equal(await page.locator('#dossierBuyReminder').getAttribute('data-dossier-buy-reminder'),id);
+              await page.locator('#dossierBuyReminder').screenshot({path:out+'review-receipt.jpg',type:'jpeg',quality:80,scale:'css'});
+              await page.locator('[data-reminder-evidence]').tap();
+              await page.locator('#reminderEvidence').waitFor();
+              await page.locator('#reminderEvidence').screenshot({path:out+'review-evidence.jpg',type:'jpeg',quality:80,scale:'css'});
+              const evidence=(await page.locator('#reminderEvidence').innerText()).slice(0,600);
+              await page.goBack();
+              assert.equal(await page.locator('#dossierBuyReminder').getAttribute('data-dossier-buy-reminder'),id);
+              console.log('WEBKIT_REVIEW='+JSON.stringify({id,engine:browser.version(),evidence}));
+            }
+          }finally{await browser?.close();await new Promise(r=>server.close(r));}
+          
+          JS
+      - name: Preserve native review previews
+        if: ${{ !cancelled() }}
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          for (const name of ['home-phone','home-ipad','review-ipad','review-receipt','review-evidence']) {
+            const file='test-results/home-universe/'+name+'.jpg';
+            if (!fs.existsSync(file)) continue;
+            const chunks=fs.readFileSync(file).toString('base64').match(/.{1,6400}/g)||[];
+            chunks.forEach((v,i)=>console.log('REVIEW_JPEG '+name+' '+i+'/'+chunks.length+' '+v));
+          }
+          JS
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -175,6 +175,35 @@ async function clickMapItem(page, type, choices) {
   return target.id;
 }
 
+
+async function verifyPublishedReminder(page,feed) {
+  const panel=page.locator('#buyReminders'), lead=panel.locator('[data-review-lead]');
+  if (!await lead.count()) return null;
+  const id=await lead.getAttribute('data-review-id');
+  const original=feed?.ledger?.records?.find(row=>row.id===id);
+  assert.ok(original, 'Visible reminder must exist in the exact feed fetched by this browser: '+id);
+  assert.equal(await lead.getAttribute('data-buy-alert-symbol'),original.symbol);
+  assert.match(await lead.getAttribute('data-buy-alert-state'),/^(tracking|current)$/);
+  for (const [field,price] of [['breakout',original.breakout],['invalidation',original.invalidation]]) {
+    const level=lead.locator('[data-review-'+field+']');
+    assert.ok(Number.isFinite(price) && await level.isVisible() && (await level.innerText()).includes(price.toFixed(2)));
+  }
+  const button=lead.locator('[data-open-reminder]');
+  assert.equal(await button.getAttribute('data-open-reminder'),id);
+  await button.tap();
+  const fixed=page.locator('#dossierBuyReminder');
+  await fixed.waitFor();
+  assert.equal(await fixed.getAttribute('data-dossier-buy-reminder'),id);
+  const checks=await fixed.locator('[data-review-check]').evaluateAll(els=>els.map(el=>({
+    date:el.dataset.reviewCheck, text:el.textContent
+  })));
+  assert.deepEqual(checks.map(c=>c.date).sort(),original.checks.map(c=>c.date).sort());
+  for(const row of original.checks) assert.ok(checks.find(c=>c.date===row.date)?.text.includes(row.close.toFixed(2)));
+  await page.locator('nav [data-page="home"]').tap();
+  await settled(page);
+  return {id,symbol:original.symbol,storedChecks:original.checks.length,dataThrough:feed.dataThrough};
+}
+
 async function reminders(page) {
   const panel = page.locator('#buyReminders');
   await panel.waitFor();
@@ -193,11 +222,24 @@ async function device(browser, base, snap, relations, local, viewport, name) {
   try {
     if (local) await page.clock.setFixedTime(new Date(snap.generatedAt));
     const begin = Date.now();
+    const reminderResponse=page.waitForResponse(response=>
+      new URL(response.url()).pathname===new URL('data/buy-reminders.json',base).pathname
+    ).then(response=>response.ok()?response.json():null).catch(()=>null);
     await page.goto(base,{waitUntil:'domcontentloaded'});
     await settled(page);
     const startMs = Date.now() - begin, status = await stateOf(page);
     assert.ok((await page.locator(hero).innerText()).includes(snap.dataThrough), 'snapshot date missing from home');
     const metrics = await auditPaint(page, viewport);
+    metrics.reviewFirstScreen = await page.locator('#buyReminders [data-review-lead]').evaluateAll(leads=>{
+      const card=leads[0];
+      if(!card)return null;
+      const visible=selector=>{
+        const box=card.querySelector(selector)?.getBoundingClientRect();
+        return Boolean(box && box.width>0 && box.height>0 && box.top>=0 && box.bottom<=innerHeight+1);
+      };
+      return {breakout:visible('[data-review-breakout]'),invalidation:visible('[data-review-invalidation]'),
+        originalDossier:visible('[data-open-reminder]')};
+    });
     await visual(page, name);
     const numbers = await checkScope(page, snap.stocks);
     const example=page.locator(hero+' [data-hu-pair]');
@@ -270,6 +312,7 @@ async function device(browser, base, snap, relations, local, viewport, name) {
     await page.waitForFunction(()=>document.querySelector('[data-hu-canvas]')?.dataset.level==='sectors');
     await checkScope(page,snap.stocks);
     await reminders(page);
+    const recordedReminder=await verifyPublishedReminder(page,await reminderResponse);
     const stockSearch=page.locator('#searchInput');
     await stockSearch.fill(stock.symbol.split('.')[0]);
     assert.ok((await page.locator('#searchResults').innerText()).includes(stock.name), 'original stock search lost');
@@ -303,7 +346,7 @@ async function device(browser, base, snap, relations, local, viewport, name) {
     await page.waitForFunction(symbol=>document.querySelector('#universe')?.dataset.selected===symbol,stock.symbol);
     assert.ok((await page.locator('#universeInspector').innerText()).includes(stock.name));
     assert.deepEqual(errors,[]);
-    tests.push({test:name,viewport,status,stock:stock.symbol,clickedSector,clickedStock:picked,source:snap.dataThrough,scope:numbers,industries:groups.size,paint:metrics,startMs,detachedCanvas:drawn.length-1});
+    tests.push({test:name,viewport,status,recordedReminder,stock:stock.symbol,clickedSector,clickedStock:picked,source:snap.dataThrough,scope:numbers,industries:groups.size,paint:metrics,startMs,detachedCanvas:drawn.length-1});
   } finally { await context.close(); }
 }
 
