@@ -1,3 +1,4 @@
+import {builderDataURL} from '../local-paths.js';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { calendarExpectation } from '../lib/data-contract.js';
@@ -50,7 +51,7 @@ export function marketRefreshReadiness({
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const read = file => JSON.parse(readFileSync(new URL('../data/' + file, import.meta.url), 'utf8'));
+  const read = file => JSON.parse(readFileSync(new URL(file, builderDataURL()), 'utf8'));
   let result;
   try {
     result = marketRefreshReadiness({
