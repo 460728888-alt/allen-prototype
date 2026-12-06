@@ -3,6 +3,18 @@ if (location.origin === 'http://127.0.0.1:8765' || (location.protocol === 'https
   let previous;
   let pending = false;
 
+  function showMessage(text) {
+    let warning = document.querySelector('#workstation-backup-warning');
+    if (!warning) {
+      warning = document.createElement('div');
+      warning.id = 'workstation-backup-warning';
+      warning.setAttribute('role','status');
+      warning.style.cssText = 'padding:12px;background:#7f1d1d;color:white;text-align:center';
+      document.body.prepend(warning);
+    }
+    warning.textContent = text;
+  }
+
   async function save() {
     if (pending) return;
     pending = true;
@@ -19,17 +31,11 @@ if (location.origin === 'http://127.0.0.1:8765' || (location.protocol === 'https
       });
       if (!response.ok) throw Error('Backup HTTP ' + response.status);
       previous = payload;
-      document.querySelector('#workstation-backup-warning')?.remove();
+      if (response.status === 202) {
+        showMessage('此版本已保存到个人备份历史。工作站已有较新版本，可在「运行状态 → 个人备份历史」查看。');
+      } else document.querySelector('#workstation-backup-warning')?.remove();
     } catch (error) {
-      let warning = document.querySelector('#workstation-backup-warning');
-      if (!warning) {
-        warning = document.createElement('div');
-        warning.id = 'workstation-backup-warning';
-        warning.setAttribute('role', 'alert');
-        warning.style.cssText = 'padding:12px;background:#7f1d1d;color:white;text-align:center';
-        warning.textContent = '\u672c\u673a\u81ea\u52a8\u5907\u4efd\u6682\u65f6\u5931\u8d25\uff0c\u8bf7\u68c0\u67e5\u7535\u8111\u548c\u7f51\u7edc\u8fde\u63a5\uff0c\u5e76\u5728\u80a1\u7968\u6c60\u9875\u9762\u624b\u52a8\u5bfc\u51fa\u5907\u4efd\u3002';
-        document.body.prepend(warning);
-      }
+      showMessage('本机自动备份暂时失败，请检查工作站连接。可在股票池页面手动导出个人备份。');
       console.warn('本机备份暂不可用', error.message);
     } finally {
       pending = false;

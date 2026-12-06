@@ -68,7 +68,8 @@ async function saveBrowserBackup(request, response, client) {
   }
   try {
     const accepted = personalArchive().save(client,payload,updatedAt);
-    response.writeHead(accepted ? 204 : 409).end();
+    if (accepted) response.writeHead(204).end();
+    else response.writeHead(202,{'Content-Type':types['.json'],'Cache-Control':'no-store'}).end('{"state":"saved_to_history"}');
   } catch {
     response.writeHead(503).end();
   }
