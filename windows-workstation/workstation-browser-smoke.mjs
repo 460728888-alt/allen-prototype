@@ -38,6 +38,10 @@ try {
   await tablet.goto(origin+'/local-health.html#model-accuracy');
   const card=tablet.locator('#model-accuracy');
   await card.getByRole('rowheader',{name:'相似盘面 · 按个股分组'}).waitFor();
+  await card.getByRole('rowheader',{name:'市场宽度路径 · 固定组合'}).waitFor();
+  const earlyTable=card.getByRole('table',{name:'2009–2011 年独立历史复核'});
+  assert.equal(await earlyTable.locator('tbody tr').count(),3);
+  assert.equal(await card.getByRole('table',{name:'股指期货价差的新增测试期'}).locator('tbody tr').count(),2);
   assert.ok(await card.getByRole('table',{name:'新增历史短窗'}).isVisible());
   assert.ok(await tablet.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   await tablet.close();
@@ -69,7 +73,7 @@ try {
     assert.match(await view.locator('#crossStudy').innerText(),/跨市场组合实验判断(上涨|下跌)/);
     assert.match(await view.locator('#crossStudy').innerText(),/再加个股两融后判断(上涨|下跌)/);
     assert.match(await view.locator('#crossStudy').innerText(),/滚动校准判断(上涨|下跌)/);
-    for (const label of ['联动分组','指数盘面','双周期在线','时序神经网络','宏观市场状态','收益分布','境内 ETF 强弱','按方向命中选权重','统一市场敞口（研究候选）','财报校准','相似盘面分组']) {
+    for (const label of ['联动分组','指数盘面','双周期在线','时序神经网络','宏观市场状态','收益分布','境内 ETF 强弱','按方向命中选权重','统一市场敞口（研究候选）','财报校准','相似盘面分组','市场宽度路径','股指期货价差']) {
       assert.match(await view.locator('#crossStudy').innerText(),new RegExp(label+'判断(上涨|下跌)'));
     }
     assert.equal(await view.locator('#study').isVisible(),true);

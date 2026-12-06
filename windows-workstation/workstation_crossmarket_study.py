@@ -28,8 +28,12 @@ from workstation_macro_direction import MacroStudy, METHODS as BASE_MACRO_METHOD
 from workstation_forecasts import FILING_VERSION, FILING_METHODS
 from workstation_filing_history import groups as filing_groups, snapshot as filing_snapshot
 from workstation_disclosure_study import DisclosureStudy, REFIT
-from workstation_forecasts import TRANSITION_VERSION, TRANSITION_METHODS
+from workstation_forecasts import TRANSITION_VERSION, TRANSITION_METHODS, PATH_VERSION, PATH_METHODS, FUTURES_VERSION
 from workstation_transition_study import TransitionStudy, PROTOCOL
+from workstation_breadth_path import BreadthPathStudy, PROTOCOL as PATH_PROTOCOL
+from workstation_futures_curve import FuturesCurveStudy, PARAMETERS as CURVE_PARAMETERS, ROOT as CURVE_ROOT, load_curve
+CURVE_PROTOCOL=dict(breadth=PATH_PROTOCOL,futures=CURVE_PARAMETERS)
+STATE_METHODS={TRANSITION_VERSION:TRANSITION_METHODS,PATH_VERSION:PATH_METHODS,FUTURES_VERSION:PATH_METHODS}
 MACRO_METHODS={**BASE_MACRO_METHODS,FILING_VERSION:FILING_METHODS}
 from workstation_margin_factors import DIRECTORY as MARGIN_DIR, known_margin, snapshot as margin_snapshot
 from workstation_stock_margin import BASE_END, ROOT as STOCK_MARGIN_DIR, load_panel as stock_margin_panel, stock_features
@@ -335,8 +339,22 @@ def transition_comparison(report):
             extra.append(dict(start=b["start"],end=b["end"],**b["methods"]["ensemble"]))
         else:
             matched.append(b)
-    return dict(protocol=PROTOCOL,matchedPeriods=len(matched),matchedOrigins=sum(len(p["days"]) for p in matched),
-                matched={n:total([p["methods"][n] for p in matched]) for n in TRANSITION_METHODS},extraPeriods=extra)
+    if report["version"] in (PATH_VERSION,FUTURES_VERSION):
+        parent=read(direction_path(report["batch"],TRANSITION_VERSION))
+        def tape(r):
+            return read(direction_path(r["batch"],r["version"]).with_suffix(".calls.json"))
+        old,new=tape(parent),tape(report)
+        if old["symbols"]!=new["symbols"] or old["reference"]!=new["reference"]:
+            raise ValueError("Breadth control universe changed")
+        for x,y in zip(old["days"],new["days"],strict=True):
+            if any(x[k]!=y[k] for k in ("origin","due","eligible","actualUp")) or x["upCalls"]["ensemble"]!=y["upCalls"]["transition_control"]:
+                raise ValueError("Previous model differs on original stock-level calls")
+        for a,b in zip(parent["holdouts"],report["holdouts"],strict=True):
+            if any(a["methods"]["ensemble"][k]!=b["methods"]["transition_control"][k] for k in ("hits","rows","up","upCalls","upHits")):
+                raise ValueError("Previous model differs on historical controls")
+    return dict(protocol={PATH_VERSION:PATH_PROTOCOL,FUTURES_VERSION:CURVE_PROTOCOL}.get(report["version"],PROTOCOL),
+                matchedPeriods=len(matched),matchedOrigins=sum(len(p["days"]) for p in matched),
+                matched={n:total([p["methods"][n] for p in matched]) for n in STATE_METHODS[report["version"]]},extraPeriods=extra)
 
 
 def prospective_cutoff(calendar,today):
@@ -376,15 +394,20 @@ def historical_precision(candidate,baseline):
 
 
 def generalization_receipt(report):
-    if report["version"] not in (FILING_VERSION,TRANSITION_VERSION):
+    if report["version"] not in (FILING_VERSION,*STATE_METHODS):
         return
     path=direction_path(report["batch"],report["version"])
     out=path.with_suffix(".generalization.json")
     if out.is_file():
         return
-    base=direction_path(report["batch"],EXPOSURE_VERSION)
-    result=historical_precision(report,read(base))
-    create_once(out,dict(version=report["version"],batch=report["batch"],baseline=EXPOSURE_VERSION,
+    baseline={PATH_VERSION:TRANSITION_VERSION,FUTURES_VERSION:PATH_VERSION}.get(report["version"],EXPOSURE_VERSION)
+    base=direction_path(report["batch"],baseline)
+    reference=read(base)
+    if baseline in (TRANSITION_VERSION,PATH_VERSION):
+        extras={p["start"] for p in reference["transitionComparison"]["extraPeriods"]}
+        reference["holdouts"]=[p for p in reference["holdouts"] if p["start"] not in extras]
+    result=historical_precision(report,reference)
+    create_once(out,dict(version=report["version"],batch=report["batch"],baseline=baseline,
                          reportSha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                          baselineSha256=hashlib.sha256(base.read_bytes()).hexdigest(),**result))
 
@@ -405,6 +428,8 @@ def source_receipt(report,data):
     files=long+[archive(s,CACHE) for s in symbols if archive(s,CACHE).is_file()]
     if report["version"]==FILING_VERSION:
         files.extend(path for path,_ in filing_groups(symbols,through))
+    if report["version"]==FUTURES_VERSION:
+        files.extend(CURVE_ROOT/name for name in report["futuresData"]["rawFiles"])
     files.extend(FACTORDIR/(through+"-"+n+".json.gz") for n in FACTORS)
     if report["version"] in MACRO_METHODS:
         files.extend(FACTORDIR/(through+"-"+n+".json.gz") for n in (FUND_FACTORS if report["version"]==FUND_VERSION else MACRO_FACTORS))
@@ -418,7 +443,7 @@ def source_receipt(report,data):
         with path.open("rb") as stream:
             return hashlib.file_digest(stream,"sha256").hexdigest()
     calls=output.with_suffix(".calls.json")
-    details=({s:sha(data/"stocks"/(s+".json")) for s in symbols} if report["version"] in (FILING_VERSION,TRANSITION_VERSION) else {})
+    details=({s:sha(data/"stocks"/(s+".json")) for s in symbols} if report["version"] in (FILING_VERSION,*STATE_METHODS) else {})
     create_once(receipt,dict(batch=report["batch"],version=report["version"],reportSha256=sha(output),
                              callsSha256=sha(calls) if calls.is_file() else None,
                              local={k:sha(data/(k+".json")) for k in ("market","calendar","status")},
@@ -446,7 +471,7 @@ def verify_calls(report):
             raise ValueError("Duplicate stock in reference")
         indices[i]=p["actual_return"]>0
     keys=("rows","hits","up","upCalls","upHits")
-    methods={ONLINE_VERSION:online.NAMES,PEER_VERSION:PEER_METHODS,SEQUENCE_VERSION:SEQUENCE_METHODS,TRANSITION_VERSION:TRANSITION_METHODS,**MACRO_METHODS}.get(report["version"],METHODS)
+    methods={ONLINE_VERSION:online.NAMES,PEER_VERSION:PEER_METHODS,SEQUENCE_VERSION:SEQUENCE_METHODS,**STATE_METHODS,**MACRO_METHODS}.get(report["version"],METHODS)
     counts={name:dict.fromkeys(keys,0) for name in methods}
     def bits(value):
         raw=np.frombuffer(base64.b64decode(value,validate=True),dtype=np.uint8)
@@ -520,7 +545,7 @@ def run(data, version=CROSS_VERSION):
     today=status["dataThrough"]; batch=status["generatedAt"]
     if market["dataThrough"]!=today or market["generatedAt"]!=batch:
         raise ValueError("Market release mismatch")
-    if version not in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION,TRANSITION_VERSION,*MACRO_METHODS):
+    if version not in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION,*STATE_METHODS,*MACRO_METHODS):
         raise ValueError("Unknown cross-market experiment")
     with_margin=version in (MARGIN_VERSION,STOCK_MARGIN_VERSION)
     with_stock_margin=version==STOCK_MARGIN_VERSION
@@ -530,9 +555,9 @@ def run(data, version=CROSS_VERSION):
     prequential=version==ONLINE_VERSION
     temporal=version==SEQUENCE_VERSION
     macro=version in MACRO_METHODS
-    transition=version==TRANSITION_VERSION
+    transition=version in STATE_METHODS
     rolling=transition or version==FILING_VERSION
-    names={ONLINE_VERSION:online.NAMES,PEER_VERSION:PEER_METHODS,SEQUENCE_VERSION:SEQUENCE_METHODS,TRANSITION_VERSION:TRANSITION_METHODS,**MACRO_METHODS}.get(version,METHODS)
+    names={ONLINE_VERSION:online.NAMES,PEER_VERSION:PEER_METHODS,SEQUENCE_VERSION:SEQUENCE_METHODS,**STATE_METHODS,**MACRO_METHODS}.get(version,METHODS)
     output=direction_path(batch,version)
     calls_file=output.with_suffix(".calls.json")
     existing=read(output) if output.is_file() else None
@@ -542,6 +567,12 @@ def run(data, version=CROSS_VERSION):
         from pathlib import Path
         protocol=dict(version=version,batch=batch,parameters=PROTOCOL,refitOrigins=REFIT,threshold=.5,horizon=5,
                       sourceSha256=hashlib.sha256(Path(__file__).with_name("workstation_transition_study.py").read_bytes()).hexdigest())
+        if version in (PATH_VERSION,FUTURES_VERSION):
+            protocol.update(parameters=PATH_PROTOCOL,controlSha256=protocol["sourceSha256"],
+                            sourceSha256=hashlib.sha256(Path(__file__).with_name("workstation_breadth_path.py").read_bytes()).hexdigest())
+        if version==FUTURES_VERSION:
+            protocol.update(parameters=CURVE_PROTOCOL,breadthSha256=protocol["sourceSha256"],
+                            sourceSha256=hashlib.sha256(Path(__file__).with_name("workstation_futures_curve.py").read_bytes()).hexdigest())
         registered=output.with_suffix(".protocol.json")
         create_once(registered,{**protocol,"registered":datetime.now(CHINA).isoformat()})
         saved=read(registered)
@@ -590,7 +621,16 @@ def run(data, version=CROSS_VERSION):
     if prequential:
         sessions=long_dates+[s for s in calendar if long_dates[-1]<s<=today]
         online_predictions=online.predict_all(days,features,sessions)
-    specialist=TransitionStudy(days) if transition else None
+    specialist=None
+    if version in (PATH_VERSION,FUTURES_VERSION):
+        sessions=long_dates+[s for s in calendar if long_dates[-1]<s<=today]
+        if version==FUTURES_VERSION:
+            curve,raw_files=load_curve(today,sessions)
+            specialist=FuturesCurveStudy(days,sessions,curve)
+        else:
+            specialist=BreadthPathStudy(days,sessions)
+    elif transition:
+        specialist=TransitionStudy(days)
     if temporal:
         from workstation_temporal_direction import SequenceStudy
         sessions=long_dates+[s for s in calendar if long_dates[-1]<s<=today]
@@ -706,6 +746,8 @@ def run(data, version=CROSS_VERSION):
         document["filingData"]=dict(rows=specialist.filing_rows,current=specialist.coverage[today],primary="financial_calibration")
     if transition:
         document["transitionComparison"]=transition_comparison(document)
+    if version==FUTURES_VERSION:
+        document["futuresData"]=dict(first=min(curve),last=max(curve),sessions=len(curve),rawFiles=[p.name for p in raw_files])
     if with_margin:
         document["sourceEnds"]["margin"]=margin[0][bisect_right(margin[0],trading[-3])-1]
     if with_stock_margin:
@@ -723,20 +765,22 @@ if __name__=="__main__":
     parser.set_defaults(version=CROSS_VERSION)
     group.add_argument("--disclosures",dest="version",action="store_const",const=FILING_VERSION)
     group.add_argument("--transitions",dest="version",action="store_const",const=TRANSITION_VERSION)
+    group.add_argument("--breadth-path",dest="version",action="store_const",const=PATH_VERSION)
+    group.add_argument("--futures-curve",dest="version",action="store_const",const=FUTURES_VERSION)
     parser.add_argument("--verify-calls",action="store_true")
     args=parser.parse_args()
     data=active_site()/"data"
     if args.verify_calls:
         batch=read(data/"status.json")["generatedAt"]
         reference=read(direction_path(batch,CROSS_VERSION))
-        for version in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION,*MACRO_METHODS,TRANSITION_VERSION):
+        for version in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION,*MACRO_METHODS,*STATE_METHODS):
             report=read(direction_path(batch,version))
             print(version,verify_calls(report),"matched",paired_replay(reference,report))
             if version==EXPOSURE_VERSION:
                 verify_exposure_replay(report)
             if version==FILING_VERSION and filing_comparison(report)!=report["filingComparison"]:
                 raise ValueError("Filing comparison changed")
-            if version==TRANSITION_VERSION and transition_comparison(report)!=report["transitionComparison"]:
+            if version in STATE_METHODS and transition_comparison(report)!=report["transitionComparison"]:
                 raise ValueError("Transition comparison changed")
         raise SystemExit(0)
     result=run(data,args.version)
