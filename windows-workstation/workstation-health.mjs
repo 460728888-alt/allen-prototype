@@ -53,9 +53,9 @@ export function insufficientReasons(stocks) {
   return Array.from(counts, ([reason,count]) => ({reason,count})).sort((a,b) => b.count - a.count);
 }
 
-async function directionStudy(privateDir, status) {
+async function directionStudy(privateDir, status, version) {
   if (!status?.generatedAt) return null;
-  const folder=join(privateDir,'model-audits'), version='breadth-calibrated-v1';
+  const folder=join(privateDir,'model-audits');
   const key=createHash('sha256').update(status.generatedAt).digest('hex');
   const [study,ledger,names]=await Promise.all([
     readJson(join(folder,'direction-'+version+'-'+key+'.json')),
@@ -63,7 +63,8 @@ async function directionStudy(privateDir, status) {
     readdir(folder).catch(()=>[]),
   ]);
   if (study?.version!==version || study?.batch!==status.generatedAt || study?.origin!==status.dataThrough) return null;
-  const files=names.filter(n=>/^forward-breadth-calibrated-v1-\d{4}-\d{2}-\d{2}\.scored\.json$/.test(n));
+  const prefix='forward-'+version+'-';
+  const files=names.filter(n=>n.startsWith(prefix) && /^\d{4}-\d{2}-\d{2}\.scored\.json$/.test(n.slice(prefix.length)));
   const scores=await Promise.all(files.map(n=>readJson(join(folder,n))));
   const live={batches:0,hits:0,rows:0,unscored:0,benchmarkHits:0};
   for (const s of scores) {
@@ -71,10 +72,18 @@ async function directionStudy(privateDir, status) {
     live.batches++;live.rows+=s.nonflat;live.hits+=s.hits;live.unscored+=s.unscored;live.benchmarkHits+=s.benchmarkHits;
   }
   const period=({start,end,hits,rows,majorityHits})=>({start,end,hits,rows,majorityHits});
+  const frozen=ledger?.version===version?{stocks:ledger.stocks,asOf:ledger.asOf,due:ledger.due,origin:ledger.origin}:null;
+  if(version!=='breadth-calibrated-v1') {
+    const preview=f=>({start:f.start,end:f.end,...f.methods.ensemble});
+    return {methods:study.methods,priorHits:study.priorHits,interval:study.interval,
+      periods:study.holdouts.map(preview),folds:study.folds.map(preview),archived:study.archived,
+      requested:study.requested,historyFrom:study.historyFrom,historyDates:study.historyDates,
+      stockMarginCoverage:study.stockMarginCurrent??null,sourceEnds:study.sourceEnds,live,frozen};
+  }
   return {matched:study.matched,originalHits:study.v2Hits,originalMajority:study.v2MajorityHits,
     archived:study.archived,requested:study.requested,periods:[study.winterTest,study.archiveTest].map(period),
     folds:study.folds.map(period),live,
-    frozen:ledger?.version===version?{stocks:ledger.stocks,asOf:ledger.asOf,due:ledger.due,origin:ledger.origin}:null};
+    frozen};
 }
 
 export async function workstationHealth(root, now = new Date()) {
@@ -105,9 +114,11 @@ export async function workstationHealth(root, now = new Date()) {
   const coverage = status?.coverage || {};
   const disk = await statfs(privateDir);
   const stalled = attempt?.state === 'building' && now.getTime() - Date.parse(attempt.updatedAt) > 20 * 60 * 1000;
+  const [breadth,crossmarket,margin,stockMargin,adaptive]=await Promise.all(['breadth-calibrated-v1','crossmarket-nested-v1',
+    'crossmarket-margin-v1','stock-margin-nested-v1','crossmarket-adaptive-v1'].map(v=>directionStudy(privateDir,status,v)));
   return {
     checkedAt: now.toISOString(),
-    directionStudy: await directionStudy(privateDir,status),
+    directionStudy:breadth,crossmarketStudy:crossmarket,marginStudy:margin,stockMarginStudy:stockMargin,adaptiveStudy:adaptive,
     forwardStudy:frozen?{origin:frozen.origin,due:frozen.due,stocks:frozen.stocks,asOf:frozen.asOf,
       latestScore:realized?{due:realized.due,scored:realized.scored,unscored:realized.unscored,
         hits:realized.hits,nonflat:realized.nonflat}:null}:null,

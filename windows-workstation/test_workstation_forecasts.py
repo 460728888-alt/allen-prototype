@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from datetime import datetime
+from datetime import datetime,date,timedelta
 
 import numpy as np
 from workstation_forecasts import price_features, chronos_five
@@ -10,9 +10,59 @@ from workstation_forward import create_once, read, settle
 from workstation_forecasts import DIRECTION_VERSION, breadth_direction
 from workstation_direction_study import one_day, recent_bias
 from workstation_forward import freeze_direction
+from workstation_market_factors import known_moves, observed_sessions
+from workstation_margin_factors import known_margin
+from workstation_stock_margin import stock_features
+from workstation_crossmarket_study import block_interval, calibrated, calibration_day, fit_outer
 
 
 class FiveDayResearch(unittest.TestCase):
+    def test_calibration_excludes_same_day_and_future_outcomes(self):
+        p=np.linspace(.2,.8,30)
+        seed=[calibration_day(f"{i:03d}",p,np.arange(30)<10) for i in range(30)]
+        earlier=calibrated(p,seed,"030")
+        seed.append(calibration_day("030",p,np.ones(30,dtype=bool)))
+        seed.append(calibration_day("031",p,np.ones(30,dtype=bool)))
+        np.testing.assert_allclose(earlier,calibrated(p,seed,"030"))
+        self.assertTrue(np.all(np.diff(earlier)>=0))
+
+    def test_foreign_markets_use_only_prior_sessions_and_margin_uses_two_session_lag(self):
+        days=[(date(2026,1,1)+timedelta(days=i)).isoformat() for i in range(92)]
+        close=np.arange(100.,192.)
+        before=known_moves((days,close),days[85],False)
+        close[85:]*=2
+        np.testing.assert_allclose(before,known_moves((days,close),days[85],False))
+        self.assertNotEqual(before[0],known_moves((days,close),days[85],True)[0])
+        tape=np.tile((np.arange(92.)+1)[:,None],(1,5))+np.arange(1.,6.)
+        flow=known_margin((days,tape),days,days[85])
+        stock=stock_features(tape[:,None,:],85)
+        tape[84:]*=3
+        np.testing.assert_allclose(flow,known_margin((days,tape),days,days[85]))
+        np.testing.assert_allclose(stock,stock_features(tape[:,None,:],85))
+        tape[83,0]*=4
+        self.assertNotEqual(flow[0],known_margin((days,tape),days,days[85])[0])
+        self.assertNotEqual(stock[0,0],stock_features(tape[:,None,:],85)[0,0])
+        tape[83]=np.nan
+        self.assertTrue(np.isnan(stock_features(tape[:,None,:],85)).all())
+
+    def test_exchange_date_mismatch_stops_comparison_and_nested_fits_purge_unmatured_labels(self):
+        with self.assertRaises(ValueError):
+            observed_sessions({"shanghai":(["2024-01-02"],[]),"shenzhen":([],[])},["2024-01-02"],"2024-01-02")
+        from types import SimpleNamespace
+        days=[SimpleNamespace(origin=f"{i:04d}",due=f"{i+5:04d}",outcome=np.full(24,.01)) for i in range(450)]
+        def mock_fit(train,x,n):
+            return SimpleNamespace(latest=train[-1].due)
+        def mock_predict(model,day):
+            self.assertLess(model.latest,day.origin)
+            return np.tile([.45,.49,.5,.55,.6],(24,1))
+        with patch("workstation_crossmarket_study.train",side_effect=mock_fit),patch("workstation_crossmarket_study.components",side_effect=mock_predict):
+            model,w,inner=fit_outer(days,{},0,"0430")
+        self.assertLess(model.latest,"0430")
+        self.assertAlmostEqual(w.sum(),1)
+        self.assertTrue((w>=0).all())
+        self.assertTrue(all(r["trainThrough"]<r["start"] and r["lastOutcome"]<"0430" for r in inner))
+        self.assertEqual(block_interval([{"rows":4,"hits":2}]*20),[.5,.5])
+
     def test_unavailable_optional_research_does_not_break_the_model_page(self):
         with TemporaryDirectory() as folder:
             file=Path(folder)/"report.json"

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 from workstation_data import PRIVATE, RELEASES
-from workstation_forecasts import DIRECTION_VERSION, LGB_VERSION, load_tree_fit, price_features
+from workstation_forecasts import ADAPTIVE_VERSION, CROSS_VERSION, DIRECTION_VERSION, LGB_VERSION, MARGIN_VERSION, STOCK_MARGIN_VERSION, load_tree_fit, price_features
 
 FOLDER = PRIVATE / "model-audits"
 CHINA = timezone(timedelta(hours=8))
@@ -121,15 +121,16 @@ def settle(frozen, market):
 def freeze_direction(report, status, sessions, now):
     today = status["dataThrough"]
     i = sessions.index(today)
-    if (report["version"]!=DIRECTION_VERSION or report["origin"]!=today or report["batch"]!=status["generatedAt"]
+    version=report["version"]
+    if (version not in (DIRECTION_VERSION,CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION) or report["origin"]!=today or report["batch"]!=status["generatedAt"]
         or status.get("closingCheck",{}).get("date")!=today or i+5>=len(sessions)):
         return
     close = datetime.fromisoformat(today+"T15:05:00+08:00")
     cutoff = datetime.fromisoformat(sessions[i+1]+"T09:15:00+08:00")
     if not close<=datetime.fromisoformat(report["created"])<=now<cutoff:
         return
-    create_once(FOLDER/f"forward-{DIRECTION_VERSION}-{today}.json",
-                {"version":DIRECTION_VERSION,"origin":today,"due":sessions[i+5],"asOf":now.isoformat(),
+    create_once(FOLDER/f"forward-{version}-{today}.json",
+                {"version":version,"origin":today,"due":sessions[i+5],"asOf":now.isoformat(),
                  "marketGeneratedAt":report["batch"],"stocks":len(report["predictions"]),
                  "benchmark":report["benchmark"],"predictions":report["predictions"]})
 
@@ -140,6 +141,10 @@ def update_forward(data):
     freeze(data,status,today,read(data/"calendar.json")["sessions"])
     settle_pending(data,today,"five-v2")
     settle_pending(data,today,DIRECTION_VERSION)
+    settle_pending(data,today,CROSS_VERSION)
+    settle_pending(data,today,MARGIN_VERSION)
+    settle_pending(data,today,STOCK_MARGIN_VERSION)
+    settle_pending(data,today,ADAPTIVE_VERSION)
 
 
 def settle_pending(data,today,version):

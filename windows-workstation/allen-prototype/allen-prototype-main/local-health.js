@@ -24,7 +24,7 @@ function card(title, lines, attention = false) {
 }
 
 function directionCard(study) {
-  const title='五日涨跌方向 · 60% 目标';
+  const title='量价与市场宽度 · 五日涨跌方向';
   if(!study) return card(title,['等待当前行情批次完成验证']);
   const m=study.matched, live=study.live;
   const pct=(hits,rows)=>rows?(100*hits/rows).toFixed(2)+'%':'待核算';
@@ -41,8 +41,67 @@ function directionCard(study) {
   ],m.hits/m.rows<.6);
 }
 
+function crossmarketCard(study,margin,stockMargin,adaptive) {
+  const title='五日方向组合 · 60% 目标';
+  if(!study) return card(title,['等待当前行情批次完成检验']);
+  const versions=[['跨市场',study],['市场两融',margin],['个股两融',stockMargin],['滚动校准',adaptive]];
+  const pct=(a,n)=>n?(a*100/n).toFixed(2)+'%':'—';
+  const m=study.methods.ensemble;
+  const item=card(title,[
+    '原测试样本 '+m.rows.toLocaleString()+' 条，上一版命中 '+pct(study.priorHits,m.rows)+'。同期恒跌 '+pct(m.rows-m.up,m.rows)+'，恒涨 '+pct(m.up,m.rows)+'。',
+    '2012 至 2023 年历史行情覆盖 '+study.archived+' / '+study.requested+' 只股票。以下结果基于当前股票池和历史复权价。',
+  ]);
+  item.classList.add('model-comparison');
+  item.id='model-accuracy';
+  function table(caption,headers,rows){
+    const el=document.createElement('table');
+    el.createCaption().textContent=caption;
+    const head=el.createTHead().insertRow();
+    for(const label of headers){const th=document.createElement('th');th.scope='col';th.textContent=label;head.append(th)}
+    const body=el.createTBody();
+    for(const cells of rows){
+      const tr=body.insertRow();
+      const th=document.createElement('th');th.scope='row';th.textContent=cells[0];tr.append(th);
+      for(const value of cells.slice(1)) tr.insertCell().textContent=value;
+    }
+    const wrap=document.createElement('div');wrap.className='model-table';wrap.append(el);return wrap;
+  }
+  item.append(table('相同股票和日期的测试结果',['组合','方向命中','看涨时命中','前瞻已核算'],versions.map(([name,v])=>{
+    if(!v)return [name,'待检验','—','—'];
+    const a=v.methods.ensemble;
+    return [name,pct(a.hits,a.rows),pct(a.upHits,a.upCalls),v.live.batches?pct(v.live.hits,v.live.rows):'尚未到期'];
+  })));
+  if(stockMargin){
+    const coverage=document.createElement('p');
+    coverage.textContent='当前 '+stockMargin.requested+' 只股票中，'+stockMargin.stockMarginCoverage+' 只有可用的滞后个股融资余额占比。其余股票也计入方向检验。';
+    item.append(coverage);
+  }
+  const details=document.createElement('details');
+  details.open=document.querySelector('.model-comparison details')?.open||false;
+  const summary=document.createElement('summary');summary.textContent='查看候选模型、各测试期和封存记录';details.append(summary);
+  const names={domestic_ridge:'境内岭回归',cross_ridge:'跨市场岭回归',market_tree:'市场提升树',analogue:'相似行情',stock_tree:'个股分类树',ensemble:'训练期加权组合'};
+  const headers=['模型',...versions.map(([n])=>n)];
+  details.append(table('候选模型命中率',headers,Object.entries(names).map(([key,name])=>[name,...versions.map(([,v])=>v?pct(v.methods[key].hits,v.methods[key].rows):'—')])));
+  const periods=new Map();
+  for(const [,v] of versions) for(const p of v?.periods||[]) periods.set(p.start,p);
+  details.append(table('另外留出的历史时期',['预测起点',...headers.slice(1),'训练期多数方向'],Array.from(periods.values()).sort((a,b)=>a.start.localeCompare(b.start)).map(p=>[p.start+' 至 '+p.end,
+    ...versions.map(([,v])=>{const q=v?.periods.find(r=>r.start===p.start);return q?pct(q.hits,q.rows):'—'}),pct(p.majorityHits,p.rows)])));
+  for(const [name,v] of versions){
+    if(!v) continue;
+    const a=v.methods.ensemble,line=document.createElement('p');
+    line.textContent=name+'命中 '+a.hits.toLocaleString()+' / '+a.rows.toLocaleString()+'，看涨命中 '+a.upHits.toLocaleString()+' / '+a.upCalls.toLocaleString()+
+      '。按连续十个预测日重采样的 95% 区间 '+v.interval.map(x=>pct(x,1)).join(' 至 ')+'。'+
+      (v.frozen?'已封存 '+v.frozen.stocks+' 只，目标收盘日 '+v.frozen.due+'。':'本批次尚无封存记录。')+
+      (v.live.batches?'到期命中 '+v.live.hits+' / '+v.live.rows+'，缺少可比收盘 '+v.live.unscored+' 条。':'');
+    details.append(line);
+  }
+  item.append(details);
+  return item;
+}
+
 let updating = false;
 let nextUpdate;
+let initialScroll=true;
 async function update() {
   if (updating) return;
   updating = true;
@@ -129,7 +188,7 @@ async function update() {
         (a.currentBatch ? '当前行情批次' : '历史行情批次') + '，验证时间：' + dateTime(a.createdAt),
         '样本有限，历史时点数据和模型训练截止日期仍需核实。',
       ] : ['尚无验证报告']),
-      directionCard(data.directionStudy),
+      crossmarketCard(data.crossmarketStudy,data.marginStudy,data.stockMarginStudy,data.adaptiveStudy),directionCard(data.directionStudy),
       card('LightGBM 验证', l ? [
         l.stocks + ' 只股票，' + l.observations + ' 条时间外样本',
         '模型误差 ' + Number(l.modelError).toFixed(2) + ' 个百分点，基准误差 ' + Number(l.baselineError).toFixed(2) + ' 个百分点',
@@ -142,6 +201,10 @@ async function update() {
         '使用当前股票池及复权数据，尚未构成历史时点交易回测。',
       ] : ['尚无验证报告'], l && l.modelError >= l.baselineError)
     );
+    if(initialScroll && location.hash==='#model-accuracy'){
+      document.getElementById('model-accuracy')?.scrollIntoView();
+    }
+    initialScroll=false;
     checked.textContent = '检查时间：' + dateTime(data.checkedAt) + '（北京时间）';
   } catch (error) {
     checked.textContent = error.message;

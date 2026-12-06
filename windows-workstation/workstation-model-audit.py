@@ -5,9 +5,10 @@ import subprocess
 from datetime import datetime
 
 from workstation_data import PRIVATE, ROOT, active_site
-from workstation_forecasts import CHRONOS_VERSION, LGB_VERSION, fit_path
+from workstation_forecasts import ADAPTIVE_VERSION, CHRONOS_VERSION, CROSS_VERSION, LGB_VERSION, MARGIN_VERSION, STOCK_MARGIN_VERSION, fit_path
 from workstation_forward import CHINA, freeze_direction, update_forward
 from workstation_direction_study import run as direction_study
+from workstation_crossmarket_study import run as crossmarket_study, source_receipt
 
 
 def valid_report(folder, pattern, batch, version):
@@ -48,7 +49,16 @@ def main():
     update_forward(data)
     current = json.loads((data/"status.json").read_bytes())
     study = direction_study(data)
-    freeze_direction(study,current,json.loads((data/"calendar.json").read_bytes())["sessions"],datetime.now(CHINA))
+    sessions=json.loads((data/"calendar.json").read_bytes())["sessions"]
+    freeze_direction(study,current,sessions,datetime.now(CHINA))
+    for version in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION):
+        try:
+            report=crossmarket_study(data,version)
+            freeze_direction(report,current,sessions,datetime.now(CHINA))
+            source_receipt(report,data)
+        except (OSError,ValueError,RuntimeError) as exc:
+            print(version,"failed:",exc,flush=True)
+            errors.append(version)
     if errors:
         raise RuntimeError("Model validation failed: " + ", ".join(errors))
 

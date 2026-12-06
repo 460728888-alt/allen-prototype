@@ -10,7 +10,7 @@ import numpy as np
 from scipy.stats import rankdata
 
 from workstation_data import PRIVATE, active_site
-from workstation_direction_history import PERIOD, archive, ensure_history
+from workstation_direction_history import CACHE, PERIOD, archive, ensure_history
 from workstation_forecasts import DIRECTION_VERSION as VERSION, FEATURES, direction_path, price_features
 from workstation_forward import CHINA, FOLDER, create_once, read, verified_close
 
@@ -81,8 +81,8 @@ def local_bars(data, symbol, market):
             yield row["date"],[row.get(k) for k in FIELDS]
 
 
-def archived_bars(symbol):
-    path = archive(symbol)
+def archived_bars(symbol, folder=CACHE, period=PERIOD):
+    path = archive(symbol,folder)
     if not path.is_file():
         return
     with gzip.open(path,"rt",encoding="utf8") as stream:
@@ -94,7 +94,7 @@ def archived_bars(symbol):
     for i,t in enumerate(chart["timestamp"]):
         day = datetime.fromtimestamp(t,CHINA).date().isoformat()
         close = q["close"][i]
-        if not close or not adj[i] or not PERIOD[0]<=day<PERIOD[1]:
+        if not close or not adj[i] or not period[0]<=day<period[1]:
             continue
         factor = adj[i]/close
         prices = [q[k][i]*factor if q[k][i] is not None else None for k in ("open","high","low")]

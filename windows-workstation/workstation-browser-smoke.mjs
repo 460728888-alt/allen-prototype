@@ -57,6 +57,9 @@ try {
     assert.match(label,/chronos-bolt-tiny/);
     assert.match(await view.locator('#treeStudy').innerText(),/LightGBM 方向模型判断/);
     assert.match(await view.locator('#breadthStudy').innerText(),/实验模型判断(上涨|下跌)/);
+    assert.match(await view.locator('#crossStudy').innerText(),/跨市场组合实验判断(上涨|下跌)/);
+    assert.match(await view.locator('#crossStudy').innerText(),/再加个股两融后判断(上涨|下跌)/);
+    assert.match(await view.locator('#crossStudy').innerText(),/滚动校准判断(上涨|下跌)/);
     assert.equal(await view.locator('#study').isVisible(),true);
   }
   assert.deepEqual(errors, []);

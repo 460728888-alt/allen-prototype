@@ -16,7 +16,10 @@ from contextlib import closing
 from pathlib import Path
 
 from workstation_data import PRIVATE, ROOT, SITE, active_site
-from workstation_direction_history import CACHE
+from workstation_direction_history import CACHE, LONG_CACHE
+from workstation_market_factors import FACTORDIR, FACTORS
+from workstation_margin_factors import DIRECTORY as MARGIN_DIR
+from workstation_stock_margin import ROOT as STOCK_MARGIN_DIR, TABLE as STOCK_MARGIN_TABLE
 
 FOLDER = PRIVATE / "backups"
 LIVE = ("local-news.json", "local-buy-review-notices.json")
@@ -54,13 +57,29 @@ def expected_hash(archive):
     return hashes[0].lower()
 
 
+def historical_asset(name):
+    stock=re.fullmatch(r"direction-history/(?:20120101-20231231|20240101-20251110)/(\d{6}\.(?:SS|SZ))\.json\.gz",name)
+    if stock:
+        return ("chart",stock[1])
+    factor=re.fullmatch(r"direction-history/market-factors/\d{4}-\d{2}-\d{2}-([a-z_]+)\.json\.gz",name)
+    if factor and factor[1] in FACTORS:
+        return ("chart",FACTORS[factor[1]][0])
+    margin=re.fullmatch(r"direction-history/margin-factors/(\d{4}-\d{2}-\d{2})\.json\.gz",name)
+    if margin:
+        return ("margin",margin[1])
+    stock_margin=re.fullmatch(r"direction-history/stock-margin/(\d{6}\.(?:SS|SZ)|\d{4}-\d{2}-\d{2})\.json\.gz",name)
+    if stock_margin:
+        return ("stock-margin",stock_margin[1])
+    return None
+
+
 def unpack(archive, destination):
     seen = set()
     with zipfile.ZipFile(archive) as bundle:
         for item in bundle.infolist():
             parts = item.filename.split("/")
             database = parts in (["database","personal.sqlite3"], ["database","entry-alerts.sqlite3"])
-            history = re.fullmatch(r"direction-history/20240101-20251110/(\d{6}\.(?:SS|SZ))\.json\.gz",item.filename)
+            history = historical_asset(item.filename)
             if (len(parts) < 2 or (not database and not history and parts[0] not in {"browser-exports", "model-audits", "data"}) or
                     not all(SAFE_PART.fullmatch(p) and not p.endswith((".", " ")) and
                             p.split(".")[0].upper() not in RESERVED_NAMES for p in parts) or
@@ -76,11 +95,33 @@ def unpack(archive, destination):
                 shutil.copyfileobj(source, target)
             if history:
                 with gzip.open(file,"rt",encoding="utf8") as stream:
-                    item_data=json.load(stream)["chart"]
-                if item_data["meta"]["symbol"]!=history[1] or not item_data["timestamp"]:
+                    payload=json.load(stream)
+                if history[0]=="chart" and (payload["chart"]["meta"]["symbol"]!=history[1] or not payload["chart"]["timestamp"]):
                     raise ValueError("Archived symbol does not match its daily prices")
+                if history[0]=="margin" and (payload["through"]!=history[1] or
+                    payload["query"]["reportName"]!="RPTA_RZRQ_LSHJ" or not payload["rows"]):
+                    raise ValueError("Invalid margin history in backup")
+                if history[0]=="stock-margin":
+                    field=0 if "-" in history[1] else 1
+                    if payload["table"]!=STOCK_MARGIN_TABLE or any(row[field]!=history[1] for row in payload["rows"]):
+                        raise ValueError("Invalid stock margin identity in backup")
             elif not database:
                 json.loads(file.read_bytes())
+    digests={}
+    for attestation in (destination/"model-audits").glob("direction-*.sources.json"):
+        info=json.loads(attestation.read_bytes())
+        report=attestation.with_name(attestation.name.replace(".sources.json",".json"))
+        if sha(report)!=info["reportSha256"]:
+            raise ValueError("Research report digest mismatch")
+        if info.get("callsSha256") and sha(report.with_suffix(".calls.json"))!=info["callsSha256"]:
+            raise ValueError("Per-stock prediction digest mismatch")
+        for asset,digest in info["archives"].items():
+            if not historical_asset(asset):
+                raise ValueError("Invalid research source path")
+            if asset not in digests:
+                digests[asset]=sha(destination/asset)
+            if digests[asset]!=digest:
+                raise ValueError("Research source digest mismatch")
     alerts = destination / "database/entry-alerts.sqlite3"
     if alerts.is_file():
         with closing(sqlite3.connect(alerts.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
@@ -190,9 +231,11 @@ def create():
                 file = SITE / "data" / name
                 if file.exists():
                     bundle.writestr("data/" + name, file.read_bytes())
-            for source in sorted(CACHE.glob("*.json.gz")):
-                if re.fullmatch(r"\d{6}\.(SS|SZ)\.json\.gz",source.name):
-                    bundle.write(source,source.relative_to(PRIVATE).as_posix(),compress_type=zipfile.ZIP_STORED)
+            for folder in (CACHE,LONG_CACHE,FACTORDIR,MARGIN_DIR,STOCK_MARGIN_DIR):
+                for source in sorted(folder.glob("*.json.gz")):
+                    relative=source.relative_to(PRIVATE).as_posix()
+                    if historical_asset(relative):
+                        bundle.write(source,relative,compress_type=zipfile.ZIP_STORED)
         digest = sha(temp)
         count = verify(temp, digest)
         with sidecar.open("x", encoding="ascii") as stream:

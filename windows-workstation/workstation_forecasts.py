@@ -7,6 +7,10 @@ from workstation_data import PRIVATE
 LGB_VERSION = "return-median-direction-v2"
 CHRONOS_VERSION = "five-session-range-v2"
 DIRECTION_VERSION = "breadth-calibrated-v1"
+CROSS_VERSION = "crossmarket-nested-v1"
+MARGIN_VERSION = "crossmarket-margin-v1"
+STOCK_MARGIN_VERSION = "stock-margin-nested-v1"
+ADAPTIVE_VERSION = "crossmarket-adaptive-v1"
 FEATURES = ("return_1", "return_5", "return_20", "volatility_20", "range_position",
             "relative_volatility", "mean_distance", "return_10")
 
@@ -44,15 +48,15 @@ def fit_path(batch):
     return PRIVATE / "model-audits" / f"{LGB_VERSION}-{key}.fit.json"
 
 
-def direction_path(batch):
+def direction_path(batch,version=DIRECTION_VERSION):
     key = hashlib.sha256(batch.encode()).hexdigest()
-    return PRIVATE / "model-audits" / f"direction-{DIRECTION_VERSION}-{key}.json"
+    return PRIVATE / "model-audits" / f"direction-{version}-{key}.json"
 
 
-def breadth_direction(symbol, status):
+def breadth_direction(symbol, status, version=DIRECTION_VERSION):
     try:
-        report = json.loads(direction_path(status["generatedAt"]).read_bytes())
-        if (report["version"]!=DIRECTION_VERSION or report["batch"]!=status["generatedAt"]
+        report = json.loads(direction_path(status["generatedAt"],version).read_bytes())
+        if (report["version"]!=version or report["batch"]!=status["generatedAt"]
             or report["origin"]!=status["dataThrough"] or report["fitThrough"]>report["origin"]):
             return None
         for row in report["predictions"]:

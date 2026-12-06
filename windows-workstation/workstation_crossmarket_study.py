@@ -1,0 +1,448 @@
+"""Purged nested validation of five full-coverage A-share direction models."""
+import argparse
+import base64
+import hashlib
+from bisect import bisect_left, bisect_right
+import json
+import warnings
+from dataclasses import dataclass
+from datetime import datetime
+from functools import partial
+
+import lightgbm as lgb
+import numpy as np
+from scipy.optimize import minimize
+from scipy.special import expit,logit
+
+from workstation_data import PRIVATE, active_site
+from workstation_direction_history import CACHE, LONG_CACHE, LONG_PERIOD, archive, ensure_history
+from workstation_direction_study import archived_bars, check_matched_rows, local_bars, nonflat, panel
+from workstation_forecasts import ADAPTIVE_VERSION, CROSS_VERSION, MARGIN_VERSION, STOCK_MARGIN_VERSION, direction_path
+from workstation_forward import CHINA, FOLDER, create_once, read, verified_close
+from workstation_market_factors import FACTORDIR, FACTORS, MAINLAND, known_moves, observed_sessions, snapshot
+from workstation_margin_factors import DIRECTORY as MARGIN_DIR, known_margin, snapshot as margin_snapshot
+from workstation_stock_margin import BASE_END, ROOT as STOCK_MARGIN_DIR, load_panel as stock_margin_panel, stock_features
+
+METHODS = ("domestic_ridge","cross_ridge","market_tree","analogue","stock_tree","ensemble")
+PARAMS = dict(learning_rate=.035,verbosity=-1,num_threads=4,seed=71,
+              deterministic=True,force_col_wise=True)
+FIELDS = ("rows","hits","up","upCalls","upHits","majorityHits","brierSum")
+
+
+def finite_median(values,axis=0):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore",RuntimeWarning)
+        return np.nan_to_num(np.nanmedian(values,axis=axis))
+
+
+def context(days, factors):
+    # All rolling inputs below end at the origin. They never use a future outcome.
+    history=np.stack([d.market for d in days])
+    result={}
+    for i,d in enumerate(days):
+        local=[*d.market]
+        for n in (5,20,60):
+            window=history[max(0,i+1-n):i+1]
+            local.extend(finite_median(window[:,[0,3,4,5,7,9]]))
+        foreign=[]
+        for name,series in factors.items():
+            moves=known_moves(series,d.origin,name in MAINLAND)
+            if name in MAINLAND:
+                local.extend(moves)
+            else:
+                foreign.extend(moves)
+        result[d.origin]=np.array(local+foreign)
+    return result,len(local)
+
+
+@dataclass
+class Training:
+    features: dict
+    n_local: int
+    median: np.ndarray
+    scale: np.ndarray
+    previous: np.ndarray
+    shares: np.ndarray
+    ridges: tuple
+    market_tree: object
+    residual_tree: object
+    stock_tree: object
+    majority: int
+    latest: str
+
+
+def ridge_fit(x,y):
+    center=x.mean(axis=0)
+    z=x-center
+    beta=np.linalg.solve(z.T@z+len(y)*.15*np.eye(x.shape[1]),z.T@(y-y.mean()))
+    return center,beta
+
+
+def standardized(x,median,scale):
+    return np.clip((np.where(np.isfinite(x),x,median)-median)/scale,-5,5)
+
+
+def with_context(equity,ctx):
+    return np.column_stack((equity,np.broadcast_to(ctx,(len(equity),len(ctx))))).astype("float32")
+
+
+def train(days,features,n_local):
+    labels=[d.outcome[nonflat(d)]>0 for d in days]
+    shares=np.array([y.mean() for y in labels])
+    raw=np.stack([features[d.origin] for d in days])
+    median=finite_median(raw)
+    scale=np.maximum(np.std(np.where(np.isfinite(raw),raw,median),axis=0),1e-6)
+    z=standardized(raw,median,scale)
+    ridge_models=(ridge_fit(z[:,:n_local],shares),ridge_fit(z,shares))
+    broad=lgb.train({**PARAMS,"objective":"regression","num_leaves":7,"min_data_in_leaf":65},
+                    lgb.Dataset(z,label=shares),num_boost_round=110)
+    equity,combined,residual,target=[],[],[],[]
+    for j,(d,y) in enumerate(zip(days,labels,strict=True)):
+        valid=np.flatnonzero(nonflat(d))
+        # Deterministic sampling limits the training cost. Test and live coverage are exhaustive.
+        rng=np.random.default_rng(int(d.origin.replace("-","")))
+        sample=np.sort(rng.choice(len(valid),min(len(valid),128),replace=False))
+        x=d.equity[valid[sample]]
+        equity.append(x)
+        combined.append(with_context(x,z[j]))
+        residual.append(y[sample]-shares[j])
+        target.append(y[sample])
+    params={**PARAMS,"num_leaves":15,"min_data_in_leaf":500}
+    relative=lgb.train({**params,"objective":"regression"},
+                       lgb.Dataset(np.concatenate(equity),label=np.concatenate(residual)),num_boost_round=120)
+    direct=lgb.train({**params,"objective":"binary"},
+                     lgb.Dataset(np.concatenate(combined),label=np.concatenate(target)),num_boost_round=140)
+    majority=1 if sum(int(y.sum()) for y in labels)*2>=sum(map(len,labels)) else -1
+    return Training(features,n_local,median,scale,z,shares,ridge_models,broad,relative,direct,majority,days[-1].due)
+
+
+def components(model,day):
+    z=standardized(model.features[day.origin],model.median,model.scale)
+    broad=[model.shares.mean()+(v-center)@coef for v,(center,coef) in
+           zip((z[:model.n_local],z),model.ridges,strict=True)]
+    broad.append(model.market_tree.predict(z.reshape(1,-1),num_threads=1)[0])
+    distance=np.mean((model.previous-z)**2,axis=1)
+    k=min(80,len(distance))
+    near=np.argpartition(distance,k-1)[:k]
+    broad.append(np.average(model.shares[near],weights=1/(.25+distance[near])))
+    relative=model.residual_tree.predict(day.equity,num_threads=2)
+    relative-=relative.mean()
+    direct=model.stock_tree.predict(with_context(day.equity,z),num_threads=2)
+    return np.clip(np.column_stack([relative+p for p in broad]+[direct]),.01,.99)
+
+
+def inner_weights(gram,cross):
+    n=len(cross)
+    prior=np.full(n,1/n)
+    def loss(w):
+        return w@gram@w-2*w@cross+.002*np.sum((w-prior)**2)
+    fit=minimize(loss,prior,method="SLSQP",bounds=[(0,1)]*n,
+                 constraints=[{"type":"eq","fun":lambda w:w.sum()-1}],options={"ftol":1e-12})
+    if not fit.success or not np.isfinite(fit.x).all():
+        raise ValueError("Failed to estimate ensemble weights")
+    return fit.x/fit.x.sum()
+
+
+def fit_outer(history, x, n_local, cutoff, seed=None):
+    available=[d for d in history if d.due and d.due<cutoff and nonflat(d).sum()>=20]
+    if len(available)<370:
+        raise ValueError("Insufficient matured history for nested validation")
+    gram=np.zeros((5,5)); cross=np.zeros(5)
+    inner=[]
+    pilot=[]
+    for block in (available[-120:-60],available[-60:]):
+        past=[d for d in available if d.due<block[0].origin]
+        model=train(past,x,n_local)
+        inner.append(dict(trainThrough=model.latest,start=block[0].origin,end=block[-1].origin,
+                          lastOutcome=block[-1].due))
+        for d in block:
+            v=nonflat(d)
+            p=components(model,d)[v]
+            y=(d.outcome[v]>0).astype(float)
+            gram+=p.T@p/len(y)
+            cross+=p.T@y/len(y)
+            if seed is not None:
+                pilot.append((d.due,p,y))
+    weights=inner_weights(gram/120,cross/120)
+    if seed is not None:
+        seed.extend(calibration_day(due,p@weights,y) for due,p,y in pilot)
+    return train(available,x,n_local),weights,inner
+
+
+def calibration_day(due,p,y):
+    bins=np.minimum((p*10).astype(int),9)
+    count=np.bincount(bins,minlength=10)
+    positives=np.bincount(bins,weights=y,minlength=10)
+    logits=np.bincount(bins,weights=logit(np.clip(p,.01,.99)),minlength=10)
+    return due,np.stack((count,positives,logits))/len(y)
+
+
+def calibrated(p,history,origin):
+    past=[block for due,block in history if due<origin][-60:]
+    if len(past)<20:
+        return p
+    age=np.exp2((np.arange(len(past))-len(past)+1)/20.)
+    count,pos,log_sum=np.average(past,axis=0,weights=age)
+    z=np.divide(log_sum,count,out=np.zeros(10),where=count>0)
+    def loss(params):
+        intercept,slope=params
+        logits=intercept+slope*z
+        return (np.sum(count*np.logaddexp(0,logits)-pos*logits)
+                +.02*intercept**2+.05*(slope-1)**2)
+    fit=minimize(loss,[0.,1.],method="L-BFGS-B",bounds=[(-3.,3.),(0.,3.)])
+    if not fit.success:
+        raise ValueError("Failed to fit lagged probability calibration")
+    return expit(fit.x[0]+fit.x[1]*logit(np.clip(p,.01,.99)))
+
+
+def metric(p,y,majority):
+    calls=p>=.5
+    return dict(rows=len(p),hits=int(np.sum(calls==y)),up=int(y.sum()),upCalls=int(calls.sum()),
+                upHits=int((calls&y).sum()),majorityHits=int(np.sum(y==(majority==1))),
+                brierSum=float(np.square(p-y).sum()))
+
+
+def total(rows):
+    return {k:sum(r[k] for r in rows) for k in FIELDS}
+
+
+def pack_mask(size,indices):
+    bits=np.zeros(size,dtype=np.uint8)
+    bits[indices]=1
+    return base64.b64encode(np.packbits(bits,bitorder="little").tobytes()).decode("ascii")
+
+
+def evaluate(history,features,n_local,test,evidence=None,universe_size=0,adaptive=False):
+    start=test[0].origin
+    seed=[] if adaptive else None
+    model,weights,inner=fit_outer(history,features,n_local,start,seed)
+    daily={name:[] for name in METHODS}
+    for d in test:
+        valid=nonflat(d)
+        y=d.outcome[valid]>0
+        p=components(model,d)[valid]
+        raw=p@weights
+        combination=calibrated(raw,seed,d.origin) if adaptive else raw
+        predictions=[*p.T,combination]
+        if adaptive and len(y):
+            seed.append(calibration_day(d.due,raw,y))
+        if evidence is not None:
+            indices=d.indices[valid]
+            evidence.append(dict(origin=d.origin,due=d.due,eligible=pack_mask(universe_size,indices),
+                                 actualUp=pack_mask(universe_size,indices[y]),upCalls={
+                                     name:pack_mask(universe_size,indices[pred>=.5])
+                                     for name,pred in zip(METHODS,predictions,strict=True)}))
+        for name,pred in zip(METHODS,predictions,strict=True):
+            daily[name].append(dict(origin=d.origin,**metric(pred,y,model.majority)))
+    result=dict(start=start,end=test[-1].origin,trainThrough=model.latest,inner=inner,
+                weights=weights.tolist(),methods={k:total(v) for k,v in daily.items()},days=daily["ensemble"])
+    print(start,result["end"],"complete",flush=True)
+    return result
+
+
+def block_interval(rows):
+    # Resample whole consecutive origin dates to retain simultaneous stocks and overlapping outcomes.
+    values=np.array([[r["hits"],r["rows"]] for r in rows])
+    rng=np.random.default_rng(610)
+    n=len(values); length=min(10,n)
+    starts=rng.integers(0,n-length+1,size=(2000,(n+length-1)//length))
+    paths=(starts[:,:,None]+np.arange(length)).reshape(len(starts),-1)[:,:n]
+    sums=values[paths].sum(axis=1)
+    return np.quantile(sums[:,0]/sums[:,1],[.025,.975]).tolist()
+
+
+def source_receipt(report,data):
+    output=direction_path(report["batch"],report["version"])
+    receipt=output.with_suffix(".sources.json")
+    if receipt.exists():
+        return
+    market=read(data/"market.json")
+    if market["generatedAt"]!=report["batch"] or market["dataThrough"]!=report["origin"]:
+        raise ValueError("Cannot bind sources from a different release")
+    symbols=sorted({s["symbol"] for s in market["stocks"] if s["data"]["state"]=="ok"})
+    through=report["origin"]
+    long=[archive(s,LONG_CACHE) for s in symbols if archive(s,LONG_CACHE).is_file()]
+    if len(long)!=report["archived"]:
+        raise ValueError("Long-history archive membership changed before attestation")
+    files=long+[archive(s,CACHE) for s in symbols if archive(s,CACHE).is_file()]
+    files.extend(FACTORDIR/(through+"-"+n+".json.gz") for n in FACTORS)
+    if report["version"] in (MARGIN_VERSION,STOCK_MARGIN_VERSION):
+        files.append(MARGIN_DIR/(through+".json.gz"))
+    if report["version"]==STOCK_MARGIN_VERSION:
+        files.extend(STOCK_MARGIN_DIR/(s+".json.gz") for s in symbols)
+        files.extend(STOCK_MARGIN_DIR/(d+".json.gz") for d in read(data/"calendar.json")["sessions"]
+                     if BASE_END<d<=report["stockMarginCutoff"])
+    def sha(path):
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream,"sha256").hexdigest()
+    calls=output.with_suffix(".calls.json")
+    create_once(receipt,dict(batch=report["batch"],version=report["version"],reportSha256=sha(output),
+                             callsSha256=sha(calls) if calls.is_file() else None,
+                             local={k:sha(data/(k+".json")) for k in ("market","calendar","status")},
+                             archives={f.relative_to(PRIVATE).as_posix():sha(f) for f in files}))
+
+
+def verify_calls(report):
+    file=direction_path(report["batch"],report["version"]).with_suffix(".calls.json")
+    calls=read(file)
+    if calls["batch"]!=report["batch"] or calls["version"]!=report["version"] or calls["bitOrder"]!="little":
+        raise ValueError("Archived call identity differs")
+    symbols=calls["symbols"]
+    if symbols!=sorted(set(symbols)):
+        raise ValueError("Invalid stock index")
+    positions={s:i for i,s in enumerate(symbols)}
+    gold=read(FOLDER/calls["reference"].replace(".summary.json",".json"))
+    truth={}
+    for p in gold["predictions"]:
+        if not p["actual_return"]:
+            continue
+        indices=truth.setdefault((p["origin"],p["outcome"]),{})
+        i=positions[p["symbol"]]
+        if i in indices:
+            raise ValueError("Duplicate stock in reference")
+        indices[i]=p["actual_return"]>0
+    keys=("rows","hits","up","upCalls","upHits")
+    counts={name:dict.fromkeys(keys,0) for name in METHODS}
+    def bits(value):
+        raw=np.frombuffer(base64.b64decode(value,validate=True),dtype=np.uint8)
+        mask=np.unpackbits(raw,bitorder="little")
+        if len(raw)!=(len(symbols)+7)//8 or mask[len(symbols):].any():
+            raise ValueError("Invalid binary mask")
+        return mask[:len(symbols)].astype(bool)
+    for d in calls["days"]:
+        eligible,up=bits(d["eligible"]),bits(d["actualUp"])
+        reference=truth.pop((d["origin"],d["due"]))
+        if {int(i):bool(up[i]) for i in np.flatnonzero(eligible)}!=reference or (up&~eligible).any():
+            raise ValueError("Individual labels disagree with previous evaluation")
+        for name in METHODS:
+            forecast=bits(d["upCalls"][name])
+            if (forecast&~eligible).any():
+                raise ValueError("Unscored stock incorrectly counted")
+            values=(eligible.sum(),((forecast==up)&eligible).sum(),up.sum(),forecast.sum(),(up&forecast).sum())
+            for k,v in zip(keys,values,strict=True):
+                counts[name][k]+=int(v)
+    if truth or any(counts[n][k]!=report["methods"][n][k] for n in METHODS for k in keys):
+        raise ValueError("Recount differs from reported results")
+    return counts["ensemble"]["rows"]
+
+
+def run(data, version=CROSS_VERSION):
+    status=read(data/"status.json"); market=read(data/"market.json")
+    today=status["dataThrough"]; batch=status["generatedAt"]
+    if market["dataThrough"]!=today or market["generatedAt"]!=batch:
+        raise ValueError("Market release mismatch")
+    if version not in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION):
+        raise ValueError("Unknown cross-market experiment")
+    with_margin=version in (MARGIN_VERSION,STOCK_MARGIN_VERSION)
+    with_stock_margin=version==STOCK_MARGIN_VERSION
+    adaptive=version==ADAPTIVE_VERSION
+    output=direction_path(batch,version)
+    calls_file=output.with_suffix(".calls.json")
+    existing=read(output) if output.is_file() else None
+    if existing and calls_file.is_file():
+        return existing
+    prior=read(direction_path(batch))
+    if prior["origin"]!=today or prior["batch"]!=batch:
+        raise ValueError("Missing original study for matched comparison")
+    symbols=sorted({r["symbol"] for r in market["stocks"] if r["data"]["state"]=="ok"})
+    archived=ensure_history(symbols,LONG_CACHE,LONG_PERIOD)
+    factors={n:snapshot(n,today) for n in FACTORS}
+    calendar=read(data/"calendar.json")["sessions"]
+    long_dates,single=observed_sessions(factors,calendar,today)
+    long=panel(long_dates,symbols,partial(archived_bars,folder=LONG_CACHE,period=LONG_PERIOD))
+    old=panel([s for s in calendar if "2024-01-01"<=s<"2025-11-11"],symbols,archived_bars)
+    local=panel([s for s in calendar if s<=today],symbols,lambda s:local_bars(data,s,market))
+    days=[d for d in long if d.due and d.due<old[0].origin]
+    days.extend(d for d in old if d.due and d.due<local[0].origin)
+    days+=local
+    if [d.origin for d in days]!=sorted({d.origin for d in days}) or days[-1].origin!=today:
+        raise ValueError("Invalid chronology")
+    features,n_local=context(days,factors)
+    if with_margin:
+        margin=margin_snapshot(today)
+        trading=long_dates+[s for s in calendar if s>long_dates[-1] and s<=today]
+        features={d:np.concatenate((v,known_margin(margin,trading,d))) for d,v in features.items()}
+    if with_stock_margin:
+        tape=stock_margin_panel(symbols,trading)
+        position={d:i for i,d in enumerate(trading)}
+        for day in days:
+            margin_values=stock_features(tape,position[day.origin])[day.indices]
+            day.equity=np.column_stack((day.equity,margin_values))
+        latest_stock_coverage=int(np.isfinite(days[-1].equity[:,-1]).sum())
+        del tape
+    print("History ready",len(days),days[0].origin,days[-1].origin,flush=True)
+    references=read(FOLDER/prior["reference"])
+    holdouts=[]
+    periods=[("2019-01-01","2019-12-31",long),("2022-01-01","2022-12-31",long),
+             ("2025-01-01","2025-03-31",old),("2025-07-01","2025-10-31",old)]
+    if with_margin:
+        periods.extend([("2020-01-01","2020-12-31",long),("2021-01-01","2021-12-31",long)])
+    if with_stock_margin:
+        periods.extend([("2017-01-01","2017-12-31",long),("2018-01-01","2018-12-31",long)])
+    if adaptive:
+        periods.extend([("2015-01-01","2015-12-31",long),("2016-01-01","2016-12-31",long)])
+    if existing is None:
+        for start,end,source in sorted(periods,key=lambda t:t[0]):
+            holdouts.append(evaluate(days,features,n_local,[d for d in source if start<=d.origin<=end and d.due],adaptive=adaptive))
+    evidence=[]
+    folds=[evaluate(days,features,n_local,[d for d in local if f["test_from"]<=d.origin<=f["test_through"]],
+                    evidence,len(symbols),adaptive)
+           for f in references["folds"]]
+    check_matched_rows(FOLDER/prior["reference"].replace(".summary.json",".json"),folds,local,symbols)
+    methods={name:total([f["methods"][name] for f in folds]) for name in METHODS}
+    if methods["ensemble"]["rows"]!=prior["matched"]["rows"]:
+        raise ValueError("Original denominator differs")
+    if existing:
+        for name in METHODS:
+            for key in ("rows","hits","upCalls","upHits"):
+                if methods[name][key]!=existing["methods"][name][key]:
+                    raise ValueError("Independent replay differs from original run")
+    create_once(calls_file,dict(version=version,batch=batch,bitOrder="little",encoding="base64",
+                                symbols=symbols,days=evidence,reference=prior["reference"]))
+    if existing:
+        return existing
+    seed=[] if adaptive else None
+    model,weights,inner=fit_outer(days,features,n_local,today,seed)
+    latest=days[-1]
+    scores=components(model,latest)@weights
+    if adaptive:
+        scores=calibrated(scores,seed,today)
+    checked={s["symbol"]:s["price"] for s in market["stocks"] if verified_close(s,market)}
+    predictions=[dict(symbol=symbols[i],close=checked[symbols[i]],direction=1 if p>=.5 else -1)
+                 for i,c,p in zip(latest.indices,latest.closes,scores,strict=True)
+                 if symbols[i] in checked and abs(checked[symbols[i]]-c)<=.005]
+    if not predictions:
+        raise ValueError("No verified prospective origins")
+    created=datetime.now(CHINA).isoformat()
+    document=dict(version=version,batch=batch,origin=today,created=created,fitThrough=model.latest,
+                  benchmark=model.majority,predictions=predictions,archived=archived,requested=len(symbols),
+                  oneSidedIndexDates=single,historyFrom=days[0].origin,historyDates=len(days),folds=folds,
+                  holdouts=holdouts,methods=methods,priorHits=prior["matched"]["hits"],weights=weights.tolist(),
+                  inner=inner,interval=block_interval([r for f in folds for r in f["days"]]),
+                  sourceEnds={name:series[0][(bisect_right if name in MAINLAND else bisect_left)(series[0],today)-1]
+                              for name,series in factors.items()})
+    if with_margin:
+        document["sourceEnds"]["margin"]=margin[0][bisect_right(margin[0],trading[-3])-1]
+    if with_stock_margin:
+        document["stockMarginCurrent"]=latest_stock_coverage
+        document["stockMarginCutoff"]=trading[-3]
+    create_once(output,document)
+    return read(output)
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    group=parser.add_mutually_exclusive_group()
+    for flag,model_version in (("--margin",MARGIN_VERSION),("--stock-margin",STOCK_MARGIN_VERSION),("--adaptive",ADAPTIVE_VERSION)):
+        group.add_argument(flag,dest="version",action="store_const",const=model_version)
+    parser.set_defaults(version=CROSS_VERSION)
+    parser.add_argument("--verify-calls",action="store_true")
+    args=parser.parse_args()
+    data=active_site()/"data"
+    if args.verify_calls:
+        batch=read(data/"status.json")["generatedAt"]
+        for version in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION):
+            print(version,verify_calls(read(direction_path(batch,version))),"matched")
+        raise SystemExit(0)
+    result=run(data,args.version)
+    print(json.dumps(result["methods"]))

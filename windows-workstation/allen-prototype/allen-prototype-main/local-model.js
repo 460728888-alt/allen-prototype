@@ -39,6 +39,13 @@ form.addEventListener('submit', async event => {
     document.querySelector('#breadthStudy').textContent=forecast.breadthDirection?
       '量价与市场宽度实验模型判断'+({up:'上涨',down:'下跌'}[forecast.breadthDirection])+'。60% 命中率目标正在验证。':
       '本批次尚无该股票的量价与市场宽度预测。';
+    document.querySelector('#crossStudy').textContent=forecast.crossmarketDirection?
+      '跨市场组合实验判断'+({up:'上涨',down:'下跌'}[forecast.crossmarketDirection])+'。'+
+      (forecast.marginDirection?'加入两融数据后判断'+({up:'上涨',down:'下跌'}[forecast.marginDirection])+'。':'')+
+      (forecast.stockMarginDirection?'再加个股两融后判断'+({up:'上涨',down:'下跌'}[forecast.stockMarginDirection])+'。':'')+
+      (forecast.adaptiveDirection?'滚动校准判断'+({up:'上涨',down:'下跌'}[forecast.adaptiveDirection])+'。':'')+
+      '各模型的历史成绩和前瞻核验可在下方查看。':
+      '本批次尚无该股票的跨市场组合预测。';
     document.querySelector('#rawHeading').hidden=false;
     status.textContent = forecast.symbol + ' · 数据截止 ' + forecast.dataThrough + ' · ' + forecast.model
       + (forecast.device === 'cuda' ? ' · GPU（CUDA）' : ' · CPU');
