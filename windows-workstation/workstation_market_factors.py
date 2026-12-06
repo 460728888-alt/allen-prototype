@@ -21,10 +21,15 @@ FACTORS = {
 }
 FACTORDIR = PRIVATE / "direction-history" / "market-factors"
 MAINLAND = ("shanghai","shenzhen")
+MACRO_FACTORS = {symbol.lower():(symbol,"USD","America/New_York")
+                 for symbol in ("UUP","CPER","USO","IEF","HYG","GLD")}
+FUND_FACTORS = {"fund"+symbol[:6]:(symbol,"CNY","Asia/Shanghai")
+                for symbol in ("510050.SS","510300.SS","510500.SS","159915.SZ","159919.SZ","159901.SZ")}
+SOURCES = {**FACTORS,**MACRO_FACTORS,**FUND_FACTORS}
 
 
 def snapshot(name, through):
-    symbol,currency,zone = FACTORS[name]
+    symbol,currency,zone = SOURCES[name]
     file = FACTORDIR / (through+"-"+name+".json.gz")
     if not file.exists():
         FACTORDIR.mkdir(parents=True,exist_ok=True)
@@ -44,7 +49,10 @@ def snapshot(name, through):
                 with gzip.open(tmp,"wt",encoding="utf8",compresslevel=3) as out:
                     json.dump({"url":url,"fetched":datetime.now(timezone.utc).isoformat(),"chart":item},out,
                               allow_nan=False,separators=(",",":"))
-                os.replace(tmp,file)
+                try:
+                    os.link(tmp,file)
+                except FileExistsError:
+                    pass
                 break
             except (OSError,KeyError,ValueError,TypeError,IndexError) as exc:
                 last=exc
@@ -54,10 +62,10 @@ def snapshot(name, through):
             raise RuntimeError("Missing source for "+name) from last
     with gzip.open(file,"rt",encoding="utf8") as stream:
         chart=json.load(stream)["chart"]
-    if chart["meta"]["symbol"]!=symbol:
+    if (chart["meta"]["symbol"],chart["meta"]["currency"],chart["meta"]["exchangeTimezoneName"])!=(symbol,currency,zone):
         raise ValueError("Source identity changed")
     rows=[]
-    eastern_asia=name in (*MAINLAND,"hongkong")
+    eastern_asia=zone in ("Asia/Shanghai","Asia/Hong_Kong")
     for ts,c in zip(chart["timestamp"],chart["indicators"]["quote"][0]["close"],strict=True):
         # US daily bars are timestamped at the regular opening, whose UTC date equals the US session date.
         zone=timezone(timedelta(hours=8)) if eastern_asia else timezone.utc

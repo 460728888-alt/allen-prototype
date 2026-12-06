@@ -88,6 +88,7 @@ def forecast_bars(symbol, holdout=0):
         from predictor_service import pipeline
         device = next(pipeline().model.parameters()).device
         from workstation_forecasts import ADAPTIVE_VERSION, CHRONOS_VERSION, CROSS_VERSION, FLOW_VERSION, MARGIN_VERSION, ONLINE_VERSION, PEER_VERSION, SEQUENCE_VERSION, STOCK_MARGIN_VERSION, breadth_direction, chronos_five, lightgbm_five
+        from workstation_forecasts import REGIME_VERSION, DISTRIBUTION_VERSION, FUND_VERSION, HIT_VERSION, EXPOSURE_VERSION
         study = None
         if len(prices)>=200:
             import torch
@@ -116,6 +117,11 @@ def forecast_bars(symbol, holdout=0):
                 "flowDirection":breadth_direction(symbol,status,FLOW_VERSION),
                 "onlineDirection":breadth_direction(symbol,status,ONLINE_VERSION),
                 "sequenceDirection":breadth_direction(symbol,status,SEQUENCE_VERSION),
+                "regimeDirection":breadth_direction(symbol,status,REGIME_VERSION),
+                "distributionDirection":breadth_direction(symbol,status,DISTRIBUTION_VERSION),
+                "fundDirection":breadth_direction(symbol,status,FUND_VERSION),
+                "hitDirection":breadth_direction(symbol,status,HIT_VERSION),
+                "exposureDirection":breadth_direction(symbol,status,EXPOSURE_VERSION),
                 "marketGeneratedAt": status["generatedAt"], "device": device.type, "revision": CHRONOS_REVISION}
     estimate = result["horizons"][0]["medianPrice"]
     assert np.isfinite(estimate)

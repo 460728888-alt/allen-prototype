@@ -86,10 +86,9 @@ async function directionStudy(privateDir, status, version) {
     frozen};
 }
 
-async function pairedDirectionScores(privateDir,expanded=false) {
+async function pairedDirectionScores(privateDir,prefix='paired-five-') {
   const folder=join(privateDir,'model-audits');
-  const pattern=expanded ? /^paired-expanded-five-\d{4}-\d{2}-\d{2}\.json$/ : /^paired-five-\d{4}-\d{2}-\d{2}\.json$/;
-  const names=(await readdir(folder).catch(()=>[])).filter(n=>pattern.test(n));
+  const names=(await readdir(folder).catch(()=>[])).filter(n=>n.startsWith(prefix) && /^\d{4}-\d{2}-\d{2}\.json$/.test(n.slice(prefix.length)));
   const reports=await Promise.all(names.map(n=>readJson(join(folder,n))));
   const result={batches:0,rows:0,up:0,flat:0,unpaired:0,hits:{}};
   for(const report of reports){
@@ -129,13 +128,15 @@ export async function workstationHealth(root, now = new Date()) {
   const coverage = status?.coverage || {};
   const disk = await statfs(privateDir);
   const stalled = attempt?.state === 'building' && now.getTime() - Date.parse(attempt.updatedAt) > 20 * 60 * 1000;
-  const [breadth,crossmarket,margin,stockMargin,adaptive,peer,flow,online,sequence]=await Promise.all(['breadth-calibrated-v1','crossmarket-nested-v1',
-    'crossmarket-margin-v1','stock-margin-nested-v1','crossmarket-adaptive-v1','price-peer-regime-v1','index-session-pressure-v1','online-two-horizon-v1','temporal-stock-market-v1'].map(v=>directionStudy(privateDir,status,v)));
+  const [breadth,crossmarket,margin,stockMargin,adaptive,peer,flow,online,sequence,regime,dist,fund,hit,exposure]=await Promise.all(['breadth-calibrated-v1','crossmarket-nested-v1',
+    'crossmarket-margin-v1','stock-margin-nested-v1','crossmarket-adaptive-v1','price-peer-regime-v1','index-session-pressure-v1','online-two-horizon-v1','temporal-stock-market-v1',
+    'macro-regime-pooling-v1','macro-return-distribution-v1','domestic-fund-leadership-v1','macro-direction-selection-v1','fixed-market-exposure-v1'].map(v=>directionStudy(privateDir,status,v)));
   return {
     checkedAt: now.toISOString(),
     directionStudy:breadth,crossmarketStudy:crossmarket,marginStudy:margin,stockMarginStudy:stockMargin,adaptiveStudy:adaptive,
     peerStudy:peer,flowStudy:flow,onlineStudy:online,sequenceStudy:sequence,pairedDirectionScores:await pairedDirectionScores(privateDir),
-    expandedDirectionScores:await pairedDirectionScores(privateDir,true),
+    regimeStudy:regime,distributionStudy:dist,fundStudy:fund,hitStudy:hit,exposureStudy:exposure,expandedDirectionScores:await pairedDirectionScores(privateDir,'paired-expanded-five-'),
+    macroDirectionScores:await pairedDirectionScores(privateDir,'paired-macro-five-'),
     forwardStudy:frozen?{origin:frozen.origin,due:frozen.due,stocks:frozen.stocks,asOf:frozen.asOf,
       latestScore:realized?{due:realized.due,scored:realized.scored,unscored:realized.unscored,
         hits:realized.hits,nonflat:realized.nonflat}:null}:null,

@@ -45,11 +45,12 @@ function crossmarketCard(data) {
   const {crossmarketStudy:study,marginStudy:margin,stockMarginStudy:stockMargin,adaptiveStudy:adaptive}=data;
   const title='五日方向组合 · 60% 目标';
   if(!study) return card(title,['等待当前行情批次完成检验']);
+  const latest=[['宏观市场状态',data.regimeStudy],['收益分布',data.distributionStudy],['境内 ETF 强弱',data.fundStudy],['按方向命中选权重',data.hitStudy]];
   const versions=[['跨市场',study],['市场两融',margin],['个股两融',stockMargin],['滚动校准',adaptive],
-    ['联动分组',data.peerStudy],['指数盘面',data.flowStudy],['双周期在线',data.onlineStudy],['时序神经网络',data.sequenceStudy]];
+    ['联动分组',data.peerStudy],['指数盘面',data.flowStudy],['双周期在线',data.onlineStudy],['时序神经网络',data.sequenceStudy],...latest,['统一市场敞口（锁定复验）',data.exposureStudy]];
   const pct=(a,n)=>n?(a*100/n).toFixed(2)+'%':'—';
   const m=study.methods.ensemble;
-  const upgrades=versions.slice(4).filter(([,v])=>v?.methods.ensemble.rows===m.rows);
+  const upgrades=latest.filter(([,v])=>v?.methods.ensemble.rows===m.rows);
   const passed=upgrades.filter(([,v])=>v.methods.ensemble.hits>=Math.ceil(.6*m.rows)).map(([name])=>name);
   const progress=upgrades.length ? '本轮已有 '+upgrades.length+' 组完成同样本回测，60% 对应 '+Math.ceil(.6*m.rows).toLocaleString()+' 次命中。'+
     (passed.length ? passed.join('、')+' 达到该历史门槛。' : '目前没有新组合达到该门槛。') : '本轮新组合等待完成回测。';
@@ -58,6 +59,15 @@ function crossmarketCard(data) {
     '原测试样本 '+m.rows.toLocaleString()+' 条，上一版命中 '+pct(study.priorHits,m.rows)+'。同期恒跌 '+pct(m.rows-m.up,m.rows)+'，恒涨 '+pct(m.up,m.rows)+'。',
     '2012 至 2023 年历史行情覆盖 '+study.archived+' / '+study.requested+' 只股票。以下结果基于当前股票池和历史复权价。',
   ]);
+  if(data.exposureStudy){
+    const note=document.createElement('p'),a=data.exposureStudy.methods.ensemble;
+    const extra=data.exposureStudy.periods.filter(p=>p.start.startsWith('2013-10')||p.start.startsWith('2025-12'));
+    const history=data.exposureStudy.periods.reduce((sum,p)=>({hits:sum.hits+p.hits,rows:sum.rows+p.rows}),{hits:0,rows:0});
+    note.textContent='统一市场敞口候选逐股复验 '+a.hits.toLocaleString()+' / '+a.rows.toLocaleString()+'（'+pct(a.hits,a.rows)+'），看涨时命中 '+pct(a.upHits,a.upCalls)+'。该候选在查看原测试集后单独锁定。'+
+      '其余 '+data.exposureStudy.periods.length+' 个历史窗口合计 '+pct(history.hits,history.rows)+'。'+
+      extra.map(p=>p.start+' 至 '+p.end+' 复核 '+pct(p.hits,p.rows)+'。').join('');
+    item.append(note);
+  }
   item.classList.add('model-comparison');
   item.id='model-accuracy';
   function table(caption,headers,rows){
@@ -83,9 +93,11 @@ function crossmarketCard(data) {
     coverage.textContent='当前 '+stockMargin.requested+' 只股票中，'+stockMargin.stockMarginCoverage+' 只有可用的滞后个股融资余额占比。其余股票也计入方向检验。';
     item.append(coverage);
   }
-  for(const paired of [data.pairedDirectionScores,data.expandedDirectionScores].filter(s=>s?.batches)){
+  for(const paired of [data.pairedDirectionScores,data.expandedDirectionScores,data.macroDirectionScores].filter(s=>s?.batches)){
     const versionsById={'crossmarket-nested-v1':'跨市场','crossmarket-margin-v1':'市场两融','stock-margin-nested-v1':'个股两融','crossmarket-adaptive-v1':'滚动校准',
-      'price-peer-regime-v1':'联动分组','index-session-pressure-v1':'指数盘面','online-two-horizon-v1':'双周期在线','temporal-stock-market-v1':'时序神经网络'};
+      'price-peer-regime-v1':'联动分组','index-session-pressure-v1':'指数盘面','online-two-horizon-v1':'双周期在线','temporal-stock-market-v1':'时序神经网络',
+      'macro-regime-pooling-v1':'宏观市场状态','macro-return-distribution-v1':'收益分布','domestic-fund-leadership-v1':'境内 ETF 强弱','macro-direction-selection-v1':'按方向命中选权重',
+      'fixed-market-exposure-v1':'统一市场敞口（锁定复验）'};
     const line=document.createElement('p');
     line.textContent='前瞻同股票同起点对照 · '+paired.batches+' 批，'+paired.rows+' 条可评分非平盘样本，'+
       Object.entries(paired.hits).map(([id,h])=>versionsById[id]+' '+pct(h,paired.rows)).join('，')+
@@ -98,7 +110,10 @@ function crossmarketCard(data) {
   const names={domestic_ridge:'境内岭回归',cross_ridge:'跨市场岭回归',market_tree:'市场提升树',analogue:'相似行情',stock_tree:'个股分类树',
     stock_prior:'个股历史涨跌',market_prior:'市场历史涨跌与个股偏离',online_fast:'短期加权回归',online_slow:'长期加权回归',
     online_analogue:'滚动相似行情',online_short:'一日辅助判断',online_prior:'近期上涨比例',
-    sequence_market:'市场序列',sequence_relative:'市场与个股偏离',sequence_direct:'联合序列分类',ensemble:'训练期加权组合'};
+    sequence_market:'市场序列',sequence_relative:'市场与个股偏离',sequence_direct:'联合序列分类',
+    state_domestic:'境内市场状态',state_global:'跨资产市场状态',state_relative:'跨资产与个股修正',seasonal:'日历效应',
+    state_funds:'ETF 市场状态',funds_relative:'ETF 与个股修正',dist_unconditional:'历史收益分布',dist_domestic:'境内条件分布',
+    dist_global:'跨资产条件分布',dist_market:'跨资产分布与共同市场敞口',up_control:'恒涨对照',down_control:'恒跌对照',ensemble:'训练期加权组合'};
   const headers=['模型',...versions.map(([n])=>n)];
   details.append(table('候选模型命中率',headers,Object.entries(names).map(([key,name])=>[name,...versions.map(([,v])=>v?.methods[key]?pct(v.methods[key].hits,v.methods[key].rows):'—')])));
   details.append(table('原三个测试段',['预测起点',...headers.slice(1),'恒跌'],

@@ -60,7 +60,7 @@ try {
     assert.match(await view.locator('#crossStudy').innerText(),/跨市场组合实验判断(上涨|下跌)/);
     assert.match(await view.locator('#crossStudy').innerText(),/再加个股两融后判断(上涨|下跌)/);
     assert.match(await view.locator('#crossStudy').innerText(),/滚动校准判断(上涨|下跌)/);
-    for (const label of ['联动分组','指数盘面','双周期在线','时序神经网络']) {
+    for (const label of ['联动分组','指数盘面','双周期在线','时序神经网络','宏观市场状态','收益分布','境内 ETF 强弱','按方向命中选权重','统一市场敞口（研究候选）']) {
       assert.match(await view.locator('#crossStudy').innerText(),new RegExp(label+'判断(上涨|下跌)'));
     }
     assert.equal(await view.locator('#study').isVisible(),true);

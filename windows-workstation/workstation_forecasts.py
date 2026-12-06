@@ -16,6 +16,11 @@ FLOW_VERSION = "index-session-pressure-v1"
 ONLINE_VERSION = "online-two-horizon-v1"
 SEQUENCE_VERSION = "temporal-stock-market-v1"
 SEQUENCE_METHODS = ("sequence_market","sequence_relative","sequence_direct","ensemble")
+REGIME_VERSION = "macro-regime-pooling-v1"
+DISTRIBUTION_VERSION = "macro-return-distribution-v1"
+FUND_VERSION = "domestic-fund-leadership-v1"
+HIT_VERSION = "macro-direction-selection-v1"
+EXPOSURE_VERSION = "fixed-market-exposure-v1"
 FEATURES = ("return_1", "return_5", "return_20", "volatility_20", "range_position",
             "relative_volatility", "mean_distance", "return_10")
 

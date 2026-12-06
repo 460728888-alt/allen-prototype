@@ -6,16 +6,16 @@ import json
 
 import numpy as np
 
-from workstation_market_factors import FACTORDIR, FACTORS, MAINLAND
+from workstation_market_factors import FACTORDIR, FACTORS, MAINLAND, SOURCES
 
 
 def session_tape(name, through):
     with gzip.open(FACTORDIR / (through+"-"+name+".json.gz"), "rt", encoding="utf8") as f:
         chart = json.load(f)["chart"]
-    symbol,currency,zone = FACTORS[name]
+    symbol,currency,zone = SOURCES[name]
     if (chart["meta"]["symbol"],chart["meta"]["currency"],chart["meta"]["exchangeTimezoneName"]) != (symbol,currency,zone):
         raise ValueError("Index source mismatch")
-    tz = timezone(timedelta(hours=8)) if name in (*MAINLAND,"hongkong") else timezone.utc
+    tz = timezone(timedelta(hours=8)) if zone in ("Asia/Shanghai","Asia/Hong_Kong") else timezone.utc
     dates = [datetime.fromtimestamp(t,tz).date().isoformat() for t in chart["timestamp"]]
     if dates!=sorted(set(dates)):
         raise ValueError("Duplicate or unordered index session")

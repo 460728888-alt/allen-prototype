@@ -20,6 +20,64 @@ from workstation_session_factors import asof
 
 
 class FiveDayResearch(unittest.TestCase):
+    def test_macro_features_exclude_the_same_us_close(self):
+        from types import SimpleNamespace
+        from workstation_forecasts import REGIME_VERSION
+        from workstation_macro_direction import MacroStudy
+        dates=[(date(2024,1,1)+timedelta(days=i)).isoformat() for i in range(80)]
+        values=np.linspace(90,110,len(dates)); future=values.copy()
+        future[-2:]=[750,1]
+        d=SimpleNamespace(origin=dates[-2]); ctx={d.origin:np.array([.1,.3])}
+        def features(v):
+            return MacroStudy([d],ctx,1,{"asset":(dates,v)},1,REGIME_VERSION).features[d.origin]
+        np.testing.assert_equal(features(values),features(future))
+        future[-3]=120
+        self.assertFalse(np.array_equal(features(values),features(future)))
+
+    def test_macro_quantiles_integrate_unseen_stock_and_missing_volatility(self):
+        from types import SimpleNamespace
+        from workstation_macro_direction import fit_residual_distribution,integrate,quantile_trees,quantile_curve
+        rng=np.random.default_rng(241)
+        days=[SimpleNamespace(indices=np.arange(12),outcome=rng.normal(0,.02,12),
+              equity=rng.uniform(.005,.04,(12,18))) for _ in range(150)]
+        med=[np.median(np.log1p(d.outcome)) for d in days]
+        residuals=fit_residual_distribution(days,med,13)
+        d=SimpleNamespace(indices=np.arange(13),equity=np.full((13,18),np.nan))
+        low=integrate(np.full(5,-.03),residuals,d); high=integrate(np.full(5,.03),residuals,d)
+        self.assertTrue(np.isfinite(low).all() and np.all(high>=low))
+        self.assertGreater(high[-1],low[-1])
+        x=rng.normal(size=(150,3))
+        trees=quantile_trees(x,tuple(med),np.ones(150))
+        self.assertTrue(np.all(np.diff(quantile_curve(trees,x[0]))>=0))
+
+    def test_fixed_candidate_replay_rejects_a_changed_stock_call(self):
+        from workstation_crossmarket_study import verify_exposure_replay
+        from workstation_forecasts import DISTRIBUTION_VERSION,EXPOSURE_VERSION
+        day=dict(origin="2025-01-02",due="2025-01-09",eligible="Aw==",actualUp="AQ==")
+        a=dict(symbols=["A","B"],reference="gold",days=[dict(day,upCalls={"dist_market":"AQ=="})])
+        b=dict(symbols=["A","B"],reference="gold",days=[dict(day,upCalls={"ensemble":"Ag=="})])
+        parent=dict(batch="release",version=DISTRIBUTION_VERSION,folds=[],holdouts=[])
+        fixed=dict(parent,version=EXPOSURE_VERSION)
+        with patch("workstation_crossmarket_study.read",side_effect=[parent,a,b]),self.assertRaises(ValueError):
+            verify_exposure_replay(fixed)
+
+    def test_direction_weights_prefer_both_blocks_and_exclude_unmatured_targets(self):
+        from types import SimpleNamespace
+        from workstation_forecasts import HIT_VERSION
+        from workstation_macro_direction import MacroStudy,choose_direction_weights
+        w=choose_direction_weights(np.eye(2),np.array([[95,70],[49,68]]),np.array([100,100]),np.zeros(2))
+        np.testing.assert_equal(w,[0.,1.])
+        days=[SimpleNamespace(origin=f"{i:04d}",due=f"{i+5:04d}",outcome=np.full(24,.01)) for i in range(440)]
+        study=MacroStudy([],{},1,{},24,HIT_VERSION)
+        def infer(last,day):
+            self.assertLess(last,day.origin)
+            return np.tile([.45,.48,.5,.6,.55,.45],(24,1))
+        with patch.object(study,"fit",side_effect=lambda past:past[-1].due),patch.object(study,"components",side_effect=infer):
+            _,w,blocks,trained,_=study.fit_outer(days,"0430",None)
+        self.assertLess(trained,"0430")
+        self.assertEqual(w.sum(),1.)
+        self.assertTrue(all(b["trainThrough"]<b["start"] and b["lastOutcome"]<"0430" for b in blocks))
+
     def test_new_models_ignore_labels_due_on_or_after_the_prediction_origin(self):
         from types import SimpleNamespace
         from copy import deepcopy

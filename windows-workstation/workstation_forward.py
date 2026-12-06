@@ -7,12 +7,15 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 from workstation_data import PRIVATE, RELEASES
+from workstation_forecasts import REGIME_VERSION, DISTRIBUTION_VERSION, FUND_VERSION, HIT_VERSION, EXPOSURE_VERSION
 from workstation_forecasts import ADAPTIVE_VERSION, CROSS_VERSION, DIRECTION_VERSION, FLOW_VERSION, LGB_VERSION, MARGIN_VERSION, ONLINE_VERSION, PEER_VERSION, SEQUENCE_VERSION, STOCK_MARGIN_VERSION, load_tree_fit, price_features
 
 FOLDER = PRIVATE / "model-audits"
 CHINA = timezone(timedelta(hours=8))
 CROSS_STUDIES = (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION)
 EXPANDED_STUDIES = (*CROSS_STUDIES,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION)
+MACRO_STUDIES = (REGIME_VERSION,DISTRIBUTION_VERSION,FUND_VERSION,HIT_VERSION,EXPOSURE_VERSION)
+TRACKED_STUDIES = (*EXPANDED_STUDIES,*MACRO_STUDIES)
 
 
 def read(path):
@@ -32,7 +35,8 @@ def verified_close(stock, market):
 
 
 def create_once(path, document):
-    tmp = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
+    # Keep the temporary basename short on Windows, including for SHA-keyed receipts.
+    tmp = path.with_name(uuid.uuid4().hex + ".tmp")
     try:
         with tmp.open("x", encoding="utf8") as output:
             json.dump(document, output, allow_nan=False, separators=(",", ":"))
@@ -124,7 +128,7 @@ def freeze_direction(report, status, sessions, now):
     today = status["dataThrough"]
     i = sessions.index(today)
     version=report["version"]
-    if (version not in (DIRECTION_VERSION,*EXPANDED_STUDIES) or report["origin"]!=today or report["batch"]!=status["generatedAt"]
+    if (version not in (DIRECTION_VERSION,*TRACKED_STUDIES) or report["origin"]!=today or report["batch"]!=status["generatedAt"]
         or status.get("closingCheck",{}).get("date")!=today or i+5>=len(sessions)):
         return
     close = datetime.fromisoformat(today+"T15:05:00+08:00")
@@ -143,10 +147,11 @@ def update_forward(data):
     freeze(data,status,today,read(data/"calendar.json")["sessions"])
     settle_pending(data,today,"five-v2")
     settle_pending(data,today,DIRECTION_VERSION)
-    for version in EXPANDED_STUDIES:
+    for version in TRACKED_STUDIES:
         settle_pending(data,today,version)
     compare_settled_studies()
     compare_settled_studies(EXPANDED_STUDIES,"paired-expanded-five-")
+    compare_settled_studies((CROSS_VERSION,*MACRO_STUDIES),"paired-macro-five-")
 
 
 def paired_counts(reports):

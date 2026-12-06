@@ -7,7 +7,7 @@ from datetime import datetime
 os.environ.setdefault("OPENBLAS_NUM_THREADS","1")
 from workstation_data import PRIVATE, ROOT, active_site
 from workstation_forecasts import CHRONOS_VERSION, LGB_VERSION, SEQUENCE_VERSION, direction_path, fit_path
-from workstation_forward import CHINA, EXPANDED_STUDIES, freeze_direction, update_forward
+from workstation_forward import CHINA, TRACKED_STUDIES, freeze_direction, update_forward
 from workstation_direction_study import run as direction_study
 from workstation_crossmarket_study import run as crossmarket_study, source_receipt, verify_calls
 
@@ -52,7 +52,7 @@ def main():
     study = direction_study(data)
     sessions=json.loads((data/"calendar.json").read_bytes())["sessions"]
     freeze_direction(study,current,sessions,datetime.now(CHINA))
-    for version in EXPANDED_STUDIES:
+    for version in TRACKED_STUDIES:
         try:
             if version==SEQUENCE_VERSION and gpu.is_file() and not direction_path(current["generatedAt"],version).is_file():
                 subprocess.run([gpu,ROOT/"workstation_crossmarket_study.py","--sequence"],

@@ -9,6 +9,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from workstation_direction_study import nonflat
+from workstation_forecasts import SEQUENCE_METHODS
 
 WINDOW=16
 
@@ -34,6 +35,7 @@ class Network(nn.Module):
 
 
 class SequenceStudy:
+    names=SEQUENCE_METHODS
     def __init__(self, days, context, sessions, size):
         torch.use_deterministic_algorithms(True)
         torch.set_num_threads(3)
