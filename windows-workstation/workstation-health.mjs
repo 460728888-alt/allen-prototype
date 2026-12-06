@@ -27,15 +27,17 @@ async function newestFile(directory, pattern) {
 export async function workstationHealth(root, now = new Date()) {
   const data = join(root, 'allen-prototype', 'allen-prototype-main', 'data');
   const privateDir = join(root, 'workstation-private');
-  const [calendar, status, news, backup, audit] = await Promise.all([
+  const [calendar, status, news, backup, audit, lightgbmAudit] = await Promise.all([
     readJson(join(data, 'calendar.json')),
     readJson(join(data, 'status.json')),
     readJson(join(data, 'local-news.json')),
     newestFile(join(privateDir, 'backups'), /^\d{4}-\d{2}-\d{2}_\d{6}\.zip$/),
     newestFile(join(privateDir, 'model-audits'), /^chronos-\d+T\d+Z\.json$/),
+    newestFile(join(privateDir, 'model-audits'), /^lightgbm-\d+T\d+Z\.summary\.json$/),
   ]);
   const expected = calendarExpectation(calendar, now);
   const auditData = audit ? await readJson(audit.path) : null;
+  const lightgbmData = lightgbmAudit ? await readJson(lightgbmAudit.path) : null;
   const coverage = status?.coverage || {};
   return {
     checkedAt: now.toISOString(),
@@ -60,6 +62,14 @@ export async function workstationHealth(root, now = new Date()) {
       events: Array.isArray(news?.events) ? news.events.length : null,
     },
     backup: {lastModifiedAt: backup?.modifiedAt || null},
+    lightgbmAudit: lightgbmData ? {
+      createdAt: lightgbmData.created_at,
+      dataThrough: lightgbmData.data_through,
+      stocks: lightgbmData.stock_count,
+      observations: lightgbmData.test_rows,
+      modelError: lightgbmData.model_mae_percentage_points,
+      baselineError: lightgbmData.zero_return_mae_percentage_points,
+    } : null,
     audit: auditData ? {
       model: auditData.model,
       createdAt: auditData.created_at,
