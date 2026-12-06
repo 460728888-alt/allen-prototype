@@ -7,12 +7,19 @@ from datetime import datetime
 import numpy as np
 from workstation_forecasts import price_features, chronos_five
 from workstation_forward import create_once, read, settle
-from workstation_forecasts import DIRECTION_VERSION
+from workstation_forecasts import DIRECTION_VERSION, breadth_direction
 from workstation_direction_study import one_day, recent_bias
 from workstation_forward import freeze_direction
 
 
 class FiveDayResearch(unittest.TestCase):
+    def test_unavailable_optional_research_does_not_break_the_model_page(self):
+        with TemporaryDirectory() as folder:
+            file=Path(folder)/"report.json"
+            file.write_text("{",encoding="utf8")
+            with patch("workstation_forecasts.direction_path",return_value=file):
+                self.assertIsNone(breadth_direction("000001.SZ",{"generatedAt":"batch","dataThrough":"2026-12-04"}))
+
     def test_same_day_features_ignore_future_prices_and_future_availability(self):
         cube=np.ones((21,3,5))*20
         cube[-1,:,0]=[21,19,20]

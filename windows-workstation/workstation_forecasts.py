@@ -52,14 +52,15 @@ def direction_path(batch):
 def breadth_direction(symbol, status):
     try:
         report = json.loads(direction_path(status["generatedAt"]).read_bytes())
-    except FileNotFoundError:
+        if (report["version"]!=DIRECTION_VERSION or report["batch"]!=status["generatedAt"]
+            or report["origin"]!=status["dataThrough"] or report["fitThrough"]>report["origin"]):
+            return None
+        for row in report["predictions"]:
+            if row["symbol"]==symbol and row["direction"] in (-1,1):
+                return "up" if row["direction"]==1 else "down"
+    except (OSError, ValueError, TypeError, KeyError):
+        # Optional batch research can be unavailable while the core models remain usable.
         return None
-    if (report["version"]!=DIRECTION_VERSION or report["batch"]!=status["generatedAt"]
-        or report["origin"]!=status["dataThrough"] or report["fitThrough"]>report["origin"]):
-        return None
-    for row in report["predictions"]:
-        if row["symbol"]==symbol and row["direction"] in (-1,1):
-            return "up" if row["direction"]==1 else "down"
     return None
 
 
