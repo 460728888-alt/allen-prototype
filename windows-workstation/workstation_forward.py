@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 from workstation_data import PRIVATE, RELEASES
-from workstation_forecasts import REGIME_VERSION, DISTRIBUTION_VERSION, FUND_VERSION, HIT_VERSION, EXPOSURE_VERSION
+from workstation_forecasts import REGIME_VERSION, DISTRIBUTION_VERSION, FUND_VERSION, HIT_VERSION, EXPOSURE_VERSION, FILING_VERSION, TRANSITION_VERSION
 from workstation_forecasts import ADAPTIVE_VERSION, CROSS_VERSION, DIRECTION_VERSION, FLOW_VERSION, LGB_VERSION, MARGIN_VERSION, ONLINE_VERSION, PEER_VERSION, SEQUENCE_VERSION, STOCK_MARGIN_VERSION, load_tree_fit, price_features
 
 FOLDER = PRIVATE / "model-audits"
@@ -15,7 +15,7 @@ CHINA = timezone(timedelta(hours=8))
 CROSS_STUDIES = (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION)
 EXPANDED_STUDIES = (*CROSS_STUDIES,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION)
 MACRO_STUDIES = (REGIME_VERSION,DISTRIBUTION_VERSION,FUND_VERSION,HIT_VERSION,EXPOSURE_VERSION)
-TRACKED_STUDIES = (*EXPANDED_STUDIES,*MACRO_STUDIES)
+TRACKED_STUDIES = (*EXPANDED_STUDIES,*MACRO_STUDIES,FILING_VERSION,TRANSITION_VERSION)
 
 
 def read(path):
@@ -152,6 +152,8 @@ def update_forward(data):
     compare_settled_studies()
     compare_settled_studies(EXPANDED_STUDIES,"paired-expanded-five-")
     compare_settled_studies((CROSS_VERSION,*MACRO_STUDIES),"paired-macro-five-")
+    compare_settled_studies((EXPOSURE_VERSION,FILING_VERSION),"paired-filing-five-")
+    compare_settled_studies((EXPOSURE_VERSION,FILING_VERSION,TRANSITION_VERSION),"paired-transition-five-")
 
 
 def paired_counts(reports):

@@ -9,7 +9,7 @@ from workstation_data import PRIVATE, ROOT, active_site
 from workstation_forecasts import CHRONOS_VERSION, LGB_VERSION, SEQUENCE_VERSION, direction_path, fit_path
 from workstation_forward import CHINA, TRACKED_STUDIES, freeze_direction, update_forward
 from workstation_direction_study import run as direction_study
-from workstation_crossmarket_study import run as crossmarket_study, source_receipt, verify_calls
+from workstation_crossmarket_study import run as crossmarket_study, generalization_receipt, source_receipt, verify_calls
 
 
 def valid_report(folder, pattern, batch, version):
@@ -62,6 +62,7 @@ def main():
                 verify_calls(report)
                 freeze_direction(report,current,sessions,datetime.now(CHINA))
             source_receipt(report,data)
+            generalization_receipt(report)
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
             print(version,"failed:",exc,flush=True)
             errors.append(version)

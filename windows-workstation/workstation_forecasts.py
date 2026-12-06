@@ -21,6 +21,10 @@ DISTRIBUTION_VERSION = "macro-return-distribution-v1"
 FUND_VERSION = "domestic-fund-leadership-v1"
 HIT_VERSION = "macro-direction-selection-v1"
 EXPOSURE_VERSION = "fixed-market-exposure-v1"
+FILING_VERSION = "filing-calibration-v1"
+FILING_METHODS = ("exposure_control","unit_residuals","past_calibration","financial_calibration","ensemble")
+TRANSITION_VERSION = "breadth-transition-v1"
+TRANSITION_METHODS = ("observed_market","observed_groups","ensemble")
 FEATURES = ("return_1", "return_5", "return_20", "volatility_20", "range_position",
             "relative_volatility", "mean_distance", "return_10")
 

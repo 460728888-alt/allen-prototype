@@ -24,7 +24,13 @@ import workstation_online_direction as online
 from workstation_forward import CHINA, FOLDER, create_once, read, verified_close
 from workstation_market_factors import FACTORDIR, FACTORS, FUND_FACTORS, MACRO_FACTORS, MAINLAND, known_moves, observed_sessions, snapshot
 from workstation_forecasts import REGIME_VERSION, DISTRIBUTION_VERSION, FUND_VERSION, HIT_VERSION, EXPOSURE_VERSION
-from workstation_macro_direction import MacroStudy, METHODS as MACRO_METHODS
+from workstation_macro_direction import MacroStudy, METHODS as BASE_MACRO_METHODS
+from workstation_forecasts import FILING_VERSION, FILING_METHODS
+from workstation_filing_history import groups as filing_groups, snapshot as filing_snapshot
+from workstation_disclosure_study import DisclosureStudy, REFIT
+from workstation_forecasts import TRANSITION_VERSION, TRANSITION_METHODS
+from workstation_transition_study import TransitionStudy, PROTOCOL
+MACRO_METHODS={**BASE_MACRO_METHODS,FILING_VERSION:FILING_METHODS}
 from workstation_margin_factors import DIRECTORY as MARGIN_DIR, known_margin, snapshot as margin_snapshot
 from workstation_stock_margin import BASE_END, ROOT as STOCK_MARGIN_DIR, load_panel as stock_margin_panel, stock_features
 
@@ -277,6 +283,112 @@ def block_interval(rows):
     return np.quantile(sums[:,0]/sums[:,1],[.025,.975]).tolist()
 
 
+def rolling_period(evaluator,test,study):
+    chunks=[evaluator(test=test[i:i+REFIT]) for i in range(0,len(test),REFIT)]
+    days=[d for c in chunks for d in c["days"]]
+    if [d["origin"] for d in days]!=[d.origin for d in test]:
+        raise ValueError("Rolling refits changed the test dates")
+    return dict(start=days[0]["origin"],end=days[-1]["origin"],days=days,
+                trainThrough=chunks[0]["trainThrough"],refits=[{k:c[k] for k in ("start","end","trainThrough","inner")} for c in chunks],
+                methods={name:total([c["methods"][name] for c in chunks]) for name in study.names},
+                **({"filingSupport":sum(study.coverage[d.origin] for d in test),"forecastable":sum(len(d.indices) for d in test)}
+                   if hasattr(study,"coverage") else {}))
+
+
+def filing_comparison(report):
+    old=read(direction_path(report["batch"],EXPOSURE_VERSION))
+    def tape(r):
+        return read(direction_path(r["batch"],r["version"]).with_suffix(".calls.json"))
+    a,b=tape(old),tape(report)
+    if a["symbols"]!=b["symbols"] or a["reference"]!=b["reference"]:
+        raise ValueError("Exposure control universe changed")
+    for x,y in zip(a["days"],b["days"],strict=True):
+        if any(x[k]!=y[k] for k in ("origin","due","eligible","actualUp")) or x["upCalls"]["ensemble"]!=y["upCalls"]["exposure_control"]:
+            raise ValueError("Exposure control replay differs")
+    periods={(p["start"],p["end"]):p for p in report["holdouts"]}
+    matched=[]
+    for parent in old["holdouts"]:
+        new=periods.pop((parent["start"],parent["end"]))
+        if any(any(x[k]!=y[k] for k in ("origin","rows","up")) for x,y in zip(parent["days"],new["days"],strict=True)):
+            raise ValueError("Different observations in rolling historical evaluation")
+        matched.append(new)
+    def aggregate(ps,name):
+        return total([p["methods"][name] for p in ps])
+    return dict(parent=EXPOSURE_VERSION,refitOrigins=REFIT,matchedPeriods=len(matched),
+                matchedOrigins=sum(len(p["days"]) for p in matched),previous=aggregate(old["holdouts"],"ensemble"),
+                matched={n:aggregate(matched,n) for n in FILING_METHODS},mainControlOrigins=len(a["days"]),
+                extraPeriods=[dict(start=p["start"],end=p["end"],**p["methods"]["ensemble"]) for p in periods.values()],
+                matchedFilingSupport=sum(p["filingSupport"] for p in matched),forecastable=sum(p["forecastable"] for p in matched))
+
+
+def transition_comparison(report):
+    reference=read(direction_path(report["batch"],FILING_VERSION))
+    extras={p["start"] for p in reference["filingComparison"]["extraPeriods"]}
+    matched=[]; extra=[]
+    for a,b in zip(reference["holdouts"],report["holdouts"],strict=True):
+        if any(a[k]!=b[k] for k in ("start","end")) or any(any(x[k]!=y[k] for k in ("origin","up","rows"))
+                for x,y in zip(a["days"],b["days"],strict=True)):
+            raise ValueError("Historical transition test cohort changed")
+        if [(p["start"],p["end"],p["trainThrough"]) for p in a["refits"]]!=[(p["start"],p["end"],p["trainThrough"]) for p in b["refits"]]:
+            raise ValueError("Historical transition training cutoffs changed")
+        if b["start"] in extras:
+            extra.append(dict(start=b["start"],end=b["end"],**b["methods"]["ensemble"]))
+        else:
+            matched.append(b)
+    return dict(protocol=PROTOCOL,matchedPeriods=len(matched),matchedOrigins=sum(len(p["days"]) for p in matched),
+                matched={n:total([p["methods"][n] for p in matched]) for n in TRANSITION_METHODS},extraPeriods=extra)
+
+
+def prospective_cutoff(calendar,today):
+    anchor="2026-12-04"
+    if today<anchor:
+        return today
+    i=calendar.index(anchor)
+    return calendar[i+(calendar.index(today)-i)//REFIT*REFIT]
+
+
+def historical_precision(candidate,baseline):
+    """Paired ten-origin circular block bootstrap, separately within each baseline window."""
+    periods={(p["start"],p["end"]):p for p in candidate["holdouts"]}
+    rng=np.random.default_rng(821)
+    draws=np.zeros((2000,3),dtype=np.int64)
+    observed=np.zeros(3,dtype=np.int64)
+    better=at_target=0
+    for control in baseline["holdouts"]:
+        test=periods[control["start"],control["end"]]
+        paired=[]
+        for x,y in zip(test["days"],control["days"],strict=True):
+            if any(x[k]!=y[k] for k in ("origin","rows","up")):
+                raise ValueError("Historical labels differ in uncertainty calculation")
+            paired.append([x["rows"],x["hits"],x["hits"]-y["hits"]])
+        values=np.array(paired)
+        n=len(values); length=min(10,n)
+        starts=rng.integers(n,size=(len(draws),(n+length-1)//length))
+        indices=((starts[:,:,None]+np.arange(length))%n).reshape(len(draws),-1)[:,:n]
+        draws+=values[indices].sum(axis=1)
+        sums=values.sum(axis=0)
+        observed+=sums
+        better+=int(sums[2]>0)
+        at_target+=int(5*sums[1]>=3*sums[0])
+    intervals=np.quantile(draws[:,1:]/draws[:,0,None],[.025,.975],axis=0)
+    return dict(periods=len(baseline["holdouts"]),rows=int(observed[0]),hits=int(observed[1]),netHits=int(observed[2]),
+                better=better,atTarget=at_target,rateInterval=intervals[:,0].tolist(),pairedDeltaInterval=intervals[:,1].tolist())
+
+
+def generalization_receipt(report):
+    if report["version"] not in (FILING_VERSION,TRANSITION_VERSION):
+        return
+    path=direction_path(report["batch"],report["version"])
+    out=path.with_suffix(".generalization.json")
+    if out.is_file():
+        return
+    base=direction_path(report["batch"],EXPOSURE_VERSION)
+    result=historical_precision(report,read(base))
+    create_once(out,dict(version=report["version"],batch=report["batch"],baseline=EXPOSURE_VERSION,
+                         reportSha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                         baselineSha256=hashlib.sha256(base.read_bytes()).hexdigest(),**result))
+
+
 def source_receipt(report,data):
     output=direction_path(report["batch"],report["version"])
     receipt=output.with_suffix(".sources.json")
@@ -291,6 +403,8 @@ def source_receipt(report,data):
     if len(long)!=report["archived"]:
         raise ValueError("Long-history archive membership changed before attestation")
     files=long+[archive(s,CACHE) for s in symbols if archive(s,CACHE).is_file()]
+    if report["version"]==FILING_VERSION:
+        files.extend(path for path,_ in filing_groups(symbols,through))
     files.extend(FACTORDIR/(through+"-"+n+".json.gz") for n in FACTORS)
     if report["version"] in MACRO_METHODS:
         files.extend(FACTORDIR/(through+"-"+n+".json.gz") for n in (FUND_FACTORS if report["version"]==FUND_VERSION else MACRO_FACTORS))
@@ -304,10 +418,12 @@ def source_receipt(report,data):
         with path.open("rb") as stream:
             return hashlib.file_digest(stream,"sha256").hexdigest()
     calls=output.with_suffix(".calls.json")
+    details=({s:sha(data/"stocks"/(s+".json")) for s in symbols} if report["version"] in (FILING_VERSION,TRANSITION_VERSION) else {})
     create_once(receipt,dict(batch=report["batch"],version=report["version"],reportSha256=sha(output),
                              callsSha256=sha(calls) if calls.is_file() else None,
                              local={k:sha(data/(k+".json")) for k in ("market","calendar","status")},
-                             archives={f.relative_to(PRIVATE).as_posix():sha(f) for f in files}))
+                             archives={f.relative_to(PRIVATE).as_posix():sha(f) for f in files},
+                             **({"stockDetails":details} if details else {})))
 
 
 def verify_calls(report):
@@ -330,7 +446,7 @@ def verify_calls(report):
             raise ValueError("Duplicate stock in reference")
         indices[i]=p["actual_return"]>0
     keys=("rows","hits","up","upCalls","upHits")
-    methods={ONLINE_VERSION:online.NAMES,PEER_VERSION:PEER_METHODS,SEQUENCE_VERSION:SEQUENCE_METHODS,**MACRO_METHODS}.get(report["version"],METHODS)
+    methods={ONLINE_VERSION:online.NAMES,PEER_VERSION:PEER_METHODS,SEQUENCE_VERSION:SEQUENCE_METHODS,TRANSITION_VERSION:TRANSITION_METHODS,**MACRO_METHODS}.get(report["version"],METHODS)
     counts={name:dict.fromkeys(keys,0) for name in methods}
     def bits(value):
         raw=np.frombuffer(base64.b64decode(value,validate=True),dtype=np.uint8)
@@ -404,7 +520,7 @@ def run(data, version=CROSS_VERSION):
     today=status["dataThrough"]; batch=status["generatedAt"]
     if market["dataThrough"]!=today or market["generatedAt"]!=batch:
         raise ValueError("Market release mismatch")
-    if version not in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION,*MACRO_METHODS):
+    if version not in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION,TRANSITION_VERSION,*MACRO_METHODS):
         raise ValueError("Unknown cross-market experiment")
     with_margin=version in (MARGIN_VERSION,STOCK_MARGIN_VERSION)
     with_stock_margin=version==STOCK_MARGIN_VERSION
@@ -414,17 +530,28 @@ def run(data, version=CROSS_VERSION):
     prequential=version==ONLINE_VERSION
     temporal=version==SEQUENCE_VERSION
     macro=version in MACRO_METHODS
-    names={ONLINE_VERSION:online.NAMES,PEER_VERSION:PEER_METHODS,SEQUENCE_VERSION:SEQUENCE_METHODS,**MACRO_METHODS}.get(version,METHODS)
+    transition=version==TRANSITION_VERSION
+    rolling=transition or version==FILING_VERSION
+    names={ONLINE_VERSION:online.NAMES,PEER_VERSION:PEER_METHODS,SEQUENCE_VERSION:SEQUENCE_METHODS,TRANSITION_VERSION:TRANSITION_METHODS,**MACRO_METHODS}.get(version,METHODS)
     output=direction_path(batch,version)
     calls_file=output.with_suffix(".calls.json")
     existing=read(output) if output.is_file() else None
     if existing and calls_file.is_file():
         return existing
+    if transition:
+        from pathlib import Path
+        protocol=dict(version=version,batch=batch,parameters=PROTOCOL,refitOrigins=REFIT,threshold=.5,horizon=5,
+                      sourceSha256=hashlib.sha256(Path(__file__).with_name("workstation_transition_study.py").read_bytes()).hexdigest())
+        registered=output.with_suffix(".protocol.json")
+        create_once(registered,{**protocol,"registered":datetime.now(CHINA).isoformat()})
+        saved=read(registered)
+        if any(saved[k]!=v for k,v in protocol.items()):
+            raise ValueError("Previously registered transition model differs")
     prior=read(direction_path(batch))
     if prior["origin"]!=today or prior["batch"]!=batch:
         raise ValueError("Missing original study for matched comparison")
     symbols=sorted({r["symbol"] for r in market["stocks"] if r["data"]["state"]=="ok"})
-    if peer or flow or prequential or temporal or macro:
+    if peer or flow or prequential or temporal or macro or transition:
         base_report=read(direction_path(batch,CROSS_VERSION))
         source_receipt(base_report,data)
         receipt=read(direction_path(batch,CROSS_VERSION).with_suffix(".sources.json"))
@@ -463,7 +590,7 @@ def run(data, version=CROSS_VERSION):
     if prequential:
         sessions=long_dates+[s for s in calendar if long_dates[-1]<s<=today]
         online_predictions=online.predict_all(days,features,sessions)
-    specialist=None
+    specialist=TransitionStudy(days) if transition else None
     if temporal:
         from workstation_temporal_direction import SequenceStudy
         sessions=long_dates+[s for s in calendar if long_dates[-1]<s<=today]
@@ -475,7 +602,11 @@ def run(data, version=CROSS_VERSION):
         if not all(np.isfinite(known_moves(series,today,funds)).all() and
                    (not funds or series[0][-1]==today) for series in external.values()):
             raise ValueError("The latest macro observations could not be verified")
-        specialist=MacroStudy(days,features,n_local,external,len(symbols),version)
+        if version==FILING_VERSION:
+            filing_snapshot(symbols,today)
+            specialist=DisclosureStudy(days,features,n_local,external,symbols,today)
+        else:
+            specialist=MacroStudy(days,features,n_local,external,len(symbols),version)
     if with_margin:
         margin=margin_snapshot(today)
         trading=long_dates+[s for s in calendar if s>long_dates[-1] and s<=today]
@@ -499,20 +630,23 @@ def run(data, version=CROSS_VERSION):
         periods.extend([("2017-01-01","2017-12-31",long),("2018-01-01","2018-12-31",long)])
     if adaptive:
         periods.extend([("2015-01-01","2015-12-31",long),("2016-01-01","2016-12-31",long)])
-    if peer or flow or prequential or temporal or macro:
+    if peer or flow or prequential or temporal or macro or transition:
         periods.extend([(f"{y}-01-01",f"{y}-12-31",long) for y in (2014,2015,2016,2017,2018,2020,2021,2023)])
-    if temporal or macro:
+    if temporal or macro or transition:
         periods.append(("2024-07-01","2024-12-31",old))
-    if macro:
+    if macro or transition:
         periods.extend([("2024-01-01","2024-06-30",old),("2025-04-01","2025-06-30",old)])
-    if version in (HIT_VERSION,EXPOSURE_VERSION):
+    if version in (HIT_VERSION,EXPOSURE_VERSION) or rolling:
         periods.append(("2026-02-01","2026-05-31",local))
-    if version==EXPOSURE_VERSION:
+    if version==EXPOSURE_VERSION or rolling:
         periods.extend([("2013-10-08","2013-12-31",long),("2025-12-15","2026-01-30",local)])
+    if rolling:
+        periods.extend([("2013-09-02","2013-09-30",long),("2026-06-01","2026-06-24",local)])
     if existing is None:
         for start,end,source in sorted(periods,key=lambda t:t[0]):
-            holdouts.append(evaluate(days,features,n_local,[d for d in source if start<=d.origin<=end and d.due],
-                                     adaptive=adaptive,peer=peer,online_predictions=online_predictions,specialist=specialist))
+            test=[d for d in source if start<=d.origin<=end and d.due]
+            evaluator=partial(evaluate,days,features,n_local,adaptive=adaptive,peer=peer,online_predictions=online_predictions,specialist=specialist)
+            holdouts.append(rolling_period(evaluator,test,specialist) if rolling else evaluator(test=test))
     evidence=[]
     folds=[evaluate(days,features,n_local,[d for d in local if f["test_from"]<=d.origin<=f["test_through"]],
                     evidence,len(symbols),adaptive,peer,online_predictions,specialist)
@@ -533,7 +667,8 @@ def run(data, version=CROSS_VERSION):
     seed=[] if adaptive else None
     latest=days[-1]
     if specialist is not None:
-        model,weights,inner,train_through,majority=specialist.fit_outer(days,today,inner_weights)
+        cutoff=prospective_cutoff(calendar,today) if rolling else today
+        model,weights,inner,train_through,majority=specialist.fit_outer(days,cutoff,inner_weights)
         scores=specialist.components(model,latest)@weights
     elif prequential:
         weights,inner,train_through,majority=online.outer_weights(days,online_predictions,today,inner_weights)
@@ -566,6 +701,11 @@ def run(data, version=CROSS_VERSION):
     if version==EXPOSURE_VERSION:
         verify_exposure_replay(document)
         document["selectedFrom"]={"version":DISTRIBUTION_VERSION,"component":"dist_market","afterOriginalEvaluation":True}
+    if version==FILING_VERSION:
+        document["filingComparison"]=filing_comparison(document)
+        document["filingData"]=dict(rows=specialist.filing_rows,current=specialist.coverage[today],primary="financial_calibration")
+    if transition:
+        document["transitionComparison"]=transition_comparison(document)
     if with_margin:
         document["sourceEnds"]["margin"]=margin[0][bisect_right(margin[0],trading[-3])-1]
     if with_stock_margin:
@@ -581,17 +721,23 @@ if __name__=="__main__":
     for flag,model_version in (("--margin",MARGIN_VERSION),("--stock-margin",STOCK_MARGIN_VERSION),("--adaptive",ADAPTIVE_VERSION),("--peer",PEER_VERSION),("--session-flow",FLOW_VERSION),("--online",ONLINE_VERSION),("--sequence",SEQUENCE_VERSION),("--regime",REGIME_VERSION),("--distribution",DISTRIBUTION_VERSION),("--funds",FUND_VERSION),("--direction-selection",HIT_VERSION),("--fixed-exposure",EXPOSURE_VERSION)):
         group.add_argument(flag,dest="version",action="store_const",const=model_version)
     parser.set_defaults(version=CROSS_VERSION)
+    group.add_argument("--disclosures",dest="version",action="store_const",const=FILING_VERSION)
+    group.add_argument("--transitions",dest="version",action="store_const",const=TRANSITION_VERSION)
     parser.add_argument("--verify-calls",action="store_true")
     args=parser.parse_args()
     data=active_site()/"data"
     if args.verify_calls:
         batch=read(data/"status.json")["generatedAt"]
         reference=read(direction_path(batch,CROSS_VERSION))
-        for version in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION,*MACRO_METHODS):
+        for version in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION,*MACRO_METHODS,TRANSITION_VERSION):
             report=read(direction_path(batch,version))
             print(version,verify_calls(report),"matched",paired_replay(reference,report))
             if version==EXPOSURE_VERSION:
                 verify_exposure_replay(report)
+            if version==FILING_VERSION and filing_comparison(report)!=report["filingComparison"]:
+                raise ValueError("Filing comparison changed")
+            if version==TRANSITION_VERSION and transition_comparison(report)!=report["transitionComparison"]:
+                raise ValueError("Transition comparison changed")
         raise SystemExit(0)
     result=run(data,args.version)
     print(json.dumps(result["methods"]))

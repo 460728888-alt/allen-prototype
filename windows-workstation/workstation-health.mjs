@@ -75,10 +75,15 @@ async function directionStudy(privateDir, status, version) {
   const frozen=ledger?.version===version?{stocks:ledger.stocks,asOf:ledger.asOf,due:ledger.due,origin:ledger.origin}:null;
   if(version!=='breadth-calibrated-v1') {
     const preview=f=>({start:f.start,end:f.end,...f.methods.ensemble});
+    const paired=(study.transitionComparison||study.filingComparison)
+      ?await readJson(join(folder,'direction-'+version+'-'+key+'.generalization.json')):null;
     return {methods:study.methods,priorHits:study.priorHits,interval:study.interval,
       periods:study.holdouts.map(preview),folds:study.folds.map(preview),archived:study.archived,
       requested:study.requested,historyFrom:study.historyFrom,historyDates:study.historyDates,
-      stockMarginCoverage:study.stockMarginCurrent??null,sourceEnds:study.sourceEnds,live,frozen};
+      stockMarginCoverage:study.stockMarginCurrent??null,sourceEnds:study.sourceEnds,live,frozen,
+      ...(study.filingComparison?{filingComparison:study.filingComparison,filingData:study.filingData}:{}),
+      ...(study.transitionComparison?{transitionComparison:study.transitionComparison}:{}),
+      ...(paired?.version===version&&paired.batch===status.generatedAt?{historicalPrecision:paired}:{})};
   }
   return {matched:study.matched,originalHits:study.v2Hits,originalMajority:study.v2MajorityHits,
     archived:study.archived,requested:study.requested,periods:[study.winterTest,study.archiveTest].map(period),
@@ -128,15 +133,17 @@ export async function workstationHealth(root, now = new Date()) {
   const coverage = status?.coverage || {};
   const disk = await statfs(privateDir);
   const stalled = attempt?.state === 'building' && now.getTime() - Date.parse(attempt.updatedAt) > 20 * 60 * 1000;
-  const [breadth,crossmarket,margin,stockMargin,adaptive,peer,flow,online,sequence,regime,dist,fund,hit,exposure]=await Promise.all(['breadth-calibrated-v1','crossmarket-nested-v1',
+  const [breadth,crossmarket,margin,stockMargin,adaptive,peer,flow,online,sequence,regime,dist,fund,hit,exposure,filing,transition]=await Promise.all(['breadth-calibrated-v1','crossmarket-nested-v1',
     'crossmarket-margin-v1','stock-margin-nested-v1','crossmarket-adaptive-v1','price-peer-regime-v1','index-session-pressure-v1','online-two-horizon-v1','temporal-stock-market-v1',
-    'macro-regime-pooling-v1','macro-return-distribution-v1','domestic-fund-leadership-v1','macro-direction-selection-v1','fixed-market-exposure-v1'].map(v=>directionStudy(privateDir,status,v)));
+    'macro-regime-pooling-v1','macro-return-distribution-v1','domestic-fund-leadership-v1','macro-direction-selection-v1','fixed-market-exposure-v1','filing-calibration-v1','breadth-transition-v1'].map(v=>directionStudy(privateDir,status,v)));
   return {
     checkedAt: now.toISOString(),
     directionStudy:breadth,crossmarketStudy:crossmarket,marginStudy:margin,stockMarginStudy:stockMargin,adaptiveStudy:adaptive,
     peerStudy:peer,flowStudy:flow,onlineStudy:online,sequenceStudy:sequence,pairedDirectionScores:await pairedDirectionScores(privateDir),
     regimeStudy:regime,distributionStudy:dist,fundStudy:fund,hitStudy:hit,exposureStudy:exposure,expandedDirectionScores:await pairedDirectionScores(privateDir,'paired-expanded-five-'),
     macroDirectionScores:await pairedDirectionScores(privateDir,'paired-macro-five-'),
+    filingStudy:filing,filingDirectionScores:await pairedDirectionScores(privateDir,'paired-filing-five-'),
+    transitionStudy:transition,transitionDirectionScores:await pairedDirectionScores(privateDir,'paired-transition-five-'),
     forwardStudy:frozen?{origin:frozen.origin,due:frozen.due,stocks:frozen.stocks,asOf:frozen.asOf,
       latestScore:realized?{due:realized.due,scored:realized.scored,unscored:realized.unscored,
         hits:realized.hits,nonflat:realized.nonflat}:null}:null,
