@@ -8,7 +8,7 @@ export function sessionInfo(calendar, now) {
   if (!expected.verified) return {phase:'unknown'};
   const {date,minute} = chinaMinute(now);
   const phase = !calendar.sessions.includes(date) ? 'holiday' : minute < 570 ? 'before' :
-    minute >= 900 ? 'after' : minute >= 690 && minute < 780 ? 'lunch' : 'open';
+    minute >= 900 ? 'after' : minute >= 897 ? 'auction' : minute >= 690 && minute < 780 ? 'lunch' : 'open';
   return {phase, date, through:expected.expected, triggerDay:expected.sessions.at(-4),
     next:calendar.sessions.find(d => d > expected.expected), lastSession:calendar.validThrough};
 }
@@ -51,6 +51,9 @@ export function tradePlan(data, now = Date.now()) {
       price:live ? e.price : null, minuteClose:live ? e.minuteClose : null});
   }
   rows.sort((a,b) => Number(Boolean(b.quoteAt)) - Number(Boolean(a.quoteAt)) || a.symbol.localeCompare(b.symbol));
+  if (rows.length && session.date === session.next && ['auction','after'].includes(session.phase)) {
+    return {state:'finished',session,rows:[],newsAt:notice.newsCheckedAt,coverage:status.closingCheck.counts?.match};
+  }
   const waitingChecks = daily.current.length > rows.length;
   return {session,rows,state:rows.some(r => r.quoteAt) ? 'live' : rows.length ? 'watch' : 'empty',
     newsAt:notice.newsCheckedAt, coverage:status.closingCheck.counts?.match, waitingChecks};

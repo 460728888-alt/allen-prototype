@@ -59,6 +59,10 @@ test('the following session is resolved across the weekend and is never treated 
   Object.assign(d.notice,{asOf:iso(sunday),newsCheckedAt:iso(sunday),validUntil:iso(sunday+600000)});
   const plan = tradePlan(d,sunday);
   assert.equal(plan.state,'watch'); assert.equal(plan.session.next,dates[4]); assert.equal(plan.session.phase,'holiday');
+  const cutoff = Date.parse('2026-12-07T14:57:00+08:00');
+  Object.assign(d.notice,{asOf:iso(cutoff),newsCheckedAt:iso(cutoff),validUntil:iso(cutoff+300000)});
+  assert.equal(tradePlan(d,cutoff).state,'finished');
+  assert.deepEqual(tradePlan(d,cutoff).rows,[]);
 });
 
 test('normal entry, phone and tablet layouts, stock evidence links and fail-closed rendering in Edge',async () => {

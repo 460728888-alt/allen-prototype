@@ -5,7 +5,7 @@ const el = id => document.getElementById(id);
 const format = options => new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',...options});
 const editionDate = format({year:'numeric',month:'long',day:'numeric',weekday:'long'});
 const weekday = format({weekday:'short'}), clock = format({hour:'2-digit',minute:'2-digit',hour12:false});
-const phaseText = {open:'交易时段',before:'开盘前',lunch:'午间休市',after:'今日已收盘',holiday:'今日休市',unknown:'交易日历待核验'};
+const phaseText = {open:'交易时段',before:'开盘前',lunch:'午间休市',auction:'收盘集合竞价',after:'今日已收盘',holiday:'今日休市',unknown:'交易日历待核验'};
 const price = new Intl.NumberFormat('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:3});
 const shortDate = day => day.slice(5).replace('-','.');
 const node = (tag,label,cls) => {
@@ -15,7 +15,7 @@ const node = (tag,label,cls) => {
   return item;
 };
 
-function stockCard(row) {
+function stockCard(row,day) {
   const live = Boolean(row.quoteAt);
   const card = node('article',null,'stock-card'+(live?' live':''));
   const head = node('div',null,'stock-heading'), info = node('div',null,'stock-info');
@@ -30,7 +30,7 @@ function stockCard(row) {
     levels.append(pair);
   }
   const when = live ? clock.format(Date.parse(row.quoteAt))+' 最新成交 '+price.format(row.price)+' 元，完整分钟收盘 '+price.format(row.minuteClose)+' 元。'
-    : '下一交易时段，等最新成交价和完整分钟收盘价都达到 '+price.format(row.breakout)+' 元。';
+    : (day ? shortDate(day)+' 盘中' : '交易日历更新后')+'，等最新成交价和完整分钟收盘价都达到 '+price.format(row.breakout)+' 元。';
   card.append(head,levels,node('p',when));
   return card;
 }
@@ -59,7 +59,7 @@ function render(plan,now) {
   const live = rows.filter(r => r.quoteAt).length;
   const titles = {
     live:live === 1 ? rows[0]?.name+'，盘中已触发' : live+' 只盘中已触发', watch:rows.length === 1 ? '关注'+rows[0].name : rows.length+' 只待盘中确认',
-    empty:'今天先等。',unavailable:'等数据核验。'
+    empty:'今天先等。',unavailable:'等数据核验。',finished:'等收盘更新。'
   };
   el('decision').dataset.state = state;
   el('phase').textContent = phaseText[session.phase];
@@ -67,6 +67,7 @@ function render(plan,now) {
   el('reason').textContent = state === 'live' ? live+' 只通过盘中核验，先看下方价格，再核对当前报价。' :
     state === 'watch' ? '已通过收盘和公告核验。等盘中价格确认后，再考虑入场。' :
     state === 'unavailable' ? '行情或公告的有效性尚未确认，暂缓入场。' :
+    state === 'finished' ? '本次名单的盘中复核时段已结束，收盘后重新筛选。' :
     plan.waitingChecks ? '有股票留下收盘确认记录，目前还没有通过全部买前核验的标的。' :
     '本次覆盖的股票中，没有符合全部买前条件的标的。';
   const next = state === 'unavailable' ? session.through : session.next;
@@ -77,11 +78,11 @@ function render(plan,now) {
   el('picks').hidden = !rows.length;
   const list = el('stock-list');
   const expanded = list.querySelector('details')?.open;
-  list.replaceChildren(...rows.slice(0,3).map(stockCard));
+  list.replaceChildren(...rows.slice(0,3).map(row => stockCard(row,next)));
   if (rows.length > 3) {
     const more = node('details'), summary = node('summary','展开其余 '+(rows.length-3)+' 只');
     more.open = Boolean(expanded);
-    more.append(summary,...rows.slice(3).map(stockCard));
+    more.append(summary,...rows.slice(3).map(row => stockCard(row,next)));
     list.append(more);
   }
   el('guidance').replaceChildren(...guidance(plan).map(([title,body,url,label]) => {
