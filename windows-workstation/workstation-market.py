@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from workstation_data import PRIVATE, RELEASES, ROOT, SITE, active_site
+from workstation_calendar import prepare_calendar
 
 NODE = ROOT / "runtime/node-v22.22.0-win-x64/node.exe"
 CHINA = timezone(timedelta(hours=8))
@@ -78,6 +79,9 @@ def run(force):
     env = os.environ.copy()
     for key in ("DATABASE_URL", "GITHUB_SHA", "GITHUB_OUTPUT", "MARKET_CALENDAR_FILE"):
         env.pop(key, None)
+    official = prepare_calendar()
+    if official:
+        env["MARKET_CALENDAR_FILE"] = str(official)
     if NEWS.is_file():
         env["UNIVERSE_NEWS_FILE"] = str(NEWS)
     # Run the existing readiness logic against the same snapshot the browser sees.
@@ -86,7 +90,12 @@ def run(force):
     calendar_script = "import {loadMarketCalendar} from './lib/market-calendar.js'; import {calendarExpectation} from './lib/data-contract.js'; console.log(JSON.stringify(calendarExpectation(loadMarketCalendar())))"
     calendar = json.loads(subprocess.check_output([NODE, "--input-type=module", "-e", calendar_script], cwd=SITE, env=env))
     date = calendar["expected"]
-    if not calendar["verified"] or not date or (ready["expected"] and date != ready["expected"]):
+    try:
+        published_calendar = read(previous / "data/calendar.json")
+    except (OSError, ValueError):
+        published_calendar = {}
+    calendar_current = published_calendar.get("version") == calendar.get("version")
+    if not calendar["verified"] or not date or (calendar_current and ready["expected"] and date != ready["expected"]):
         raise ValueError("Trading calendar cannot be verified")
     try:
         old = read(previous / "data/status.json")
@@ -95,7 +104,7 @@ def run(force):
     final_time = datetime.fromisoformat(date + "T16:10:00+08:00")
     final_needed = (datetime.now(CHINA) >= final_time and
                     (not old.get("closingCheck") or datetime.fromisoformat(old["attemptedAt"]) < final_time))
-    if not force and not ready["needed"] and not final_needed and old.get("closingCheck"):
+    if not force and calendar_current and not ready["needed"] and not final_needed and old.get("closingCheck"):
         print("Current checked release already available")
         return
     key = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")

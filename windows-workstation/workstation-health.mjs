@@ -55,7 +55,7 @@ export function insufficientReasons(stocks) {
 export async function workstationHealth(root, now = new Date()) {
   const data = await activeData(root);
   const privateDir = join(root, 'workstation-private');
-  const [calendar, status, market, news, backup, audit, lightgbmAudit, attempt, proof, sync] = await Promise.all([
+  const [calendar, status, market, news, backup, audit, lightgbmAudit, attempt, proof, sync, renewal] = await Promise.all([
     readJson(join(data, 'calendar.json')),
     readJson(join(data, 'status.json')),
     readJson(join(data, 'market.json')),
@@ -66,6 +66,7 @@ export async function workstationHealth(root, now = new Date()) {
     readJson(join(privateDir, 'market-attempt.json')),
     readJson(join(privateDir, 'backup-verification.json')),
     readJson(join(privateDir, 'reminder-sync-status.json')),
+    readJson(join(privateDir, 'exchange-calendar-status.json')),
   ]);
   const expected = calendarExpectation(calendar, now);
   const auditData = audit ? await readJson(audit.path) : null;
@@ -89,6 +90,7 @@ export async function workstationHealth(root, now = new Date()) {
       expectedThrough: expected.expected || null,
       sessionState: expected.sessionState || null,
       validThrough: calendar?.validThrough || null,
+      renewal: renewal ? {state:renewal.state, year:renewal.target, checkedOn:renewal.checkedOn} : null,
     },
     market: {
       state: status?.state || 'unavailable',

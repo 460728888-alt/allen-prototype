@@ -61,8 +61,11 @@ async function update() {
             build?.state === 'building' ? ['新批次构建中，正在显示上次完整发布。'] : []),
       ], !m.current || m.state !== 'ok'),
       card('交易日历', [
-        c.verified ? (calendarExpiring ? '有效期不足 30 天，请更新交易日历' : '有效') : '不可核验，行情更新将暂停',
+        c.verified ? (calendarExpiring ? '当前有效，即将到期' : '有效') : '不可核验，行情更新将暂停',
         '有效期至：' + (c.validThrough || '不可用'),
+        ...(c.renewal ? [c.renewal.year + ' 年日历 · ' + ({waiting:'等待沪深两所年度公告',
+          verified:'两所公告已交叉核验',check_failed:'本次核验失败，行情任务会重试'}[c.renewal.state] || '待核验'),
+          '最近核查日期 ' + c.renewal.checkedOn] : []),
       ], !c.verified || calendarExpiring),
       card('公告采集', [
         n.state === 'ok' ? '正常' : n.state === 'partial' ? '部分覆盖' : '不可用',
