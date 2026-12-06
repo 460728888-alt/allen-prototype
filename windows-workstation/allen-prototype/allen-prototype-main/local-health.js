@@ -1,0 +1,74 @@
+const container = document.querySelector('#health');
+const checked = document.querySelector('#checked');
+const refresh = document.querySelector('#refresh');
+const dateTime = value => {
+  if (!value || !Number.isFinite(Date.parse(value))) return '不可用';
+  return new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'short',
+  }).format(new Date(value));
+};
+
+function card(title, lines, attention = false) {
+  const section = document.createElement('section');
+  section.className = 'health-card';
+  const heading = document.createElement('h2');
+  heading.textContent = title;
+  section.append(heading);
+  for (const [index, line] of lines.entries()) {
+    const paragraph = document.createElement('p');
+    if (index === 0) paragraph.className = 'health-state' + (attention ? ' attention' : '');
+    paragraph.textContent = line;
+    section.append(paragraph);
+  }
+  return section;
+}
+
+async function update() {
+  refresh.disabled = true;
+  checked.textContent = '正在检查本机服务…';
+  try {
+    const response = await fetch('./workstation/health', {cache: 'no-store'});
+    if (!response.ok) throw new Error('状态接口暂不可用');
+    const data = await response.json();
+    const m = data.market, c = data.calendar, n = data.news, b = data.backup, a = data.audit;
+    const calendarRemaining = c.validThrough ? Date.parse(c.validThrough + 'T23:59:59+08:00') - Date.now() : -1;
+    const calendarExpiring = calendarRemaining <= 30 * 86400000;
+    const backupAge = b.lastModifiedAt ? Date.now() - Date.parse(b.lastModifiedAt) : Infinity;
+    const newsAge = n.generatedAt ? Date.now() - Date.parse(n.generatedAt) : Infinity;
+    container.replaceChildren(
+      card('行情数据', [
+        m.current ? (m.state === 'ok' ? '已更新' : '已更新，部分股票不可判断') : '未更新到预期交易日',
+        '数据截止：' + (m.dataThrough || '不可用') + '，预期：' + (c.expectedThrough || '不可用'),
+        '可用 ' + (m.usable ?? '—') + ' / ' + (m.requested ?? '—') + '，数据不足 ' + (m.insufficient ?? '—'),
+        '生成时间：' + dateTime(m.generatedAt),
+      ], !m.current || m.state !== 'ok'),
+      card('交易日历', [
+        c.verified ? (calendarExpiring ? '有效期不足 30 天，请更新交易日历' : '有效') : '不可核验，行情更新将暂停',
+        '有效期至：' + (c.validThrough || '不可用'),
+      ], !c.verified || calendarExpiring),
+      card('公告采集', [
+        n.state === 'ok' ? '正常' : n.state === 'partial' ? '部分覆盖' : '不可用',
+        '上次采集：' + dateTime(n.generatedAt) + '，事件数：' + (n.events ?? '—'),
+      ], n.state !== 'ok' || newsAge > 24 * 3600000),
+      card('每日备份', [
+        backupAge <= 36 * 3600000 && backupAge >= -300000 ? '近期备份已生成' : '备份缺失或超过 36 小时',
+        '最近备份：' + dateTime(b.lastModifiedAt),
+        '备份保存在本机，手机记录需要联网才能传回。',
+      ], backupAge > 36 * 3600000 || backupAge < -300000),
+      card('Chronos 验证', a ? [
+        a.observations + ' 条研究样本，数据截止 ' + a.dataThrough,
+        '模型误差 ' + Number(a.modelError).toFixed(2) + '%，基准误差 ' + Number(a.baselineError).toFixed(2) + '%',
+        '验证时间：' + dateTime(a.createdAt),
+        '样本有限，历史时点数据和模型训练截止日期仍需核实。',
+      ] : ['尚无验证报告'])
+    );
+    checked.textContent = '检查时间：' + dateTime(data.checkedAt) + '（北京时间）';
+  } catch (error) {
+    checked.textContent = error.message;
+    container.replaceChildren();
+  } finally {
+    refresh.disabled = false;
+  }
+}
+refresh.addEventListener('click', update);
+void update();
