@@ -1,3 +1,4 @@
+import { workstationHealth } from './workstation-health.mjs';
 import { createReadStream, readFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
@@ -115,6 +116,16 @@ createServer(async (request, response) => {
       if (error) send(503, '{"error":"Local forecast unavailable"}');
       else send(200, stdout);
     });
+    return;
+  }
+  if (url.pathname === '/workstation/health' && request.method === 'GET') {
+    try {
+      const data = await workstationHealth(workspace);
+      response.writeHead(200, {'Content-Type': types['.json'], 'Cache-Control': 'no-store'});
+      response.end(JSON.stringify(data));
+    } catch {
+      response.writeHead(503, {'Content-Type': types['.json']}).end('{"error":"Health unavailable"}');
+    }
     return;
   }
   const path = url.pathname === '/' ? '/index.html' : url.pathname;
