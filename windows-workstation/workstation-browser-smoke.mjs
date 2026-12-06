@@ -11,8 +11,8 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   assert.equal((await page.goto(origin)).status(), 200);
-  await page.locator('#searchInput').waitFor();
-  await page.getByRole('button', { name: '股票池与跟踪' }).click();
+  await page.locator('#decision[data-state]:not([data-state=loading])').waitFor();
+  await page.getByRole('link', { name: '我的股票池' }).click();
   await page.getByRole('button', { name: '导出个人备份' }).waitFor();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出个人备份' }).click();

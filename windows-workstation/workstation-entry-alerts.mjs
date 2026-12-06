@@ -47,6 +47,8 @@ function signal(row, kind, feed, quote) {
     ' 元。确认日 '+confirmationDate+'。';
   const key = kind+':'+symbol+'@'+triggerDate;
   return {key,title,body,symbol,triggerDate,confirmationDate,breakout,invalidation,quoteAt:quote?.quoteAt??null,
+    ...(quote ? {price:quote.price,minuteClose:quote.minuteClose,
+      marketGeneratedAt:feed.marketGeneratedAt,scoreGeneratedAt:feed.scoreGeneratedAt} : {}),
     asOf:feed.asOf,newsCheckedAt:feed.newsCheckedAt,expires:Math.min(Date.parse(feed.validUntil),quote?.expires??Infinity)};
 }
 

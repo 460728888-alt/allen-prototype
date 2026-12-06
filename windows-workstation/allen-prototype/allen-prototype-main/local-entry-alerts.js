@@ -1,5 +1,6 @@
 // The local server and the authenticated private HTTPS proxy supply this route.
-if (location.origin === 'http://127.0.0.1:8765' || (location.protocol==='https:' && location.hostname.endsWith('.ts.net'))) {
+if (!document.body.hasAttribute('data-trade-home') &&
+    (location.origin === 'http://127.0.0.1:8765' || (location.protocol==='https:' && location.hostname.endsWith('.ts.net')))) {
   const panel=document.createElement('aside');
   panel.setAttribute('role','alert');
   panel.setAttribute('aria-label','入场条件提醒');
