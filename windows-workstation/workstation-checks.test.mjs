@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {compareClose,confirmStarVolume} from './workstation-close-check.mjs';
 import {verifiedReminders} from './workstation-reminder-status.mjs';
+import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {basename, dirname, join, resolve} from 'node:path';
+import {openPersonalArchive,validatePersonal} from './workstation-personal-db.mjs';
 
 const date = '2026-12-04', generatedAt = '2026-12-04T08:20:00Z';
 const market = {dataThrough:date,generatedAt};
@@ -36,4 +40,34 @@ test('only current public checks can report an empty reminder set', () => {
   assert.equal(verifiedReminders({...feed,state:'unavailable'},now),null);
   assert.equal(verifiedReminders({...feed,validUntil:asOf},now),null);
   assert.equal(verifiedReminders({...feed,ready:[{symbol:'invalid'}]},now),null);
+});
+
+test('migrates existing JSON, preserves earlier and late revisions, isolates clients and survives reopening', () => {
+  const dir = mkdtempSync(join(tmpdir(),'allen-archive-test-'));
+  const client = '00000000-0000-4000-a000-000000000001', other = '00000000-0000-4000-a000-000000000002';
+  const base = {schema:1,riskBudget:null,portfolio:[],notes:[],research:[],watchlist:[],updatedAt:null};
+  const make = (updatedAt, watchlist) => JSON.stringify({...base,updatedAt,watchlist});
+  const first = make(null,[]), second = make('2026-12-04T04:00:00Z',['000001.SZ']), late = make('2026-12-03T04:00:00Z',['600036.SS']);
+  const exports = join(dir,'browser-exports'), current = join(exports,client+'.json');
+  mkdirSync(exports); writeFileSync(current,first);
+  let archive;
+  try {
+    archive = openPersonalArchive(dir);
+    const oldest = archive.list(client,Number.MAX_SAFE_INTEGER).current;
+    assert.equal(archive.save(client,second,validatePersonal(second)),true);
+    assert.equal(archive.save(client,second,validatePersonal(second)),true);
+    assert.equal(archive.save(client,late,validatePersonal(late)),false);
+    assert.equal(archive.list(client,Number.MAX_SAFE_INTEGER).revisions.length,3);
+    assert.equal(archive.download(other,oldest),null);
+    assert.equal(archive.download(client,oldest),first);
+    assert.equal(readFileSync(current,'utf8'),second);
+    archive.close(); archive = openPersonalArchive(dir);
+    assert.equal(archive.list(client,Number.MAX_SAFE_INTEGER).revisions.length,3);
+    assert.equal(archive.download(client,archive.list(client,Number.MAX_SAFE_INTEGER).current),second);
+  } finally {
+    archive?.close();
+    assert.equal(dirname(resolve(dir)),resolve(tmpdir()));
+    assert.ok(basename(dir).startsWith('allen-archive-test-'));
+    rmSync(dir,{recursive:true,force:true});
+  }
 });

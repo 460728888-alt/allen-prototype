@@ -69,6 +69,7 @@ async function update() {
         backupAge <= 36 * 3600000 && backupAge >= -300000 ? (b.verifiedAt ? '隔离恢复验证通过' : '近期已生成，恢复待核验') : '备份缺失或超过 36 小时',
         '最近备份：' + dateTime(b.lastModifiedAt),
         '最近一份的恢复验证：' + dateTime(b.verifiedAt),
+        data.personalArchive?.available ? (data.personalArchive.unreadable ? '部分旧浏览器文件待核查，原件已保留。' : '个人版本数据库已就绪') : '个人版本数据库暂不可用',
         '工作站磁盘剩余 ' + (data.freeBytes / 1024 ** 3).toFixed(1) + ' GiB',
         '备份保存在本机，手机记录需要联网才能传回。',
       ], !b.verifiedAt || backupAge > 36 * 3600000 || backupAge < -300000 || data.freeBytes < 10 * 1024 ** 3),

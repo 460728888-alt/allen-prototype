@@ -5,18 +5,20 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import uuid
 import zipfile
 from datetime import datetime, timedelta, timezone
+from contextlib import closing
 from pathlib import Path
 
 from workstation_data import PRIVATE, ROOT, SITE, active_site
 
 FOLDER = PRIVATE / "backups"
 LIVE = ("local-news.json", "local-buy-review-notices.json")
-SAFE_PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
+SAFE_PART = re.compile(r'[^<>:"/\\|?*\x00-\x1f]{1,255}\Z')
 RESERVED_NAMES = {"CON","PRN","AUX","NUL"} | {f"{prefix}{i}" for prefix in ("COM","LPT") for i in range(1,10)}
 NODE = ROOT / "runtime/node-v22.22.0-win-x64/node.exe"
 IMPORT_TEST = """
@@ -55,10 +57,11 @@ def unpack(archive, destination):
     with zipfile.ZipFile(archive) as bundle:
         for item in bundle.infolist():
             parts = item.filename.split("/")
-            if (len(parts) < 2 or parts[0] not in {"browser-exports", "model-audits", "data"} or
-                    not all(SAFE_PART.fullmatch(p) and not p.endswith(".") and
+            database = parts == ["database","personal.sqlite3"]
+            if (len(parts) < 2 or (not database and parts[0] not in {"browser-exports", "model-audits", "data"}) or
+                    not all(SAFE_PART.fullmatch(p) and not p.endswith((".", " ")) and
                             p.split(".")[0].upper() not in RESERVED_NAMES for p in parts) or
-                    not parts[-1].endswith(".json") or
+                    (not database and not parts[-1].endswith(".json")) or
                     item.filename.casefold() in seen):
                 raise ValueError("Unexpected backup entry")
             seen.add(item.filename.casefold())
@@ -68,7 +71,21 @@ def unpack(archive, destination):
             file.parent.mkdir(parents=True, exist_ok=True)
             with bundle.open(item) as source, file.open("xb") as target:
                 shutil.copyfileobj(source, target)
-            json.loads(file.read_bytes())
+            if not database:
+                json.loads(file.read_bytes())
+    db_file = destination / "database/personal.sqlite3"
+    if db_file.is_file():
+        with closing(sqlite3.connect(db_file.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+            if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or db.execute("PRAGMA foreign_key_check").fetchall():
+                raise ValueError("Restored private database integrity check failed")
+            for digest, payload in db.execute("SELECT digest,payload FROM revisions"):
+                if hashlib.sha256(payload.encode()).hexdigest() != digest:
+                    raise ValueError("Private revision digest mismatch")
+            for client,digest in db.execute("SELECT h.client,r.digest FROM heads h JOIN revisions r ON h.client=r.client AND h.revision=r.id"):
+                if not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", client):
+                    raise ValueError("Invalid stored backup client")
+                if sha(destination / "browser-exports" / (client + ".json")) != digest:
+                    raise ValueError("Personal export differs from database snapshot")
     data = destination / "data"
     def read(name):
         return json.loads((data / (name + ".json")).read_bytes())
@@ -100,7 +117,7 @@ def verify(archive, digest, destination=None):
         raise ValueError("Backup SHA-256 differs from recorded value")
     if destination is not None:
         destination.mkdir(parents=True, exist_ok=False)
-        return unpack(archive, destination)
+        return unpack(archive, destination.resolve())
     with tempfile.TemporaryDirectory(prefix="restore-test-", dir=PRIVATE) as folder:
         return unpack(archive, Path(folder))
 
@@ -123,11 +140,27 @@ def create():
     sidecar = Path(str(archive) + ".sha256.txt")
     data = active_site() / "data"
     try:
-        with zipfile.ZipFile(temp, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as bundle:
+        with tempfile.TemporaryDirectory(prefix="sqlite-snapshot-", dir=PRIVATE) as staging, \
+                zipfile.ZipFile(temp, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as bundle:
+            clients = set()
+            db_file = PRIVATE / "personal.sqlite3"
+            if db_file.is_file():
+                snapshot = Path(staging) / "personal.sqlite3"
+                with closing(sqlite3.connect(db_file.as_uri() + "?mode=ro", uri=True)) as live, \
+                        closing(sqlite3.connect(snapshot)) as db:
+                    live.backup(db)
+                    db.execute("PRAGMA journal_mode=DELETE")
+                    for client,payload in db.execute("SELECT h.client,r.payload FROM heads h JOIN revisions r ON h.client=r.client AND h.revision=r.id"):
+                        name = client + ".json"
+                        clients.add(name)
+                        bundle.writestr("browser-exports/" + name, payload.encode())
+                bundle.write(snapshot, "database/personal.sqlite3")
             for base in (data, PRIVATE / "browser-exports", PRIVATE / "model-audits"):
                 for file in sorted(base.rglob("*.json")):
                     relative = file.relative_to(base)
                     if base == data and relative.as_posix() in LIVE:
+                        continue
+                    if base == PRIVATE / "browser-exports" and relative.as_posix() in clients:
                         continue
                     bundle.writestr((Path(base.name) / relative).as_posix(), file.read_bytes())
             for name in LIVE:

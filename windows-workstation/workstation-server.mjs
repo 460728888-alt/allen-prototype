@@ -1,11 +1,11 @@
 import { activeData, workstationHealth } from './workstation-health.mjs';
 import { createReadStream, readFileSync, existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
-import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createPersonalStore } from './allen-prototype/allen-prototype-main/personal-store.js';
+import {clientPattern, openPersonalArchive, validatePersonal} from './workstation-personal-db.mjs';
 
 const root = fileURLToPath(new URL('./allen-prototype/allen-prototype-main/', import.meta.url));
 const types = {
@@ -19,7 +19,10 @@ const port = 8765;
 const workspace = fileURLToPath(new URL('./', import.meta.url));
 const python = join(workspace, 'runtime', 'ml', 'Scripts', 'python.exe');
 const gpuPython = join(workspace, 'runtime', 'ml-cuda', 'Scripts', 'python.exe');
-const backups = join(workspace, 'workstation-private', 'browser-exports');
+let archive;
+function personalArchive() {
+  return archive ??= openPersonalArchive(join(workspace,'workstation-private'));
+}
 let privateAccess;
 try {
   const config = JSON.parse(readFileSync(join(workspace, 'workstation-private', 'tailscale-access.json'), 'utf8'));
@@ -38,7 +41,7 @@ async function saveBrowserBackup(request, response, client) {
     : privateAccess && 'https://' + privateAccess.host;
   if (!allowedOrigin || request.headers.origin !== allowedOrigin
       || request.headers['content-type'] !== 'application/json'
-      || !/^[0-9a-f-]{36}$/.test(client)) {
+      || !clientPattern.test(client)) {
     response.writeHead(403).end();
     return;
   }
@@ -47,7 +50,7 @@ async function saveBrowserBackup(request, response, client) {
     response.writeHead(413).end();
     return;
   }
-  let payload;
+  let payload, updatedAt;
   try {
     const chunks = [];
     let received = 0;
@@ -58,19 +61,14 @@ async function saveBrowserBackup(request, response, client) {
     }
     if (received !== length) throw Error('Incomplete backup');
     payload = Buffer.concat(chunks).toString('utf8');
-    const validator = createPersonalStore({ storage: { getItem: () => null, setItem() {} } });
-    validator.importJSON(payload);
+    updatedAt = validatePersonal(payload);
   } catch {
     response.writeHead(400).end();
     return;
   }
   try {
-    await mkdir(backups, { recursive: true });
-    const target = join(backups, client + '.json');
-    const temporary = target + '.' + crypto.randomUUID() + '.tmp';
-    await writeFile(temporary, payload, { flag: 'wx' });
-    await rename(temporary, target);
-    response.writeHead(204).end();
+    const accepted = personalArchive().save(client,payload,updatedAt);
+    response.writeHead(accepted ? 204 : 409).end();
   } catch {
     response.writeHead(503).end();
   }
@@ -94,6 +92,15 @@ async function serve(request, response) {
   if (!['GET', 'HEAD'].includes(request.method)) {
     response.writeHead(405, { Allow: 'GET, HEAD' }).end();
     return;
+  }
+  if (url.pathname === '/workstation/browser-history' && request.method === 'GET') {
+    const client = url.searchParams.get('client') || '';
+    if (!clientPattern.test(client) || request.headers['x-allen-archive'] !== '1') return response.writeHead(403).end();
+    const id = Number(url.searchParams.get('id') ?? url.searchParams.get('before') ?? Number.MAX_SAFE_INTEGER);
+    if (!Number.isSafeInteger(id) || id <= 0) return response.writeHead(400).end();
+    const body = url.searchParams.has('id') ? personalArchive().download(client,id) : JSON.stringify(personalArchive().list(client,id));
+    if (!body) return response.writeHead(404).end();
+    return response.writeHead(200,{'Content-Type':types['.json'],'Cache-Control':'no-store'}).end(body);
   }
   if (url.pathname === '/workstation/chronos' && request.method === 'GET') {
     const symbol = url.searchParams.get('symbol') ?? '';
@@ -127,6 +134,8 @@ async function serve(request, response) {
   if (url.pathname === '/workstation/health' && request.method === 'GET') {
     try {
       const data = await workstationHealth(workspace);
+      try { data.personalArchive = {available:true, unreadable:personalArchive().unreadable}; }
+      catch { data.personalArchive = {available:false}; }
       response.writeHead(200, {'Content-Type': types['.json'], 'Cache-Control': 'no-store'});
       response.end(JSON.stringify(data));
     } catch {
