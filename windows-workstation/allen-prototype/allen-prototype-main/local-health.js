@@ -30,7 +30,7 @@ async function update() {
     const response = await fetch('./workstation/health', {cache: 'no-store'});
     if (!response.ok) throw new Error('状态接口暂不可用');
     const data = await response.json();
-    const m = data.market, c = data.calendar, n = data.news, b = data.backup, a = data.audit;
+    const m = data.market, c = data.calendar, n = data.news, b = data.backup, a = data.audit, l = data.lightgbmAudit;
     const calendarRemaining = c.validThrough ? Date.parse(c.validThrough + 'T23:59:59+08:00') - Date.now() : -1;
     const calendarExpiring = calendarRemaining <= 30 * 86400000;
     const backupAge = b.lastModifiedAt ? Date.now() - Date.parse(b.lastModifiedAt) : Infinity;
@@ -60,7 +60,13 @@ async function update() {
         '模型误差 ' + Number(a.modelError).toFixed(2) + '%，基准误差 ' + Number(a.baselineError).toFixed(2) + '%',
         '验证时间：' + dateTime(a.createdAt),
         '样本有限，历史时点数据和模型训练截止日期仍需核实。',
-      ] : ['尚无验证报告'])
+      ] : ['尚无验证报告']),
+      card('LightGBM 验证', l ? [
+        l.stocks + ' 只股票，' + l.observations + ' 条时间外样本',
+        '模型误差 ' + Number(l.modelError).toFixed(2) + ' 个百分点，基准误差 ' + Number(l.baselineError).toFixed(2) + ' 个百分点',
+        '数据截止：' + l.dataThrough + '，验证时间：' + dateTime(l.createdAt),
+        '使用当前股票池及复权数据，尚未构成历史时点交易回测。',
+      ] : ['尚无验证报告'], l && l.modelError >= l.baselineError)
     );
     checked.textContent = '检查时间：' + dateTime(data.checkedAt) + '（北京时间）';
   } catch (error) {
