@@ -67,22 +67,29 @@ async function directionStudy(privateDir, status, version) {
   const files=names.filter(n=>n.startsWith(prefix) && /^\d{4}-\d{2}-\d{2}\.scored\.json$/.test(n.slice(prefix.length)));
   const scores=await Promise.all(files.map(n=>readJson(join(folder,n))));
   const live={batches:0,hits:0,rows:0,unscored:0,benchmarkHits:0};
+  const liveRanking={origins:0,primary:0,control:0};
   for (const s of scores) {
     if(s?.modelVersion!==version || !Number.isInteger(s.nonflat) || !Number.isInteger(s.hits)) continue;
     live.batches++;live.rows+=s.nonflat;live.hits+=s.hits;live.unscored+=s.unscored;live.benchmarkHits+=s.benchmarkHits;
+    if(Number.isFinite(s.ranking?.primary)&&Number.isFinite(s.ranking?.control)){
+      liveRanking.origins++;liveRanking.primary+=s.ranking.primary;liveRanking.control+=s.ranking.control;
+    }
   }
+  if(liveRanking.origins)live.ranking={origins:liveRanking.origins,primary:liveRanking.primary/liveRanking.origins,control:liveRanking.control/liveRanking.origins};
   const period=({start,end,hits,rows,majorityHits})=>({start,end,hits,rows,majorityHits});
   const frozen=ledger?.version===version?{stocks:ledger.stocks,asOf:ledger.asOf,due:ledger.due,origin:ledger.origin}:null;
   if(version!=='breadth-calibrated-v1') {
     const preview=f=>({start:f.start,end:f.end,...f.methods.ensemble});
     const paired=(study.transitionComparison||study.filingComparison)
       ?await readJson(join(folder,'direction-'+version+'-'+key+'.generalization.json')):null;
+    const ordering=version==='conditional-stock-rank-v1'?await readJson(join(folder,'direction-'+version+'-'+key+'.ordering.json')):null;
     return {methods:study.methods,priorHits:study.priorHits,interval:study.interval,
       periods:study.holdouts.map(preview),folds:study.folds.map(preview),archived:study.archived,
       requested:study.requested,historyFrom:study.historyFrom,historyDates:study.historyDates,
       stockMarginCoverage:study.stockMarginCurrent??null,sourceEnds:study.sourceEnds,live,frozen,
       ...(study.filingComparison?{filingComparison:study.filingComparison,filingData:study.filingData}:{}),
       ...(study.transitionComparison?{transitionComparison:study.transitionComparison}:{}),
+      ...(ordering?.version===version&&ordering.batch===status.generatedAt?{ordering}:{}),
       ...(study.futuresData?{futuresData:{first:study.futuresData.first,last:study.futuresData.last,sessions:study.futuresData.sessions}}:{}),
       ...(paired?.version===version&&paired.batch===status.generatedAt?{historicalPrecision:paired}:{})};
   }
@@ -134,12 +141,18 @@ export async function workstationHealth(root, now = new Date()) {
   const coverage = status?.coverage || {};
   const disk = await statfs(privateDir);
   const stalled = attempt?.state === 'building' && now.getTime() - Date.parse(attempt.updatedAt) > 20 * 60 * 1000;
-  const [breadth,crossmarket,margin,stockMargin,adaptive,peer,flow,online,sequence,regime,dist,fund,hit,exposure,filing,transition,pathStudy,curveStudy]=await Promise.all(['breadth-calibrated-v1','crossmarket-nested-v1',
+  const [breadth,crossmarket,margin,stockMargin,adaptive,peer,flow,online,sequence,regime,dist,fund,hit,exposure,filing,transition,pathStudy,curveStudy,rankStudy,trendStudy]=await Promise.all(['breadth-calibrated-v1','crossmarket-nested-v1',
     'crossmarket-margin-v1','stock-margin-nested-v1','crossmarket-adaptive-v1','price-peer-regime-v1','index-session-pressure-v1','online-two-horizon-v1','temporal-stock-market-v1',
-    'macro-regime-pooling-v1','macro-return-distribution-v1','domestic-fund-leadership-v1','macro-direction-selection-v1','fixed-market-exposure-v1','filing-calibration-v1','breadth-transition-v1','breadth-path-mixture-v1','if-curve-breadth-v1'].map(v=>directionStudy(privateDir,status,v)));
+    'macro-regime-pooling-v1','macro-return-distribution-v1','domestic-fund-leadership-v1','macro-direction-selection-v1','fixed-market-exposure-v1','filing-calibration-v1','breadth-transition-v1','breadth-path-mixture-v1','if-curve-breadth-v1','conditional-stock-rank-v1','index-trend-rank-v1'].map(v=>directionStudy(privateDir,status,v)));
   const [early,earlyCoverage]=await Promise.all(['.json','.coverage.json'].map(suffix=>
     readJson(join(privateDir,'model-audits','historical-breadth-path-mixture-v1'+suffix))));
   const challenge=await readJson(join(privateDir,'model-audits','historical-if-curve-breadth-v1.json'));
+  const freshStudies=await Promise.all(['conditional-stock-rank-v1','index-trend-rank-v1'].map(async version=>{
+    const r=await readJson(join(privateDir,'model-audits','historical-'+version+'.json'));
+    if(r?.version!==version)return null;
+    return {version,from:r.years[0].start,through:r.years.at(-1).end,origins:r.origins,stocks:r.distinctScoredStocks,
+      precision:r.precision,ranking:r.ranking,up:r.years.reduce((sum,p)=>sum+p.methods.ensemble.up,0)};
+  }));
   return {
     checkedAt: now.toISOString(),
     directionStudy:breadth,crossmarketStudy:crossmarket,marginStudy:margin,stockMarginStudy:stockMargin,adaptiveStudy:adaptive,
@@ -150,6 +163,8 @@ export async function workstationHealth(root, now = new Date()) {
     transitionStudy:transition,transitionDirectionScores:await pairedDirectionScores(privateDir,'paired-transition-five-'),
     pathStudy,pathDirectionScores:await pairedDirectionScores(privateDir,'paired-path-five-'),
     curveStudy,curveDirectionScores:await pairedDirectionScores(privateDir,'paired-if-five-'),
+    rankStudy,trendStudy,freshStudies:freshStudies.filter(Boolean),
+    rankDirectionScores:await pairedDirectionScores(privateDir,'paired-rank-five-'),trendDirectionScores:await pairedDirectionScores(privateDir,'paired-trend-five-'),
     curveChallenge:challenge?.version==='if-curve-breadth-v1'?{bounds:challenge.bounds,origins:challenge.origins,precision:challenge.precision,
       years:challenge.years.map(p=>({start:p.start,end:p.end,primary:p.methods.ensemble,control:p.methods.previous_breadth}))}:null,
     earlyPathStudy:early?.version==='breadth-path-mixture-v1'?{batch:early.batch,archived:early.archived,later:earlyCoverage?.verifiedLater??early.later,

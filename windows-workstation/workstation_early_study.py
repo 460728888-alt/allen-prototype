@@ -9,11 +9,14 @@ import json
 import numpy as np
 
 from workstation_breadth_path import BreadthPathStudy,PROTOCOL
-from workstation_crossmarket_study import evaluate,historical_precision,pack_mask,rolling_period
+from workstation_crossmarket_study import evaluate,historical_precision,pack_mask,rolling_period,rank_summary,verify_ranking
 from workstation_data import active_site
 from workstation_direction_study import archived_bars,panel
 from workstation_early_history import FOLDER as INPUTS,INDICES,PERIOD,YEARS,listing_audit,prepare,sha
-from workstation_forecasts import PATH_VERSION,direction_path
+from workstation_forecasts import PATH_VERSION,RANK_VERSION,TREND_VERSION,direction_path
+from workstation_relative_rank import RelativeRankStudy,PROTOCOL as RANK_PROTOCOL
+from workstation_index_trend import IndexTrendStudy,PROTOCOL as TREND_PROTOCOL
+from workstation_trend_history import PERIOD as TREND_PERIOD,ROOT as TREND_ARCHIVE,prepare_trend_history
 from workstation_forward import FOLDER,CHINA,create_once,read
 from workstation_direction_history import archive
 
@@ -44,6 +47,7 @@ def verify(tape,report,prices,dates,symbols,expected_dates=None,control="transit
     if [r["origin"] for r in tape["days"]]!=expected:
         raise ValueError("Missing or repeated historical forecast origins")
     years={int(d[:4]):[] for d in expected}; base={y:[] for y in years}
+    ranks_by_date={d["origin"]:d["ranking"] for p in report["years"] for d in p["days"]} if report["version"]==RANK_VERSION else {}
     for r in tape["days"]:
         i=dates.index(r["origin"]); y=int(r["origin"][:4])
         if r["due"]!=dates[i+5]:
@@ -53,6 +57,8 @@ def verify(tape,report,prices,dates,symbols,expected_dates=None,control="transit
         ok=valid&(prices[i+5]!=prices[i]); up=ok&(prices[i+5]>prices[i])
         if r["eligible"]!=pack_mask(size,np.flatnonzero(ok)) or r["actualUp"]!=pack_mask(size,np.flatnonzero(up)):
             raise ValueError("Historical evidence differs from archived closes")
+        if ranks_by_date:
+            verify_ranking(r,ok,up,ranks_by_date[r["origin"]])
         for name,out in (("ensemble",years),(control,base)):
             packed=base64.b64decode(r["upCalls"][name],validate=True)
             bits=np.unpackbits(np.frombuffer(packed,dtype=np.uint8),bitorder="little")
@@ -84,59 +90,101 @@ def save_coverage(report_path,receipt,inputs):
         raise ValueError("Historical listing coverage changed")
 
 
-def run(verify_only=False):
-    out=FOLDER/("historical-"+PATH_VERSION+".json"); calls=out.with_suffix(".calls.json")
+def run(verify_only=False,version=PATH_VERSION):
+    if version not in (PATH_VERSION,RANK_VERSION,TREND_VERSION):
+        raise ValueError("Unknown early study")
+    rank=version==RANK_VERSION
+    trend=version==TREND_VERSION
+    control="rank_control" if trend else "transition_control"
+    out=FOLDER/("historical-"+version+".json"); calls=out.with_suffix(".calls.json")
     if out.exists():
         report=read(out); batch=report["batch"]
     else:
         if verify_only:
             raise ValueError("No completed historical study")
         batch=read(active_site()/"data/status.json")["generatedAt"]
-    reference=direction_path(batch,PATH_VERSION)
+    reference=direction_path(batch,version)
     registered=reference.with_suffix(".protocol.json")
     proof=read(registered)
-    if proof["parameters"]!=PROTOCOL or proof["parameters"]["historicalYears"]!=list(YEARS):
+    parameters={RANK_VERSION:RANK_PROTOCOL,TREND_VERSION:TREND_PROTOCOL}.get(version,PROTOCOL)
+    if proof["parameters"]!=parameters:
         raise ValueError("Historical challenge was not registered")
-    if (sha(Path(__file__).with_name("workstation_breadth_path.py"))!=proof["sourceSha256"] or
+    source={RANK_VERSION:"workstation_relative_rank.py",TREND_VERSION:"workstation_index_trend.py"}.get(version,"workstation_breadth_path.py")
+    if (sha(Path(__file__).with_name(source))!=proof["sourceSha256"] or
             sha(Path(__file__).with_name("workstation_transition_study.py"))!=proof["controlSha256"]):
         raise ValueError("Historical model source differs from the registered rule")
+    if trend and sha(Path(__file__).with_name("workstation_relative_rank.py"))!=proof["rankSha256"]:
+        raise ValueError("Historical stock-ordering control changed")
     symbols=read(reference.with_suffix(".calls.json"))["symbols"]
-    receipt,inputs=prepare(symbols)
-    index_dates=[{d for d,_ in archived_bars(s,INPUTS/"indices",PERIOD)} for s in INDICES]
+    receipt,inputs=prepare_trend_history(symbols) if trend else prepare(symbols)
+    folder,period=(TREND_ARCHIVE,TREND_PERIOD) if trend else (INPUTS,PERIOD)
+    indices=[list(archived_bars(s,folder/"indices",period)) for s in INDICES]
+    index_dates=[{d for d,_ in series} for series in indices]
     dates=sorted(set.union(*index_dates))
-    included=set(inputs["included"]); prices=close_tape(symbols,included,dates)
+    if rank or trend:
+        start,end=parameters["freshOrigins"]
+        expected=[d for d in dates if start<=d<=end]
+        prior_origins={d["origin"] for p in read(FOLDER/("historical-"+PATH_VERSION+".json"))["years"] for d in p["days"]}
+        if prior_origins.intersection(expected):
+            raise ValueError("Additional rank dates overlap the prior early test")
+        if trend:
+            prior=read(FOLDER/("historical-"+RANK_VERSION+".json"))
+            if any(d["origin"] in set(expected) for p in prior["years"] for d in p["days"]):
+                raise ValueError("Market-timing challenge overlaps the stock-ranking test")
+    else:
+        expected=[d for d in dates if int(d[:4]) in YEARS]
+    included=set(inputs["included"]); prices=close_tape(symbols,included,dates,folder)
     if out.exists():
         if (report["inputSha256"]!=sha(receipt) or report["callsSha256"]!=sha(calls) or report["protocolSha256"]!=sha(registered)
-                or verify(read(calls),report,prices,dates,symbols)!=report["precision"]):
+                or verify(read(calls),report,prices,dates,symbols,expected,control)!=report["precision"]):
             raise ValueError("Historical challenge replay differs")
-        save_coverage(out,receipt,inputs)
+        if version==PATH_VERSION:
+            save_coverage(out,receipt,inputs)
         return report
     def bars(s):
         if s in included:
-            yield from archived_bars(s,INPUTS,PERIOD)
+            yield from archived_bars(s,folder,period)
     days=panel(dates,symbols,bars)
-    specialist=BreadthPathStudy(days,dates)
+    if trend:
+        index_prices={name:([d for d,_ in series],np.array([bar[0] for _,bar in series]))
+                      for name,series in zip(("shanghai","shenzhen"),indices,strict=True)}
+        specialist=IndexTrendStudy(days,dates,len(symbols),index_prices)
+    else:
+        specialist=RelativeRankStudy(days,dates,len(symbols)) if rank else BreadthPathStudy(days,dates)
     evidence=[]; years=[]
     evaluator=partial(evaluate,days,None,0,evidence=evidence,universe_size=len(symbols),specialist=specialist)
-    for year in YEARS:
-        test=[d for d in days if d.origin.startswith(str(year)) and d.due]
+    kept=set(expected)
+    for year in sorted({d[:4] for d in expected}):
+        test=[d for d in days if d.origin.startswith(year) and d.origin in kept and d.due]
         years.append(rolling_period(evaluator,test,specialist))
-    tape=dict(symbols=symbols,days=evidence,version=PATH_VERSION,batch=batch,bitOrder="little")
-    report=dict(version=PATH_VERSION,batch=batch,years=years,origins=len(evidence),requested=len(symbols),
-                archived=len(included),later=len(inputs["laterListings"]),unresolved=len(inputs["unresolved"]),
+    tape=dict(symbols=symbols,days=evidence,version=version,batch=batch,bitOrder="little")
+    report=dict(version=version,batch=batch,years=years,origins=len(evidence),requested=len(symbols),
+                archived=len(included),later=inputs["later"] if trend else len(inputs["laterListings"]),unresolved=len(inputs.get("unresolved",[])),
                 oneSidedIndexDates=len(index_dates[0]^index_dates[1]),inputSha256=sha(receipt),protocolSha256=sha(registered))
-    report["precision"]=verify(tape,report,prices,dates,symbols)
+    report["precision"]=verify(tape,report,prices,dates,symbols,expected,control)
+    if rank or trend:
+        active=0
+        for row in evidence:
+            active|=int.from_bytes(base64.b64decode(row["eligible"]),"little")
+        report["distinctScoredStocks"]=active.bit_count()
+        if rank:
+            report["ranking"]=rank_summary(years)
     create_once(calls,tape)
     if read(calls)!=tape:
         raise ValueError("Existing historical calls differ from the replay")
     report["callsSha256"]=sha(calls)
     create_once(out,report)
-    save_coverage(out,receipt,inputs)
+    if version==PATH_VERSION:
+        save_coverage(out,receipt,inputs)
     return read(out)
 
 
 if __name__=="__main__":
     args=argparse.ArgumentParser()
     args.add_argument("--verify",action="store_true")
-    report=run(args.parse_args().verify)
+    group=args.add_mutually_exclusive_group()
+    group.add_argument("--relative-rank",dest="version",action="store_const",const=RANK_VERSION)
+    group.add_argument("--index-trend",dest="version",action="store_const",const=TREND_VERSION)
+    options=args.parse_args()
+    report=run(options.verify,options.version or PATH_VERSION)
     print(json.dumps(report["precision"]))

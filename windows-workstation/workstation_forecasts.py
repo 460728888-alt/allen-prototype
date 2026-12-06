@@ -27,6 +27,26 @@ TRANSITION_VERSION = "breadth-transition-v1"
 TRANSITION_METHODS = ("observed_market","observed_groups","ensemble")
 PATH_VERSION = "breadth-path-mixture-v1"
 FUTURES_VERSION = "if-curve-breadth-v1"
+RANK_VERSION = "conditional-stock-rank-v1"
+RANK_METHODS = ("transition_control","relative_rank","risk_rank","ensemble")
+TREND_VERSION = "index-trend-rank-v1"
+TREND_METHODS = ("rank_control","trend_market","trend_rank","ensemble")
+
+
+def doubled_ranks(scores):
+    from scipy.stats import rankdata
+    scores=np.asarray(scores,dtype=float)
+    if not np.isfinite(scores).all() or len(scores)>32767:
+        raise ValueError("Invalid stock ranking inputs")
+    return (2*rankdata(scores,method="average")).astype("<u2")
+
+
+def ranking_auc(ranks,up):
+    up=np.asarray(up,dtype=bool)
+    n=int(up.sum()); pairs=n*(len(up)-n)
+    if not pairs:
+        return None
+    return (int(ranks[up].sum())-n*(n+1))/(2*pairs)
 PATH_METHODS = ("transition_control","regime_market","regime_groups","ensemble")
 FEATURES = ("return_1", "return_5", "return_20", "volatility_20", "range_position",
             "relative_volatility", "mean_distance", "return_10")
@@ -83,6 +103,24 @@ def breadth_direction(symbol, status, version=DIRECTION_VERSION):
         # Optional batch research can be unavailable while the core models remain usable.
         return None
     return None
+
+
+def frozen_stock_rank(symbol,status):
+    from datetime import date
+    try:
+        origin=date.fromisoformat(status["dataThrough"]).isoformat()
+        ledger=json.loads((PRIVATE/"model-audits"/f"forward-{RANK_VERSION}-{origin}.json").read_bytes())
+        if ledger["version"]!=RANK_VERSION or ledger["marketGeneratedAt"]!=status["generatedAt"] or ledger["origin"]!=origin:
+            return None
+        rows=ledger["predictions"]
+        scores={r["symbol"]:r["rankScore"] for r in rows}
+        if len(scores)!=len(rows) or len(rows)!=ledger["stocks"] or any(not 0<=x<=1 for x in scores.values()):
+            return None
+        score=scores[symbol]
+        first=1+sum(x>score for x in scores.values())
+        return dict(first=first,last=first+sum(x==score for x in scores.values())-1,stocks=len(rows),origin=origin,due=ledger["due"])
+    except (OSError,ValueError,TypeError,KeyError):
+        return None
 
 
 def load_tree_fit(status):

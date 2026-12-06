@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 from workstation_data import PRIVATE, RELEASES
 from workstation_forecasts import REGIME_VERSION, DISTRIBUTION_VERSION, FUND_VERSION, HIT_VERSION, EXPOSURE_VERSION, FILING_VERSION, TRANSITION_VERSION, PATH_VERSION, FUTURES_VERSION
+from workstation_forecasts import RANK_VERSION,TREND_VERSION,doubled_ranks,ranking_auc
 from workstation_forecasts import ADAPTIVE_VERSION, CROSS_VERSION, DIRECTION_VERSION, FLOW_VERSION, LGB_VERSION, MARGIN_VERSION, ONLINE_VERSION, PEER_VERSION, SEQUENCE_VERSION, STOCK_MARGIN_VERSION, load_tree_fit, price_features
 
 FOLDER = PRIVATE / "model-audits"
@@ -16,7 +17,7 @@ CHINA = timezone(timedelta(hours=8))
 CROSS_STUDIES = (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION)
 EXPANDED_STUDIES = (*CROSS_STUDIES,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION)
 MACRO_STUDIES = (REGIME_VERSION,DISTRIBUTION_VERSION,FUND_VERSION,HIT_VERSION,EXPOSURE_VERSION)
-TRACKED_STUDIES = (*EXPANDED_STUDIES,*MACRO_STUDIES,FILING_VERSION,TRANSITION_VERSION,PATH_VERSION,FUTURES_VERSION)
+TRACKED_STUDIES = (*EXPANDED_STUDIES,*MACRO_STUDIES,FILING_VERSION,TRANSITION_VERSION,PATH_VERSION,FUTURES_VERSION,RANK_VERSION,TREND_VERSION)
 
 
 def read(path):
@@ -147,13 +148,18 @@ def settle(frozen, market, checked_origins):
         rows.append({**pred,"actual":actual})
     nonflat = [r for r in rows if r["actual"]!=0]
     mae = [abs(r["actual"]-r["return"]) for r in rows if "return" in r]
+    ranking={}
+    if frozen["version"]==RANK_VERSION:
+        up=np.array([r["actual"]>0 for r in nonflat])
+        ranking={"ranking":{name:ranking_auc(doubled_ranks([r[key] for r in nonflat]),up)
+                             for name,key in (("primary","rankScore"),("control","controlScore"))}}
     return {"origin":frozen["origin"],"due":frozen["due"],"modelVersion":frozen["version"],"batch":market["generatedAt"],
         "scored":len(rows),"unscored":len(frozen["predictions"])-len(rows),"nonflat":len(nonflat),
         "hits":sum(int(np.sign(r["actual"])==r["direction"]) for r in nonflat),
         "maePp":float(np.mean(mae)*100) if mae else None,
         "fixedHits":sum(int(np.sign(r["actual"])==r["fixedDirection"]) for r in nonflat if "fixedDirection" in r),
         "benchmarkHits":sum(int(np.sign(r["actual"])==frozen["benchmark"]) for r in nonflat) if frozen.get("benchmark") in (-1,1) else None,
-        "rows":rows}
+        "rows":rows,**ranking}
 
 
 def freeze_direction(report, status, sessions, now):
@@ -167,6 +173,11 @@ def freeze_direction(report, status, sessions, now):
     cutoff = datetime.fromisoformat(sessions[i+1]+"T09:15:00+08:00")
     if not close<=datetime.fromisoformat(report["created"])<=now<cutoff:
         return
+    if version==RANK_VERSION:
+        for row in report["predictions"]:
+            if (any(not isinstance(row.get(k),(int,float)) or not 0<=row[k]<=1 for k in ("rankScore","controlScore"))
+                    or row["direction"]!=(1 if row["rankScore"]>=.5 else -1)):
+                raise ValueError("Forward ordering evidence differs from the stock direction")
     create_once(FOLDER/f"forward-{version}-{today}.json",
                 {"version":version,"origin":today,"due":sessions[i+5],"asOf":now.isoformat(),
                  "marketGeneratedAt":report["batch"],"stocks":len(report["predictions"]),
@@ -187,6 +198,8 @@ def update_forward(data):
     compare_settled_studies((EXPOSURE_VERSION,FILING_VERSION,TRANSITION_VERSION),"paired-transition-five-")
     compare_settled_studies((TRANSITION_VERSION,PATH_VERSION),"paired-path-five-")
     compare_settled_studies((PATH_VERSION,FUTURES_VERSION),"paired-if-five-")
+    compare_settled_studies((TRANSITION_VERSION,RANK_VERSION),"paired-rank-five-")
+    compare_settled_studies((RANK_VERSION,TREND_VERSION),"paired-trend-five-")
 
 
 def paired_counts(reports):

@@ -36,6 +36,10 @@ form.addEventListener('submit', async event => {
     document.querySelector('#treeStudy').textContent=tree?'LightGBM 方向模型判断'+({up:'上涨',down:'下跌',flat:'持平'}[tree.direction])+
       (tree.weight===0?'。独立的收益预测采用持平基准。':'。收益模型估计 '+tree.expectedReturnPct+'%。'):'当前行情批次的 LightGBM 模型尚未就绪。';
     document.querySelector('#study').hidden=false;
+    const rank=forecast.stockRank,rankLine=document.querySelector('#stockRank');
+    rankLine.hidden=!rank;
+    rankLine.textContent=rank?'个股相对强弱排名 '+(rank.first===rank.last?'第 '+rank.first+' 名':'并列第 '+rank.first+' 名（至第 '+rank.last+' 名）')+
+      ' / '+rank.stocks.toLocaleString()+' 只。预测起点 '+rank.origin+'，目标收盘 '+rank.due+'。':'';
     document.querySelector('#breadthStudy').textContent=forecast.breadthDirection?
       '量价与市场宽度实验模型判断'+({up:'上涨',down:'下跌'}[forecast.breadthDirection])+'。60% 命中率目标正在验证。':
       '本批次尚无该股票的量价与市场宽度预测。';
@@ -46,7 +50,8 @@ form.addEventListener('submit', async event => {
       (forecast.adaptiveDirection?'滚动校准判断'+({up:'上涨',down:'下跌'}[forecast.adaptiveDirection])+'。':'')+
       [['联动分组',forecast.peerDirection],['指数盘面',forecast.flowDirection],['双周期在线',forecast.onlineDirection],['时序神经网络',forecast.sequenceDirection],
        ['宏观市场状态',forecast.regimeDirection],['收益分布',forecast.distributionDirection],['境内 ETF 强弱',forecast.fundDirection],['按方向命中选权重',forecast.hitDirection],
-       ['统一市场敞口（研究候选）',forecast.exposureDirection],['财报校准',forecast.filingDirection],['相似盘面分组',forecast.transitionDirection],['市场宽度路径',forecast.pathDirection],['股指期货价差',forecast.curveDirection]]
+       ['统一市场敞口（研究候选）',forecast.exposureDirection],['财报校准',forecast.filingDirection],['相似盘面分组',forecast.transitionDirection],['市场宽度路径',forecast.pathDirection],['股指期货价差',forecast.curveDirection],
+       ['个股相对强弱',forecast.rankDirection],['指数长期趋势',forecast.trendDirection]]
         .filter(([,value])=>value).map(([name,value])=>name+'判断'+({up:'上涨',down:'下跌'}[value])+'。').join('')+
       '各模型的历史成绩和前瞻核验可在下方查看。':
       '本批次尚无该股票的跨市场组合预测。';
