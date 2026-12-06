@@ -55,7 +55,7 @@ export function insufficientReasons(stocks) {
 export async function workstationHealth(root, now = new Date()) {
   const data = await activeData(root);
   const privateDir = join(root, 'workstation-private');
-  const [calendar, status, market, news, backup, audit, lightgbmAudit, attempt, proof, sync, renewal] = await Promise.all([
+  const [calendar, status, market, news, backup, audit, lightgbmAudit, attempt, proof, sync, renewal, entry, entryBanner] = await Promise.all([
     readJson(join(data, 'calendar.json')),
     readJson(join(data, 'status.json')),
     readJson(join(data, 'market.json')),
@@ -67,6 +67,8 @@ export async function workstationHealth(root, now = new Date()) {
     readJson(join(privateDir, 'backup-verification.json')),
     readJson(join(privateDir, 'reminder-sync-status.json')),
     readJson(join(privateDir, 'exchange-calendar-status.json')),
+    readJson(join(privateDir, 'entry-monitor-status.json')),
+    readJson(join(privateDir, 'entry-banner-state.json')),
   ]);
   const expected = calendarExpectation(calendar, now);
   const auditData = audit ? await readJson(audit.path) : null;
@@ -76,6 +78,8 @@ export async function workstationHealth(root, now = new Date()) {
   const stalled = attempt?.state === 'building' && now.getTime() - Date.parse(attempt.updatedAt) > 20 * 60 * 1000;
   return {
     checkedAt: now.toISOString(),
+    entryMonitor:entry ? {checkedAt:entry.checkedAt,phase:entry.phase,state:entry.state,candidates:entry.candidates,
+      quoteFailures:entry.quoteFailures,banner:entryBanner?.banner||null,recent:(entry.recent||[]).map(e=>({firstSeen:e.firstSeen,title:e.title,body:e.body}))} : null,
     freeBytes:disk.bavail * disk.bsize,
     publicReminders: {
       state:sync?.state === 'match' && (!expected.verified || sync.expectedThrough !== expected.expected)

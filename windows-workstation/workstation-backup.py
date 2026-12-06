@@ -57,7 +57,7 @@ def unpack(archive, destination):
     with zipfile.ZipFile(archive) as bundle:
         for item in bundle.infolist():
             parts = item.filename.split("/")
-            database = parts == ["database","personal.sqlite3"]
+            database = parts in (["database","personal.sqlite3"], ["database","entry-alerts.sqlite3"])
             if (len(parts) < 2 or (not database and parts[0] not in {"browser-exports", "model-audits", "data"}) or
                     not all(SAFE_PART.fullmatch(p) and not p.endswith((".", " ")) and
                             p.split(".")[0].upper() not in RESERVED_NAMES for p in parts) or
@@ -73,6 +73,15 @@ def unpack(archive, destination):
                 shutil.copyfileobj(source, target)
             if not database:
                 json.loads(file.read_bytes())
+    alerts = destination / "database/entry-alerts.sqlite3"
+    if alerts.is_file():
+        with closing(sqlite3.connect(alerts.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+            if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                raise ValueError("Restored entry alert database integrity check failed")
+            db.execute("SELECT channel,signal,at FROM delivered LIMIT 1")
+            for key,payload in db.execute("SELECT signal,payload FROM observations"):
+                if json.loads(payload)["key"] != key:
+                    raise ValueError("Restored entry alert record has a different key")
     db_file = destination / "database/personal.sqlite3"
     if db_file.is_file():
         with closing(sqlite3.connect(db_file.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
@@ -155,6 +164,12 @@ def create():
                         clients.add(name)
                         bundle.writestr("browser-exports/" + name, payload.encode())
                 bundle.write(snapshot, "database/personal.sqlite3")
+            alerts = PRIVATE / "entry-alerts.sqlite3"
+            if alerts.is_file():
+                snapshot = Path(staging) / alerts.name
+                with closing(sqlite3.connect(alerts.as_uri() + "?mode=ro", uri=True)) as live, closing(sqlite3.connect(snapshot)) as db:
+                    live.backup(db)
+                bundle.write(snapshot, "database/" + alerts.name)
             for base in (data, PRIVATE / "browser-exports", PRIVATE / "model-audits"):
                 for file in sorted(base.rglob("*.json")):
                     relative = file.relative_to(base)

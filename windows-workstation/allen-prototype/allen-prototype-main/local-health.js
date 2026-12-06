@@ -43,6 +43,11 @@ async function update() {
     const newsAge = n.generatedAt ? Date.now() - Date.parse(n.generatedAt) : Infinity;
     const close = m.closingCheck, build = m.lastBuild;
     const sync = data.publicReminders;
+    const entry=data.entryMonitor;
+    const entryStale=!entry || Date.now()-Date.parse(entry.checkedAt)>180000;
+    const entryStates={closed:'休市或非监控时段',checked:'正在监控',data_unverified:'行情或个股公告待核验',
+      awaiting_close:'等待当日收盘数据',calendar_unverified:'交易日历待核验',batch_changed:'正在切换行情批次',
+      quotes_unverified:'候选股盘中报价暂不可核验',partial_quotes:'部分候选股报价暂不可核验'};
     const freshComparison = sync && Date.now() - Date.parse(sync.checkedAt) < 20 * 60000 &&
       sync.state === 'match' && Date.parse(sync.validUntil) > Date.now();
     if (freshComparison) delay = Math.max(250, Math.min(delay, Date.parse(sync.validUntil) - Date.now() + 50));
@@ -80,6 +85,13 @@ async function update() {
         ...(freshComparison ? ['两端核对通过的提醒共 ' + sync.publicReadyCount + ' 条'] : []),
         sync?.publisherConfigured ? '本机已配置定时发布凭据' : '本机定时发布尚未授权，GitHub 公告任务独立运行',
       ], !freshComparison),
+      card('入场监控与消息', [
+        entryStale ? '监控心跳待核查' : entryStates[entry.state] || '待核查',
+        '最近一次本机检查 ' + dateTime(entry?.checkedAt),
+        ...(Number.isInteger(entry?.candidates) ? ['收盘及公告核验通过的候选 ' + entry.candidates + ' 只'] : []),
+        ...(entry?.banner==='MUTED' ? ['Windows 通知横幅已关闭'] : entry?.banner==='FAILED' ? ['Windows 横幅送达失败'] : []),
+        ...(entry?.recent?.length ? entry.recent.map(e=>'历史提醒 · '+dateTime(e.firstSeen)+' · '+e.title+'。'+e.body) : ['暂无历史触发记录']),
+      ], entryStale || ['data_unverified','calendar_unverified','quotes_unverified'].includes(entry?.state)),
       card('每日备份', [
         backupAge <= 36 * 3600000 && backupAge >= -300000 ? (b.verifiedAt ? '隔离恢复验证通过' : '近期已生成，恢复待核验') : '备份缺失或超过 36 小时',
         '最近备份：' + dateTime(b.lastModifiedAt),

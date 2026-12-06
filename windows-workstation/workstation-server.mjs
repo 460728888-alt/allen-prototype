@@ -1,7 +1,7 @@
 import { activeData, workstationHealth } from './workstation-health.mjs';
 import { createReadStream, readFileSync, existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
-import { stat } from 'node:fs/promises';
+import { stat,readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,6 +86,12 @@ async function serve(request, response) {
     return;
   }
   const url = new URL(request.url, 'http://127.0.0.1:8765');
+  if (url.pathname === '/workstation/entry-alerts' && request.method === 'GET') {
+    const state = JSON.parse(await readFile(join(workspace,'workstation-private','entry-monitor-status.json'),'utf8'));
+    const now=Date.now(), age=now-Date.parse(state.checkedAt);
+    const events=age>=0 && age<90000 ? (state.active||[]).filter(e=>e.expires>now) : [];
+    return response.writeHead(200,{'Content-Type':types['.json'],'Cache-Control':'no-store'}).end(JSON.stringify({phase:state.phase,events}));
+  }
   if (url.pathname === '/workstation/live' && request.method === 'GET') {
     return response.writeHead(200,{'Content-Type':types['.json'],'Cache-Control':'no-store'}).end('{"service":"allen-workstation","schema":1}');
   }

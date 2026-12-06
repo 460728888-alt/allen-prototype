@@ -42,3 +42,4 @@ $shortcut.TargetPath = $powershell
 $shortcut.Arguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $launcher + '"'
 $shortcut.WorkingDirectory = $PSScriptRoot
 $shortcut.Save()
+& (Join-Path $PSScriptRoot 'register-entry-alerts.ps1')

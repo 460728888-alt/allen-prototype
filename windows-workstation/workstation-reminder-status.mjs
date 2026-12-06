@@ -30,7 +30,7 @@ export function verifiedReminders(feed, now = Date.now()) {
   return {through:feed.dataThrough, rows:rows.sort(), expires};
 }
 
-async function publicPayload() {
+export async function publicPayload() {
   const dir = await activeData(base);
   const read = async (file, path = dir) => JSON.parse(await readFile(join(path,file + '.json'),'utf8'));
   const [market,status,calendar,opportunities,feed,rawNews] = await Promise.all([

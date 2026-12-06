@@ -1,3 +1,5 @@
+import './local-entry-alerts.js';
+
 if (location.origin === 'http://127.0.0.1:8765' || (location.protocol === 'https:' && location.hostname.endsWith('.ts.net'))) {
   const key = 'allen.personal.v1';
   let previous;
