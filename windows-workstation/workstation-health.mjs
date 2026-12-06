@@ -24,12 +24,20 @@ async function newestFile(directory, pattern) {
   }
 }
 
+export function marketBatchMatches(status, market) {
+  return status?.schema === 1 && market?.schema === 1 &&
+    ['ok', 'partial'].includes(status.state) &&
+    typeof status.generatedAt === 'string' && status.generatedAt === market.generatedAt &&
+    typeof status.dataThrough === 'string' && status.dataThrough === market.dataThrough;
+}
+
 export async function workstationHealth(root, now = new Date()) {
   const data = join(root, 'allen-prototype', 'allen-prototype-main', 'data');
   const privateDir = join(root, 'workstation-private');
-  const [calendar, status, news, backup, audit, lightgbmAudit] = await Promise.all([
+  const [calendar, status, market, news, backup, audit, lightgbmAudit] = await Promise.all([
     readJson(join(data, 'calendar.json')),
     readJson(join(data, 'status.json')),
+    readJson(join(data, 'market.json')),
     readJson(join(data, 'local-news.json')),
     newestFile(join(privateDir, 'backups'), /^\d{4}-\d{2}-\d{2}_\d{6}\.zip$/),
     newestFile(join(privateDir, 'model-audits'), /^chronos-\d+T\d+Z\.json$/),
@@ -51,7 +59,9 @@ export async function workstationHealth(root, now = new Date()) {
       state: status?.state || 'unavailable',
       dataThrough: status?.dataThrough || null,
       generatedAt: status?.generatedAt || null,
-      current: expected.verified === true && status?.dataThrough === expected.expected,
+      batchConsistent: marketBatchMatches(status, market),
+      current: expected.verified === true && marketBatchMatches(status, market)
+        && status?.dataThrough === expected.expected,
       requested: Number.isFinite(coverage.requested) ? coverage.requested : null,
       usable: Number.isFinite(coverage.usable) ? coverage.usable : null,
       insufficient: Number.isFinite(coverage.insufficient) ? coverage.insufficient : null,
