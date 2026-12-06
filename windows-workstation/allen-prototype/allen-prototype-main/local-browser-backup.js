@@ -1,4 +1,4 @@
-if (location.origin === 'http://127.0.0.1:8765') {
+if (location.origin === 'http://127.0.0.1:8765' || (location.protocol === 'https:' && location.hostname.endsWith('.ts.net'))) {
   const key = 'allen.personal.v1';
   let previous;
   let pending = false;
@@ -27,4 +27,7 @@ if (location.origin === 'http://127.0.0.1:8765') {
 
   void save();
   setInterval(save, 15000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void save();
+  });
 }
