@@ -1,4 +1,5 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import {builderDataURL, atomicJSON} from '../local-paths.js';
+import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { NEWS_FRESHNESS_MS, normalizeNewsFeed } from '../live-news.js';
 import { buyReminderView } from '../buy-reminders.js';
@@ -45,13 +46,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [newsPath, outputPath] = process.argv.slice(2);
   if (!newsPath || !outputPath) throw Error('Expected public news input and notice output paths');
   const readJSON = async file => JSON.parse(await readFile(file, 'utf8'));
-  const readData = name => readJSON(new URL('../data/' + name + '.json', import.meta.url));
+  const readData = name => readJSON(new URL(name + '.json', builderDataURL()));
   const [market, status, calendar, opportunities, feed, rawNews] = await Promise.all([
     readData('market'), readData('status'), readData('calendar'), readData('opportunities'),
     readData('buy-reminders').catch(() => null), readJSON(newsPath)
   ]);
   const result = buildReminderNotices({ market, status, calendar, opportunities, feed, rawNews });
-  await writeFile(outputPath, JSON.stringify(result) + '\n');
+  atomicJSON(outputPath, result);
   console.log('BUY_REVIEW_NOTICES=' + JSON.stringify({
     state: result.state, dataThrough: result.dataThrough, validUntil: result.validUntil, ready: result.ready.length
   }));

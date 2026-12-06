@@ -1,3 +1,4 @@
+import {builderDataURL} from '../local-paths.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { HORIZONS, selectHorizonView } from '../opportunity-index.js';
@@ -28,7 +29,7 @@ export function prioritizeIssuerLookups(confirmed, nearConfirmation, ranked, pre
 
 async function main(output, previousFeedPath) {
   const { isCurrentReminderFeed } = await import('../buy-reminder-feed.js');
-  const read=file=>JSON.parse(readFileSync(new URL('../data/'+file,import.meta.url), 'utf8'));
+  const read=file=>JSON.parse(readFileSync(new URL(file,builderDataURL()), 'utf8'));
   const market=read('market.json'), status=read('status.json'), calendar=read('calendar.json');
   const research=read('research-index.json'), researchStatus=read('research-status.json');
   let index=read('opportunities.json');
@@ -44,7 +45,7 @@ async function main(output, previousFeedPath) {
    market:checked.market,assessment,horizon,now,longDataCurrent,limit:2
   }).rows);
   const rankedSymbols = [0,1].flatMap(rank => ranked.map(rows => rows[rank]?.stock.symbol).filter(Boolean));
-  const feed = readOptional(new URL('../data/buy-reminders.json', import.meta.url));
+  const feed = readOptional(new URL('buy-reminders.json', builderDataURL()));
   const current = isCurrentReminderFeed(feed, {status:checked.status,market:checked.market,opportunities:index,assessment,now});
   const confirmed = current ? feed.current.map(row => row.symbol) : [];
   const nearConfirmation = current ? feed.ledger.records.filter(row => row.state === 'tracking' &&

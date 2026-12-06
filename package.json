@@ -10,6 +10,15 @@
     "check": "node --check personal-app.js",
     "test": "node --test *.test.js",
     "test:browser": "node scripts/browser-check.mjs",
-    "refresh:market": "node scripts/refresh-market.mjs"
+    "refresh:market": "node scripts/refresh-market.mjs",
+    "local:start": "node --env-file-if-exists=.env.local scripts/local-supervisor.mjs --open",
+    "local:server": "node --env-file-if-exists=.env.local scripts/local-server.mjs",
+    "local:refresh": "node --env-file-if-exists=.env.local scripts/refresh-local.mjs",
+    "local:news": "node --env-file-if-exists=.env.local scripts/refresh-local.mjs --news",
+    "local:followup": "node --env-file-if-exists=.env.local scripts/refresh-local.mjs --followup",
+    "test:local": "node --test local-*.test.js scripts/local-*.test.mjs",
+    "local:autostart": "node scripts/install-windows-startup.mjs",
+    "local:backup": "node --env-file-if-exists=.env.local scripts/local-backup.mjs",
+    "test:local:browser": "node scripts/local-browser-check.mjs"
   }
 }

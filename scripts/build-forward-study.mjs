@@ -1,3 +1,4 @@
+import {builderDataURL} from '../local-paths.js';
 import fs from 'node:fs/promises';
 import {advanceForwardStudy} from '../forward-score-study.js';
 import {isCurrentResearchBatch} from '../personal-domain.js';
@@ -5,7 +6,7 @@ import {reviewPublishedQuotes} from '../source-integrity-review.js';
 import {applyCandidatePriceAudit} from '../candidate-price-review.js';
 
 if (process.env.DATABASE_URL) throw Error('前瞻验证只读取本站公开文件');
-const directory = new URL('../data/',import.meta.url);
+const directory = builderDataURL();
 const read = async file => JSON.parse(await fs.readFile(new URL(file,directory),'utf8'));
 const [ledger,rawMarket,rawStatus,opportunities,calendar,researchIndex,researchStatus] = await Promise.all([
  read('forward-study.json'),read('market.json'),read('status.json'),read('opportunities.json'),read('calendar.json'),
