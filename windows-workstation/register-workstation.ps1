@@ -21,7 +21,7 @@ function Get-LocalTime([string]$Time) {
 foreach ($job in 'Market','News','Backup') {
     $action = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $jobScript + '" -Job ' + $job) -WorkingDirectory $PSScriptRoot
     $triggers = switch ($job) {
-        'Market' { foreach ($time in '15:10','15:27','16:13') { New-ScheduledTaskTrigger -Daily -At (Get-LocalTime $time) } }
+        'Market' { New-ScheduledTaskTrigger -AtLogOn -User $user; foreach ($time in '15:10','15:27','16:13') { New-ScheduledTaskTrigger -Daily -At (Get-LocalTime $time) } }
         'News' { New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10) }
         'Backup' { New-ScheduledTaskTrigger -Daily -At (Get-LocalTime '21:30') }
     }
