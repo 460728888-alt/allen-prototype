@@ -32,12 +32,15 @@ from workstation_forecasts import TRANSITION_VERSION, TRANSITION_METHODS, PATH_V
 from workstation_transition_study import TransitionStudy, PROTOCOL
 from workstation_forecasts import RANK_VERSION,RANK_METHODS,doubled_ranks,ranking_auc
 from workstation_relative_rank import RelativeRankStudy,PROTOCOL as RANK_PROTOCOL
-from workstation_forecasts import TREND_VERSION,TREND_METHODS
+from workstation_market_vote import MarketVoteStudy, PROTOCOL as VOTE_PROTOCOL
+from workstation_forecasts import VOTE_VERSION,VOTE_METHODS
+from workstation_boost_rank import BoostRankStudy,PROTOCOL as BOOST_PROTOCOL
+from workstation_forecasts import BOOST_VERSION,BOOST_METHODS,TREND_VERSION,TREND_METHODS
 from workstation_index_trend import IndexTrendStudy,PROTOCOL as TREND_PROTOCOL
 from workstation_breadth_path import BreadthPathStudy, PROTOCOL as PATH_PROTOCOL
 from workstation_futures_curve import FuturesCurveStudy, PARAMETERS as CURVE_PARAMETERS, ROOT as CURVE_ROOT, load_curve
 CURVE_PROTOCOL=dict(breadth=PATH_PROTOCOL,futures=CURVE_PARAMETERS)
-STATE_METHODS={TRANSITION_VERSION:TRANSITION_METHODS,PATH_VERSION:PATH_METHODS,FUTURES_VERSION:PATH_METHODS,RANK_VERSION:RANK_METHODS,TREND_VERSION:TREND_METHODS}
+STATE_METHODS={TRANSITION_VERSION:TRANSITION_METHODS,PATH_VERSION:PATH_METHODS,FUTURES_VERSION:PATH_METHODS,RANK_VERSION:RANK_METHODS,TREND_VERSION:TREND_METHODS,BOOST_VERSION:BOOST_METHODS,VOTE_VERSION:VOTE_METHODS}
 MACRO_METHODS={**BASE_MACRO_METHODS,FILING_VERSION:FILING_METHODS}
 from workstation_margin_factors import DIRECTORY as MARGIN_DIR, known_margin, snapshot as margin_snapshot
 from workstation_stock_margin import BASE_END, ROOT as STOCK_MARGIN_DIR, load_panel as stock_margin_panel, stock_features
@@ -274,7 +277,7 @@ def evaluate(history,features,n_local,test,evidence=None,universe_size=0,adaptiv
                                      for name,pred in zip(methods,predictions,strict=True)}))
         for name,pred in zip(methods,predictions,strict=True):
             daily[name].append(dict(origin=d.origin,**metric(pred,y,majority)))
-        if methods==RANK_METHODS:
+        if methods in (RANK_METHODS,BOOST_METHODS):
             ranks={name:doubled_ranks(pred) for name,pred in (("control",p[:,0]),("primary",combination))}
             daily["ensemble"][-1]["ranking"]={k:ranking_auc(v,y) for k,v in ranks.items()}
             if evidence is not None:
@@ -348,8 +351,8 @@ def transition_comparison(report):
             extra.append(dict(start=b["start"],end=b["end"],**b["methods"]["ensemble"]))
         else:
             matched.append(b)
-    if report["version"] in (PATH_VERSION,FUTURES_VERSION,RANK_VERSION,TREND_VERSION):
-        trend=report["version"]==TREND_VERSION
+    if report["version"] in (PATH_VERSION,FUTURES_VERSION,RANK_VERSION,TREND_VERSION,BOOST_VERSION,VOTE_VERSION):
+        trend=report["version"] in (TREND_VERSION,BOOST_VERSION,VOTE_VERSION)
         control="rank_control" if trend else "transition_control"
         parent=read(direction_path(report["batch"],RANK_VERSION if trend else TRANSITION_VERSION))
         def tape(r):
@@ -363,8 +366,8 @@ def transition_comparison(report):
         for a,b in zip(parent["holdouts"],report["holdouts"],strict=True):
             if any(a["methods"]["ensemble"][k]!=b["methods"][control][k] for k in ("hits","rows","up","upCalls","upHits")):
                 raise ValueError("Previous model differs on historical controls")
-    return dict(protocol={PATH_VERSION:PATH_PROTOCOL,FUTURES_VERSION:CURVE_PROTOCOL,RANK_VERSION:RANK_PROTOCOL,TREND_VERSION:TREND_PROTOCOL}.get(report["version"],PROTOCOL),
-                **({"ranking":rank_summary(matched)} if report["version"]==RANK_VERSION else {}),
+    return dict(protocol={PATH_VERSION:PATH_PROTOCOL,FUTURES_VERSION:CURVE_PROTOCOL,RANK_VERSION:RANK_PROTOCOL,TREND_VERSION:TREND_PROTOCOL,BOOST_VERSION:BOOST_PROTOCOL,VOTE_VERSION:VOTE_PROTOCOL}.get(report["version"],PROTOCOL),
+                **({"ranking":rank_summary(matched)} if report["version"] in (RANK_VERSION,BOOST_VERSION) else {}),
                 matchedPeriods=len(matched),matchedOrigins=sum(len(p["days"]) for p in matched),
                 matched={n:total([p["methods"][n] for p in matched]) for n in STATE_METHODS[report["version"]]},extraPeriods=extra)
 
@@ -388,10 +391,10 @@ def rank_difference_interval(periods):
     return np.quantile(sums[valid,0]/sums[valid,1],[.025,.975]).tolist() if valid.any() else None
 
 
-def verify_ranking(day,eligible,up,expected):
+def verify_ranking(day,eligible,up,expected,control="transition_control"):
     """Independently count strictly ordered and tied up/down pairs from the archived ranks."""
     labels=up[eligible]
-    for name,column in (("primary","ensemble"),("control","transition_control")):
+    for name,column in (("primary","ensemble"),("control",control)):
         ranks=np.frombuffer(base64.b64decode(day["doubledRanks"][name],validate=True),dtype="<u2")
         if len(ranks)!=len(labels) or not np.array_equal(doubled_ranks(ranks),ranks):
             raise ValueError("Invalid cross-sectional rank tape")
@@ -448,7 +451,7 @@ def generalization_receipt(report):
     if report["version"] not in (FILING_VERSION,*STATE_METHODS):
         return
     path=direction_path(report["batch"],report["version"])
-    if report["version"]==RANK_VERSION:
+    if report["version"] in (RANK_VERSION,BOOST_VERSION):
         ordering=path.with_suffix(".ordering.json")
         if not ordering.exists():
             excluded={p["start"] for p in report["transitionComparison"]["extraPeriods"]}
@@ -456,12 +459,12 @@ def generalization_receipt(report):
             summary=rank_summary(matched)
             if summary!=report["transitionComparison"]["ranking"]:
                 raise ValueError("Historical ranking summary changed")
-            create_once(ordering,dict(version=RANK_VERSION,batch=report["batch"],**summary,
+            create_once(ordering,dict(version=report["version"],batch=report["batch"],**summary,
                                       deltaInterval=rank_difference_interval(matched),reportSha256=hashlib.sha256(path.read_bytes()).hexdigest()))
     out=path.with_suffix(".generalization.json")
     if out.is_file():
         return
-    baseline={PATH_VERSION:TRANSITION_VERSION,FUTURES_VERSION:PATH_VERSION,RANK_VERSION:TRANSITION_VERSION,TREND_VERSION:RANK_VERSION}.get(report["version"],EXPOSURE_VERSION)
+    baseline={PATH_VERSION:TRANSITION_VERSION,FUTURES_VERSION:PATH_VERSION,RANK_VERSION:TRANSITION_VERSION,TREND_VERSION:RANK_VERSION,BOOST_VERSION:RANK_VERSION,VOTE_VERSION:RANK_VERSION}.get(report["version"],EXPOSURE_VERSION)
     base=direction_path(report["batch"],baseline)
     reference=read(base)
     if baseline in (TRANSITION_VERSION,PATH_VERSION,RANK_VERSION):
@@ -534,7 +537,7 @@ def verify_calls(report):
     keys=("rows","hits","up","upCalls","upHits")
     methods={ONLINE_VERSION:online.NAMES,PEER_VERSION:PEER_METHODS,SEQUENCE_VERSION:SEQUENCE_METHODS,**STATE_METHODS,**MACRO_METHODS}.get(report["version"],METHODS)
     counts={name:dict.fromkeys(keys,0) for name in methods}
-    ranks_by_day={d["origin"]:d["ranking"] for p in report["folds"] for d in p["days"]} if report["version"]==RANK_VERSION else {}
+    ranks_by_day={d["origin"]:d["ranking"] for p in report["folds"] for d in p["days"]} if report["version"] in (RANK_VERSION,BOOST_VERSION) else {}
     def bits(value):
         raw=np.frombuffer(base64.b64decode(value,validate=True),dtype=np.uint8)
         mask=np.unpackbits(raw,bitorder="little")
@@ -547,7 +550,7 @@ def verify_calls(report):
         if {int(i):bool(up[i]) for i in np.flatnonzero(eligible)}!=reference or (up&~eligible).any():
             raise ValueError("Individual labels disagree with previous evaluation")
         if ranks_by_day:
-            verify_ranking(d,eligible,up,ranks_by_day[d["origin"]])
+            verify_ranking(d,eligible,up,ranks_by_day[d["origin"]],methods[0])
         for name in methods:
             forecast=bits(d["upCalls"][name])
             if (forecast&~eligible).any():
@@ -637,12 +640,19 @@ def run(data, version=CROSS_VERSION):
         if version==FUTURES_VERSION:
             protocol.update(parameters=CURVE_PROTOCOL,breadthSha256=protocol["sourceSha256"],
                             sourceSha256=hashlib.sha256(Path(__file__).with_name("workstation_futures_curve.py").read_bytes()).hexdigest())
-        if version in (RANK_VERSION,TREND_VERSION):
+        if version in (RANK_VERSION,TREND_VERSION,BOOST_VERSION,VOTE_VERSION):
             protocol.update(parameters=RANK_PROTOCOL,controlSha256=protocol["sourceSha256"],
                             sourceSha256=hashlib.sha256(Path(__file__).with_name("workstation_relative_rank.py").read_bytes()).hexdigest())
         if version==TREND_VERSION:
             protocol.update(parameters=TREND_PROTOCOL,rankSha256=protocol["sourceSha256"],
                             sourceSha256=hashlib.sha256(Path(__file__).with_name("workstation_index_trend.py").read_bytes()).hexdigest())
+        if version==BOOST_VERSION:
+            import lightgbm
+            protocol.update(parameters=BOOST_PROTOCOL,rankSha256=protocol["sourceSha256"],lightgbmVersion=lightgbm.__version__,
+                            sourceSha256=hashlib.sha256(Path(__file__).with_name("workstation_boost_rank.py").read_bytes()).hexdigest())
+        if version==VOTE_VERSION:
+            protocol.update(parameters=VOTE_PROTOCOL,rankSha256=protocol["sourceSha256"],
+                            sourceSha256=hashlib.sha256(Path(__file__).with_name("workstation_market_vote.py").read_bytes()).hexdigest())
         registered=output.with_suffix(".protocol.json")
         create_once(registered,{**protocol,"registered":datetime.now(CHINA).isoformat()})
         saved=read(registered)
@@ -699,9 +709,13 @@ def run(data, version=CROSS_VERSION):
             specialist=FuturesCurveStudy(days,sessions,curve)
         else:
             specialist=BreadthPathStudy(days,sessions)
-    elif version in (RANK_VERSION,TREND_VERSION):
+    elif version in (RANK_VERSION,TREND_VERSION,BOOST_VERSION,VOTE_VERSION):
         sessions=long_dates+[s for s in calendar if long_dates[-1]<s<=today]
-        specialist=IndexTrendStudy(days,sessions,len(symbols),factors) if version==TREND_VERSION else RelativeRankStudy(days,sessions,len(symbols))
+        if version==TREND_VERSION:
+            specialist=IndexTrendStudy(days,sessions,len(symbols),factors)
+        else:
+            kind={RANK_VERSION:RelativeRankStudy,BOOST_VERSION:BoostRankStudy,VOTE_VERSION:MarketVoteStudy}[version]
+            specialist=kind(days,sessions,len(symbols))
     elif transition:
         specialist=TransitionStudy(days)
     if temporal:
@@ -797,7 +811,7 @@ def run(data, version=CROSS_VERSION):
     predictions=[dict(symbol=symbols[i],close=checked[symbols[i]],direction=1 if p>=.5 else -1)
                  for i,c,p in zip(latest.indices,latest.closes,scores,strict=True)
                  if symbols[i] in checked and abs(checked[symbols[i]]-c)<=.005]
-    if version==RANK_VERSION:
+    if version in (RANK_VERSION,BOOST_VERSION):
         positions={symbols[idx]:i for i,idx in enumerate(latest.indices)}
         for prediction in predictions:
             i=positions[prediction["symbol"]]
@@ -846,6 +860,8 @@ if __name__=="__main__":
     group.add_argument("--transitions",dest="version",action="store_const",const=TRANSITION_VERSION)
     group.add_argument("--breadth-path",dest="version",action="store_const",const=PATH_VERSION)
     group.add_argument("--futures-curve",dest="version",action="store_const",const=FUTURES_VERSION)
+    group.add_argument("--market-vote",dest="version",action="store_const",const=VOTE_VERSION)
+    group.add_argument("--boost-rank",dest="version",action="store_const",const=BOOST_VERSION)
     group.add_argument("--relative-rank",dest="version",action="store_const",const=RANK_VERSION)
     group.add_argument("--index-trend",dest="version",action="store_const",const=TREND_VERSION)
     parser.add_argument("--verify-calls",action="store_true")

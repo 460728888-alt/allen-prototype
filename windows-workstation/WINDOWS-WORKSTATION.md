@@ -110,6 +110,12 @@ ZIP 内的 `database/personal.sqlite3` 是通过 SQLite 在线备份接口生成
 
 恢复出来的个人 JSON 可以在网页合并导入。恢复到独立目录的过程保留当前工作站数据。
 
+## 五日方向的共同对照
+
+每日审计会封存分组学习排序和市场方向投票的五日判断。分组学习按交易日训练 LightGBM，用训练期之后的 90 个已到期起点校准方向分数。市场投票根据以往样本外判断的实际成绩更新权重。状态页按相同股票、预测起点和目标日比较两组候选、原模型及恒涨恒跌基准。
+
+`workstation_early_study.py --boost-rank --verify` 和 `workstation_early_study.py --market-vote --verify` 可从早期行情重算两组候选的逐股结果。`workstation_recent_challenge.py --verify` 复核两组候选共同参加的 2024、2025 年新增测试期。首次建立近期测试档案时运行 `workstation_recent_challenge.py`。以上命令使用工作站的 Python 环境。
+
 ## 旧 PostgreSQL
 
 工作站已安装 PostgreSQL 18.7 便携程序。直接运行下列命令会创建临时回环数据库，执行一张测试表的建库、真实转储、整事务还原、行数和 JSON 字段核对，随后关闭临时实例。该演练使用专用测试记录。

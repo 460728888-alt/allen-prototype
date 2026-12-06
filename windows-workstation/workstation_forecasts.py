@@ -31,6 +31,10 @@ RANK_VERSION = "conditional-stock-rank-v1"
 RANK_METHODS = ("transition_control","relative_rank","risk_rank","ensemble")
 TREND_VERSION = "index-trend-rank-v1"
 TREND_METHODS = ("rank_control","trend_market","trend_rank","ensemble")
+BOOST_VERSION = "purged-lambdarank-v1"
+BOOST_METHODS = ("rank_control","boost_rank","calibrated_rank","ensemble")
+VOTE_VERSION = "matured-market-vote-v1"
+VOTE_METHODS = ("rank_control","global_vote","regime_vote","ensemble")
 
 
 def doubled_ranks(scores):

@@ -43,7 +43,12 @@ try {
   assert.equal(await earlyTable.locator('tbody tr').count(),3);
   assert.equal(await card.getByRole('table',{name:'股指期货价差的新增测试期'}).locator('tbody tr').count(),2);
   const rankChallenge=card.getByRole('table',{name:'新增测试期的五日方向命中率'});
-  assert.equal(await rankChallenge.locator('tbody tr').count(),2);
+  assert.equal(await rankChallenge.locator('tbody tr').count(),4);
+  await rankChallenge.getByText(/分组学习排序.*2002/).waitFor();
+  await rankChallenge.getByText(/市场方向投票.*2006/).waitFor();
+  const recentTable=card.getByRole('table',{name:'近期新增日期 · 两个模型逐股对照'});
+  assert.equal(await recentTable.locator('tbody tr').count(),2);
+  await recentTable.getByText('2025-11-03 至 2025-12-12').waitFor();
   await card.getByText(/同一天配对一只后来上涨的股票/).waitFor();
   assert.ok(await card.getByRole('table',{name:'新增历史短窗'}).isVisible());
   assert.ok(await tablet.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
@@ -78,7 +83,7 @@ try {
     assert.match(await view.locator('#crossStudy').innerText(),/跨市场组合实验判断(上涨|下跌)/);
     assert.match(await view.locator('#crossStudy').innerText(),/再加个股两融后判断(上涨|下跌)/);
     assert.match(await view.locator('#crossStudy').innerText(),/滚动校准判断(上涨|下跌)/);
-    for (const label of ['联动分组','指数盘面','双周期在线','时序神经网络','宏观市场状态','收益分布','境内 ETF 强弱','按方向命中选权重','统一市场敞口（研究候选）','财报校准','相似盘面分组','市场宽度路径','股指期货价差','个股相对强弱','指数长期趋势']) {
+    for (const label of ['联动分组','指数盘面','双周期在线','时序神经网络','宏观市场状态','收益分布','境内 ETF 强弱','按方向命中选权重','统一市场敞口（研究候选）','财报校准','相似盘面分组','市场宽度路径','股指期货价差','个股相对强弱','指数长期趋势','分组学习排序','市场方向投票']) {
       assert.match(await view.locator('#crossStudy').innerText(),new RegExp(label+'判断(上涨|下跌)'));
     }
     assert.equal(await view.locator('#study').isVisible(),true);

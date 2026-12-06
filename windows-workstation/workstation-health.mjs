@@ -82,7 +82,7 @@ async function directionStudy(privateDir, status, version) {
     const preview=f=>({start:f.start,end:f.end,...f.methods.ensemble});
     const paired=(study.transitionComparison||study.filingComparison)
       ?await readJson(join(folder,'direction-'+version+'-'+key+'.generalization.json')):null;
-    const ordering=version==='conditional-stock-rank-v1'?await readJson(join(folder,'direction-'+version+'-'+key+'.ordering.json')):null;
+    const ordering=['conditional-stock-rank-v1','purged-lambdarank-v1'].includes(version)?await readJson(join(folder,'direction-'+version+'-'+key+'.ordering.json')):null;
     return {methods:study.methods,priorHits:study.priorHits,interval:study.interval,
       periods:study.holdouts.map(preview),folds:study.folds.map(preview),archived:study.archived,
       requested:study.requested,historyFrom:study.historyFrom,historyDates:study.historyDates,
@@ -141,18 +141,28 @@ export async function workstationHealth(root, now = new Date()) {
   const coverage = status?.coverage || {};
   const disk = await statfs(privateDir);
   const stalled = attempt?.state === 'building' && now.getTime() - Date.parse(attempt.updatedAt) > 20 * 60 * 1000;
-  const [breadth,crossmarket,margin,stockMargin,adaptive,peer,flow,online,sequence,regime,dist,fund,hit,exposure,filing,transition,pathStudy,curveStudy,rankStudy,trendStudy]=await Promise.all(['breadth-calibrated-v1','crossmarket-nested-v1',
+  const [breadth,crossmarket,margin,stockMargin,adaptive,peer,flow,online,sequence,regime,dist,fund,hit,exposure,filing,transition,pathStudy,curveStudy,rankStudy,trendStudy,boostStudy,voteStudy]=await Promise.all(['breadth-calibrated-v1','crossmarket-nested-v1',
     'crossmarket-margin-v1','stock-margin-nested-v1','crossmarket-adaptive-v1','price-peer-regime-v1','index-session-pressure-v1','online-two-horizon-v1','temporal-stock-market-v1',
-    'macro-regime-pooling-v1','macro-return-distribution-v1','domestic-fund-leadership-v1','macro-direction-selection-v1','fixed-market-exposure-v1','filing-calibration-v1','breadth-transition-v1','breadth-path-mixture-v1','if-curve-breadth-v1','conditional-stock-rank-v1','index-trend-rank-v1'].map(v=>directionStudy(privateDir,status,v)));
+    'macro-regime-pooling-v1','macro-return-distribution-v1','domestic-fund-leadership-v1','macro-direction-selection-v1','fixed-market-exposure-v1','filing-calibration-v1','breadth-transition-v1','breadth-path-mixture-v1','if-curve-breadth-v1','conditional-stock-rank-v1','index-trend-rank-v1','purged-lambdarank-v1','matured-market-vote-v1'].map(v=>directionStudy(privateDir,status,v)));
   const [early,earlyCoverage]=await Promise.all(['.json','.coverage.json'].map(suffix=>
     readJson(join(privateDir,'model-audits','historical-breadth-path-mixture-v1'+suffix))));
   const challenge=await readJson(join(privateDir,'model-audits','historical-if-curve-breadth-v1.json'));
-  const freshStudies=await Promise.all(['conditional-stock-rank-v1','index-trend-rank-v1'].map(async version=>{
+  const freshStudies=await Promise.all(['conditional-stock-rank-v1','index-trend-rank-v1','purged-lambdarank-v1','matured-market-vote-v1'].map(async version=>{
     const r=await readJson(join(privateDir,'model-audits','historical-'+version+'.json'));
     if(r?.version!==version)return null;
     return {version,from:r.years[0].start,through:r.years.at(-1).end,origins:r.origins,stocks:r.distinctScoredStocks,
       precision:r.precision,ranking:r.ranking,up:r.years.reduce((sum,p)=>sum+p.methods.ensemble.up,0)};
   }));
+  const recentModels=['purged-lambdarank-v1','matured-market-vote-v1'];
+  const recent=await Promise.all(recentModels.map(v=>readJson(join(privateDir,'model-audits','recent-seams-'+v+'.json'))));
+  const recentComparison=recent.every((r,i)=>r?.version===recentModels[i])&&recent[0].batch===recent[1].batch
+    ? recent[0].years.flatMap((period,i)=>{
+      const other=recent[1].years[i],control=period.methods.rank_control;
+      if(other?.start!==period.start||other.end!==period.end||other.methods.rank_control.rows!==control.rows||
+         other.methods.rank_control.up!==control.up||other.methods.rank_control.hits!==control.hits)return [];
+      return [{from:period.start,through:period.end,rows:control.rows,up:control.up,control:control.hits,
+        boost:period.methods.ensemble.hits,vote:other.methods.ensemble.hits}];
+    }):[];
   return {
     checkedAt: now.toISOString(),
     directionStudy:breadth,crossmarketStudy:crossmarket,marginStudy:margin,stockMarginStudy:stockMargin,adaptiveStudy:adaptive,
@@ -163,7 +173,9 @@ export async function workstationHealth(root, now = new Date()) {
     transitionStudy:transition,transitionDirectionScores:await pairedDirectionScores(privateDir,'paired-transition-five-'),
     pathStudy,pathDirectionScores:await pairedDirectionScores(privateDir,'paired-path-five-'),
     curveStudy,curveDirectionScores:await pairedDirectionScores(privateDir,'paired-if-five-'),
-    rankStudy,trendStudy,freshStudies:freshStudies.filter(Boolean),
+    rankStudy,trendStudy,boostStudy,voteStudy,freshStudies:freshStudies.filter(Boolean),recentComparison,
+    learnedForward:await pairedDirectionScores(privateDir,'paired-learned-five-'),
+    boostDirectionScores:await pairedDirectionScores(privateDir,'paired-boost-five-'),voteDirectionScores:await pairedDirectionScores(privateDir,'paired-vote-five-'),
     rankDirectionScores:await pairedDirectionScores(privateDir,'paired-rank-five-'),trendDirectionScores:await pairedDirectionScores(privateDir,'paired-trend-five-'),
     curveChallenge:challenge?.version==='if-curve-breadth-v1'?{bounds:challenge.bounds,origins:challenge.origins,precision:challenge.precision,
       years:challenge.years.map(p=>({start:p.start,end:p.end,primary:p.methods.ensemble,control:p.methods.previous_breadth}))}:null,

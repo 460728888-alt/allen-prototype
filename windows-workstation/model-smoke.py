@@ -88,7 +88,7 @@ def forecast_bars(symbol, holdout=0):
         from predictor_service import pipeline
         device = next(pipeline().model.parameters()).device
         from workstation_forecasts import ADAPTIVE_VERSION, CHRONOS_VERSION, CROSS_VERSION, FLOW_VERSION, MARGIN_VERSION, ONLINE_VERSION, PEER_VERSION, SEQUENCE_VERSION, STOCK_MARGIN_VERSION, breadth_direction, chronos_five, lightgbm_five
-        from workstation_forecasts import REGIME_VERSION, DISTRIBUTION_VERSION, FUND_VERSION, HIT_VERSION, EXPOSURE_VERSION, FILING_VERSION, TRANSITION_VERSION, PATH_VERSION, FUTURES_VERSION, RANK_VERSION, TREND_VERSION, frozen_stock_rank
+        from workstation_forecasts import REGIME_VERSION, DISTRIBUTION_VERSION, FUND_VERSION, HIT_VERSION, EXPOSURE_VERSION, FILING_VERSION, TRANSITION_VERSION, PATH_VERSION, FUTURES_VERSION, RANK_VERSION, TREND_VERSION, BOOST_VERSION, VOTE_VERSION, frozen_stock_rank
         study = None
         if len(prices)>=200:
             import torch
@@ -128,6 +128,8 @@ def forecast_bars(symbol, holdout=0):
                 "curveDirection":breadth_direction(symbol,status,FUTURES_VERSION),
                 "rankDirection":breadth_direction(symbol,status,RANK_VERSION),
                 "stockRank":frozen_stock_rank(symbol,status),
+                "boostDirection":breadth_direction(symbol,status,BOOST_VERSION),
+                "voteDirection":breadth_direction(symbol,status,VOTE_VERSION),
                 "trendDirection":breadth_direction(symbol,status,TREND_VERSION),
                 "marketGeneratedAt": status["generatedAt"], "device": device.type, "revision": CHRONOS_REVISION}
     estimate = result["horizons"][0]["medianPrice"]
