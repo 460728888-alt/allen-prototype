@@ -110,6 +110,7 @@ async function serve(request, response) {
     const symbol = url.searchParams.get('symbol') ?? '';
     const send = (status, value) => response.writeHead(status, {
       'Content-Type': types['.json'], 'Cache-Control': 'no-store',
+      ...(status === 429 ? {'Retry-After':'3'} : {}),
     }).end(value);
     if (!/^\d{6}\.(SS|SZ)$/.test(symbol)) return send(400, '{"error":"Invalid symbol"}');
     if (forecasting) return send(429, '{"error":"A forecast is already running"}');

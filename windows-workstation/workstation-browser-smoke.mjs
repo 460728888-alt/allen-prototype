@@ -33,12 +33,29 @@ try {
   console.log('A-share universe page and manifest passed.');
 
   await page.goto(origin + '/local-model.html');
-  await page.getByRole('textbox', { name: '股票代码' }).fill('600036.SS');
-  await page.getByRole('button', { name: '运行模型' }).click();
-  await page.waitForFunction(() => document.querySelectorAll('#result li').length === 3, null, { timeout: 60000 });
-  assert.match(await page.locator('#status').innerText(), /600036\.SS.*chronos-bolt-tiny/);
+  const mobile = await browser.newPage({viewport:{width:390,height:844}});
+  mobile.on('pageerror', error => errors.push(error.message));
+  await mobile.goto(origin + '/local-model.html');
+  const busy = [];
+  for (const view of [page,mobile]) view.on('response', r => {
+    if (r.url().includes('/workstation/chronos?') && r.status() === 429) busy.push(r.headers()['retry-after']);
+  });
+  const market = await (await page.request.get(origin + '/data/market.json')).json();
+  const eligible = market.stocks.filter(stock => stock.data?.state === 'ok' && stock.source?.closingCheck?.state === 'match');
+  assert.ok(eligible.length >= 2,'Two checked stocks are required for the concurrency test');
+  const [first,second] = eligible.map(stock => stock.symbol);
+  await page.getByRole('textbox', { name: '股票代码' }).fill(first);
+  await mobile.getByRole('textbox', { name: '股票代码' }).fill(second);
+  await Promise.all([page,mobile].map(view => view.getByRole('button', { name: '运行模型' }).click()));
+  await Promise.all([page,mobile].map(view => view.waitForFunction(() => document.querySelectorAll('#result li').length === 3, null, { timeout: 250000 })));
+  assert.ok(busy.length > 0 && busy.every(seconds => seconds === '3'));
+  for (const [view,symbol] of [[page,first],[mobile,second]]) {
+    const label = await view.locator('#status').innerText();
+    assert.ok(label.startsWith(symbol + ' · '));
+    assert.match(label,/chronos-bolt-tiny/);
+  }
   assert.deepEqual(errors, []);
-  console.log('Chronos page and actual offline inference passed.');
+  console.log('Two simultaneous browser sessions each completed a real offline Chronos forecast after automatic retry.');
 } finally {
   await browser.close();
 }
