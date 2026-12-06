@@ -21,6 +21,30 @@ def forecast_bars(symbol, holdout=0):
     from predictor_service import ForecastRequest, forecast
 
     bars = load_bars(symbol)
+    if not holdout:
+        from datetime import datetime, timedelta, timezone
+
+        with (STOCKS / f"{symbol}.json").open(encoding="utf-8") as stream:
+            stock = json.load(stream)
+        with (STOCKS.parent / "status.json").open(encoding="utf-8") as stream:
+            market = json.load(stream)
+        with (STOCKS.parent / "calendar.json").open(encoding="utf-8") as stream:
+            calendar = json.load(stream)
+        today = datetime.now(timezone(timedelta(hours=8)))
+        date = today.date().isoformat()
+        if not calendar["validFrom"] <= date <= calendar["validThrough"]:
+            raise ValueError("Trading calendar expired")
+        eligible = [d for d in calendar["sessions"] if d < date or
+                    (d == date and (today.hour, today.minute) >= (15, 5))]
+        expected = eligible[-1]
+        quality = stock.get("data", {})
+        if (quality.get("state") != "ok" or quality.get("complete") is not True or
+                stock.get("dataThrough") != expected or market.get("dataThrough") != expected):
+            raise ValueError("Stock data is incomplete or out of date")
+        recent = stock.get("history", [])[-100:]
+        if (len(recent) < 100 or any(not row.get("complete") or row.get("missingSession")
+                                     for row in recent) or not bars or bars[-1]["date"] != expected):
+            raise ValueError("Recent daily history is incomplete")
     training = bars[:-holdout] if holdout else bars
     horizons = [holdout] if holdout else [5, 20, 60]
     result = forecast(ForecastRequest(prices=[row["close"] for row in training], horizons=horizons))
@@ -74,3 +98,4 @@ if __name__ == "__main__":
     else:
         result = forecast_bars("600036.SS", holdout=5) if args.model == "chronos" else lightgbm()
     print(json.dumps(result, indent=2))
+
