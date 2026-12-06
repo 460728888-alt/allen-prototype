@@ -3,19 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>本机 Chronos 研究</title>
+  <title>本机模型研究</title>
   <link rel="stylesheet" href="./personal.css">
 </head>
 <body>
   <main class="shell">
     <a href="./">返回研究台</a>
-    <h1>本机 Chronos 研究</h1>
-    <p>使用本机已保存的日线计算价格中位数和 10%–90% 分位区间。研究结果以显示的数据截止日为准。</p>
+    <h1>本机模型研究</h1>
+    <p>以最近一次已核验的收盘为起点，比较 Chronos 的价格区间与 LightGBM 的五日方向判断。</p>
     <form id="forecast">
       <label>股票代码 <input name="symbol" required pattern="[0-9]{6}\.(SS|SZ)" placeholder="600036.SS"></label>
       <button type="submit">运行模型</button>
     </form>
     <p id="status" role="status"></p>
+    <section id="study" hidden><h2>五个交易日后</h2><p id="chronosStudy"></p><p id="treeStudy"></p>
+      <a href="./local-health.html">查看历史误差与方向命中率</a></section>
+    <h2 id="rawHeading" hidden>Chronos 原始分位预测</h2>
     <ul id="result"></ul>
   </main>
   <script type="module" src="./local-model.js"></script>

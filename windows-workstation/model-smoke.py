@@ -87,11 +87,27 @@ def forecast_bars(symbol, holdout=0):
     if not holdout:
         from predictor_service import pipeline
         device = next(pipeline().model.parameters()).device
+        from workstation_forecasts import CHRONOS_VERSION, chronos_five, lightgbm_five
+        study = None
+        if len(prices)>=200:
+            import torch
+            quantiles,_ = pipeline().predict_quantiles(context=torch.tensor(prices[-200:],dtype=torch.float32),
+                prediction_length=5,quantile_levels=[.1,.5,.9])
+            raw=quantiles[0,4,:].detach().cpu().numpy()
+            if not np.isfinite(raw).all() or not raw[0]<=raw[1]<=raw[2]:
+                raise ValueError("Invalid five-session quantiles")
+            low,mid,high=chronos_five(prices,*map(float,raw))
+            study={"version":CHRONOS_VERSION,"days":5,"q10":round(low,4),"medianPrice":round(mid,4),"q90":round(high,4)}
+        try:
+            median_tree = lightgbm_five(prices,status)
+        except (OSError, ValueError, KeyError, ImportError, RuntimeError):
+            median_tree = None
         for item in result["horizons"]:
             values = [item[k] for k in ("lowPrice", "lowerMiddlePrice", "medianPrice", "upperMiddlePrice", "highPrice")]
             if not all(np.isfinite(values)) or values != sorted(values):
                 raise ValueError("Invalid forecast quantiles")
-        return {**result, "symbol": symbol, "dataThrough": stock["dataThrough"],
+        return {**result, "symbol": symbol, "dataThrough": stock["dataThrough"], "fiveDayStudy":study,
+                "lightgbmFive":median_tree,
                 "marketGeneratedAt": status["generatedAt"], "device": device.type, "revision": CHRONOS_REVISION}
     estimate = result["horizons"][0]["medianPrice"]
     assert np.isfinite(estimate)

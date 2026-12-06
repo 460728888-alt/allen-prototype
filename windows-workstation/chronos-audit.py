@@ -6,6 +6,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from workstation_data import active_site, CHRONOS_REVISION
+from workstation_forecasts import CHRONOS_VERSION, chronos_five
 
 ROOT = Path(__file__).resolve().parent
 os.environ.setdefault("HF_HOME", str(ROOT / "runtime" / "huggingface"))
@@ -95,12 +96,19 @@ def main():
             raise ValueError("Invalid model quantiles")
         last = case["prices"][-1]
         actual = case["actual"]
+        revised_low, revised_mid, revised_high = chronos_five(case["prices"],low,prediction,high)
+        def interval_score(lo,hi):
+            return (hi-lo+10*max(lo-actual,0)+10*max(actual-hi,0))/last*100
         results.append({
             "symbol": case["symbol"], "origin": case["origin"], "outcome": case["outcome"],
             "last_close": last, "actual_close": actual, "predicted_median": float(prediction),
             "q10": low, "q90": high, "covered": low <= actual <= high,
             "model_absolute_error_pct_of_origin": abs(float(prediction) - actual) / last * 100,
             "baseline_absolute_error_pct_of_origin": abs(last - actual) / last * 100,
+            "revised_q10":revised_low,"revised_median":revised_mid,"revised_q90":revised_high,
+            "revised_error":abs(revised_mid-actual)/last*100,"revised_covered":revised_low<=actual<=revised_high,
+            "revised_width":(revised_high-revised_low)/last*100,"raw_width":(high-low)/last*100,
+            "revised_interval_score":interval_score(revised_low,revised_high),"raw_interval_score":interval_score(low,high),
         })
     report = {
         "schema": 1, "created_at": datetime.now(timezone.utc).isoformat(),
@@ -115,6 +123,9 @@ def main():
             "Small selected sample; no fees, slippage, or trading strategy is evaluated.",
         ],
         "sha256": {"calendar": calendar_hash, "status": status_hash, "market": market_hash, "stocks": sources},
+        "method_version":CHRONOS_VERSION,
+        "five_day_research":{k:float(np.mean([r[k] for r in results])) for k in
+            ("revised_error","revised_covered","revised_width","raw_width","revised_interval_score","raw_interval_score")},
         "interval_coverage": sum(row["covered"] for row in results) / len(results),
         "observations": len(results),
         "model_mae_pct_of_origin": float(np.mean([r["model_absolute_error_pct_of_origin"] for r in results])),
@@ -125,9 +136,13 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
     name = datetime.now(timezone.utc).strftime("chronos-%Y%m%dT%H%M%S%fZ.json")
     path = folder / name
-    with path.open("x", encoding="utf8") as stream:
-        json.dump(report, stream, indent=2, allow_nan=False)
-        stream.write(chr(10))
+    temp = path.with_suffix(".tmp")
+    try:
+        with temp.open("x", encoding="utf8") as stream:
+            json.dump(report, stream, indent=2, allow_nan=False)
+        os.replace(temp,path)
+    finally:
+        temp.unlink(missing_ok=True)
     print(json.dumps({"report": str(path), "observations": len(results),
                       "model_mae_pct_of_origin": report["model_mae_pct_of_origin"],
                       "baseline_mae_pct_of_origin": report["baseline_mae_pct_of_origin"]}, indent=2))

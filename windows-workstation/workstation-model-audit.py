@@ -4,15 +4,17 @@ import os
 import subprocess
 
 from workstation_data import PRIVATE, ROOT, active_site
+from workstation_forecasts import CHRONOS_VERSION, LGB_VERSION, fit_path
+from workstation_forward import update_forward
 
 
-def valid_report(folder, pattern, batch):
+def valid_report(folder, pattern, batch, version):
     for file in sorted(folder.glob(pattern), reverse=True):
         try:
             report = json.loads(file.read_bytes())
         except (OSError, ValueError):
             continue
-        return report.get("market_generated_at") == batch
+        return report.get("market_generated_at") == batch and report.get("method_version") == version
     return False
 
 
@@ -25,7 +27,8 @@ def main():
     gpu = ROOT / "runtime/ml-cuda/Scripts/python.exe"
     errors = []
     for model, pattern in (("chronos", "chronos-*Z.json"), ("lightgbm", "lightgbm-*Z.summary.json")):
-        if valid_report(folder, pattern, status["generatedAt"]):
+        version = CHRONOS_VERSION if model == "chronos" else LGB_VERSION
+        if valid_report(folder, pattern, status["generatedAt"], version) and (model!="lightgbm" or fit_path(status["generatedAt"]).is_file()):
             print(model, "current")
             continue
         script = ROOT / (model + "-audit.py")
@@ -39,6 +42,7 @@ def main():
                 continue
         else:
             errors.append(model)
+    update_forward(active_site() / "data")
     if errors:
         raise RuntimeError("Model validation failed: " + ", ".join(errors))
 

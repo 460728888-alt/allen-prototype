@@ -1,0 +1,78 @@
+"""Five-session research forecasts shared by walk-forward audits and local inference."""
+import hashlib
+import json
+import numpy as np
+from workstation_data import PRIVATE
+
+LGB_VERSION = "return-median-direction-v2"
+CHRONOS_VERSION = "five-session-range-v2"
+FEATURES = ("return_1", "return_5", "return_20", "volatility_20", "range_position",
+            "relative_volatility", "mean_distance", "return_10")
+
+
+def price_features(windows):
+    """Each row ends at its forecast origin and contains exactly 21 closes."""
+    prices = np.atleast_2d(np.asarray(windows, dtype=float))
+    if prices.shape[1] != 21:
+        raise ValueError("Expected 21 observed closes")
+    current = prices[:, -1]
+    changes = prices[:, 1:] / prices[:, :-1] - 1
+    vol = changes.std(axis=1)
+    low = prices.min(axis=1)
+    span = prices.max(axis=1) - low
+    location = np.divide(current - low, span, out=np.full(len(prices), 0.5), where=span > 0)
+    return np.column_stack((changes[:, -1], current / prices[:, -6] - 1, current / prices[:, 0] - 1,
+                            vol, location, changes[:, -5:].std(axis=1) / np.maximum(vol, .001),
+                            current / prices.mean(axis=1) - 1, current / prices[:, -11] - 1))
+
+
+def chronos_five(prices, lower, median, upper):
+    """Shrink the five-day median and compare model widths with recent five-day moves."""
+    history = np.asarray(prices[-125:], dtype=float)
+    last = history[-1]
+    returns = history[5:] / history[:-5] - 1
+    q10, middle, q90 = np.quantile(returns, [.1, .5, .9])
+    center = last + .25 * (median - last)
+    lo = center - max(median - lower, last * (middle - q10))
+    hi = center + max(upper - median, last * (q90 - middle))
+    return max(0., float(lo)), float(center), float(hi)
+
+
+def fit_path(batch):
+    key = hashlib.sha256(batch.encode()).hexdigest()
+    return PRIVATE / "model-audits" / f"{LGB_VERSION}-{key}.fit.json"
+
+
+def load_tree_fit(status):
+    import lightgbm as lgb
+    file = fit_path(status["generatedAt"])
+    if not file.exists():
+        return None
+    fit = json.loads(file.read_bytes())
+    if (fit["version"] != LGB_VERSION or fit["market_generated_at"] != status["generatedAt"]
+            or fit["data_through"] != status["dataThrough"] or fit["features"] != list(FEATURES)
+            or fit["latest_label"] > status["dataThrough"]):
+        return None
+    if hashlib.sha256(fit["model"].encode()).hexdigest() != fit["sha256"]:
+        raise ValueError("Invalid LightGBM artifact digest")
+    tree = fit["direction_model"]
+    if hashlib.sha256(tree.encode()).hexdigest() != fit["direction_sha256"]:
+        raise ValueError("Invalid direction model digest")
+    return lgb.Booster(model_str=fit["model"]), lgb.Booster(model_str=tree), fit["weight"]
+
+
+def lightgbm_five(prices, status):
+    fit = load_tree_fit(status)
+    if fit is None:
+        return None
+    model, direction, weight = fit
+    vector = price_features(prices[-21:])
+    value = float(model.predict(vector, num_threads=2)[0]) * weight if weight else 0.
+    score = float(direction.predict(vector,num_threads=2)[0])
+    if not 0 <= score <= 1:
+        raise ValueError("Invalid direction score")
+    if not np.isfinite(value) or value <= -1:
+        raise ValueError("Invalid return forecast")
+    return {"version":LGB_VERSION, "days":5, "medianPrice":round(prices[-1]*(1+value),4),
+            "expectedReturnPct":round(value*100,3), "weight":weight,
+            "direction":"up" if score>.5 else "down" if score<.5 else "flat"}

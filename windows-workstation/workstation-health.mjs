@@ -55,7 +55,7 @@ export function insufficientReasons(stocks) {
 export async function workstationHealth(root, now = new Date()) {
   const data = await activeData(root);
   const privateDir = join(root, 'workstation-private');
-  const [calendar, status, market, news, backup, audit, lightgbmAudit, attempt, proof, sync, renewal, entry, entryBanner] = await Promise.all([
+  const [calendar, status, market, news, backup, audit, lightgbmAudit, attempt, proof, sync, renewal, entry, entryBanner, forward, settled] = await Promise.all([
     readJson(join(data, 'calendar.json')),
     readJson(join(data, 'status.json')),
     readJson(join(data, 'market.json')),
@@ -69,15 +69,22 @@ export async function workstationHealth(root, now = new Date()) {
     readJson(join(privateDir, 'exchange-calendar-status.json')),
     readJson(join(privateDir, 'entry-monitor-status.json')),
     readJson(join(privateDir, 'entry-banner-state.json')),
+    newestFile(join(privateDir,'model-audits'),/^forward-five-v2-\d{4}-\d{2}-\d{2}\.json$/),
+    newestFile(join(privateDir,'model-audits'),/^forward-five-v2-\d{4}-\d{2}-\d{2}\.scored\.json$/),
   ]);
   const expected = calendarExpectation(calendar, now);
   const auditData = audit ? await readJson(audit.path) : null;
   const lightgbmData = lightgbmAudit ? await readJson(lightgbmAudit.path) : null;
+  const frozen=forward?await readJson(forward.path):null;
+  const realized=settled?await readJson(settled.path):null;
   const coverage = status?.coverage || {};
   const disk = await statfs(privateDir);
   const stalled = attempt?.state === 'building' && now.getTime() - Date.parse(attempt.updatedAt) > 20 * 60 * 1000;
   return {
     checkedAt: now.toISOString(),
+    forwardStudy:frozen?{origin:frozen.origin,due:frozen.due,stocks:frozen.stocks,asOf:frozen.asOf,
+      latestScore:realized?{due:realized.due,scored:realized.scored,unscored:realized.unscored,
+        hits:realized.hits,nonflat:realized.nonflat}:null}:null,
     entryMonitor:entry ? {checkedAt:entry.checkedAt,phase:entry.phase,state:entry.state,candidates:entry.candidates,
       quoteFailures:entry.quoteFailures,banner:entryBanner?.banner||null,recent:(entry.recent||[]).map(e=>({firstSeen:e.firstSeen,title:e.title,body:e.body}))} : null,
     freeBytes:disk.bavail * disk.bsize,
@@ -125,6 +132,10 @@ export async function workstationHealth(root, now = new Date()) {
       stocks: lightgbmData.stock_count,
       observations: lightgbmData.test_rows,
       modelError: lightgbmData.model_mae_percentage_points,
+      legacyError:lightgbmData.legacy_mae_percentage_points,
+      directionRows:lightgbmData.direction_rows, directionHits:lightgbmData.direction_hits,
+      oldHits:lightgbmData.legacy_direction_hits, majorityHits:lightgbmData.majority_direction_hits,
+      cashFolds:lightgbmData.folds?.filter(f=>f.weight===0).length, foldCount:lightgbmData.folds?.length,
       baselineError: lightgbmData.zero_return_mae_percentage_points,
     } : null,
     audit: auditData ? {
@@ -135,6 +146,7 @@ export async function workstationHealth(root, now = new Date()) {
       dataThrough: auditData.snapshot_data_through,
       observations: auditData.observations,
       modelError: auditData.model_mae_pct_of_origin,
+      fiveDay:auditData.five_day_research,
       baselineError: auditData.baseline_mae_pct_of_origin,
     } : null,
   };

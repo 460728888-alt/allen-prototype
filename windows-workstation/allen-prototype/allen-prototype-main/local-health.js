@@ -37,6 +37,7 @@ async function update() {
     if (!response.ok) throw new Error('状态接口暂不可用');
     const data = await response.json();
     const m = data.market, c = data.calendar, n = data.news, b = data.backup, a = data.audit, l = data.lightgbmAudit;
+    const forward=data.forwardStudy;
     const calendarRemaining = c.validThrough ? Date.parse(c.validThrough + 'T23:59:59+08:00') - Date.now() : -1;
     const calendarExpiring = calendarRemaining <= 30 * 86400000;
     const backupAge = b.lastModifiedAt ? Date.now() - Date.parse(b.lastModifiedAt) : Infinity;
@@ -102,14 +103,22 @@ async function update() {
       ], !b.verifiedAt || backupAge > 36 * 3600000 || backupAge < -300000 || data.freeBytes < 10 * 1024 ** 3),
       card('Chronos 验证', a ? [
         (a.stocks ? a.stocks + ' 只股票，' : '') + a.observations + ' 条研究样本，数据截止 ' + a.dataThrough,
-        '模型误差 ' + Number(a.modelError).toFixed(2) + '%，基准误差 ' + Number(a.baselineError).toFixed(2) + '%',
-        Number.isFinite(a.intervalCoverage) ? '标称 80% 价格区间的实际覆盖率 ' + (a.intervalCoverage*100).toFixed(1) + '%' : '价格区间覆盖率待验证',
+        '五日价格误差 · 原版 ' + Number(a.modelError).toFixed(2) + '%' +
+          (a.fiveDay?'，新版 '+a.fiveDay.revised_error.toFixed(2)+'%':'')+'，持平基准 '+Number(a.baselineError).toFixed(2)+'%',
+        Number.isFinite(a.intervalCoverage) ? '80% 区间实际覆盖 · 原版 ' + (a.intervalCoverage*100).toFixed(1) + '%'+
+          (a.fiveDay?'，新版 '+(a.fiveDay.revised_covered*100).toFixed(1)+'%':'') : '价格区间覆盖率待验证',
+        ...(a.fiveDay?['平均区间宽度占起点价格 · 原版 '+a.fiveDay.raw_width.toFixed(2)+'%，新版 '+a.fiveDay.revised_width.toFixed(2)+'%']:[]),
         (a.currentBatch ? '当前行情批次' : '历史行情批次') + '，验证时间：' + dateTime(a.createdAt),
         '样本有限，历史时点数据和模型训练截止日期仍需核实。',
       ] : ['尚无验证报告']),
       card('LightGBM 验证', l ? [
         l.stocks + ' 只股票，' + l.observations + ' 条时间外样本',
         '模型误差 ' + Number(l.modelError).toFixed(2) + ' 个百分点，基准误差 ' + Number(l.baselineError).toFixed(2) + ' 个百分点',
+        ...(l.directionRows ? ['五日涨跌方向 · 新版 '+(100*l.directionHits/l.directionRows).toFixed(2)+'%，旧版 '+
+          (100*l.oldHits/l.directionRows).toFixed(2)+'%，训练期多数方向 '+(100*l.majorityHits/l.directionRows).toFixed(2)+'%',
+          '统计 '+l.directionRows.toLocaleString('zh-CN')+' 条非平盘样本。收益点估计在 '+l.cashFolds+'/'+l.foldCount+' 个测试段采用持平预测。'] : []),
+        ...(forward?['前瞻登记 · '+dateTime(forward.asOf)+' 已封存 '+forward.stocks+' 只预测，目标收盘日 '+forward.due,
+          forward.latestScore?'最近到期 '+forward.latestScore.due+'，方向命中 '+forward.latestScore.hits+' / '+forward.latestScore.nonflat+' 条非平盘样本，'+forward.latestScore.unscored+' 只缺少可比收盘。':'尚无到期实测结果。']:[]),
         (l.currentBatch ? '当前行情批次' : '历史行情批次') + '，数据截止：' + l.dataThrough + '，验证时间：' + dateTime(l.createdAt),
         '使用当前股票池及复权数据，尚未构成历史时点交易回测。',
       ] : ['尚无验证报告'], l && l.modelError >= l.baselineError)

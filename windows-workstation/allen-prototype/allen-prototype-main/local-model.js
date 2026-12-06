@@ -11,6 +11,8 @@ form.addEventListener('submit', async event => {
   button.disabled = true;
   field.disabled = true;
   result.replaceChildren();
+  document.querySelector('#study').hidden=true;
+  document.querySelector('#rawHeading').hidden=true;
   status.textContent = '正在本机计算…';
   try {
     const url = './workstation/chronos?symbol=' + encodeURIComponent(symbol);
@@ -29,6 +31,12 @@ form.addEventListener('submit', async event => {
     if (response.status === 422) throw Error('该股票的交易日线未通过完整性或新鲜度检查，已暂停预测。');
     if (!response.ok) throw Error('本机模型暂不可用。');
     const forecast = await response.json();
+    const five=forecast.fiveDayStudy, tree=forecast.lightgbmFive;
+    document.querySelector('#chronosStudy').textContent=five?'Chronos 调整后中位数 '+five.medianPrice+' 元，研究区间 '+five.q10+'–'+five.q90+' 元。':'五日调整版需要连续 200 个交易日。';
+    document.querySelector('#treeStudy').textContent=tree?'LightGBM 方向模型判断'+({up:'上涨',down:'下跌',flat:'持平'}[tree.direction])+
+      (tree.weight===0?'。独立的收益预测采用持平基准。':'。收益模型估计 '+tree.expectedReturnPct+'%。'):'当前行情批次的 LightGBM 模型尚未就绪。';
+    document.querySelector('#study').hidden=false;
+    document.querySelector('#rawHeading').hidden=false;
     status.textContent = forecast.symbol + ' · 数据截止 ' + forecast.dataThrough + ' · ' + forecast.model
       + (forecast.device === 'cuda' ? ' · GPU（CUDA）' : ' · CPU');
     for (const row of forecast.horizons) {

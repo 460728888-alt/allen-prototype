@@ -30,6 +30,8 @@ try {
   await page.waitForURL('**/universe.html');
   assert.match(await page.title(), /星图/);
   assert.equal((await page.request.get(origin + '/data/universe/manifest.json')).ok(), true);
+  await page.waitForFunction(()=>Number(document.querySelector('#universeCanvas')?.dataset.visibleNodes)>0);
+  assert.equal(await page.locator('.breadth-panel .sample-size').count(),1);
   console.log('A-share universe page and manifest passed.');
 
   await page.goto(origin + '/local-model.html');
@@ -53,6 +55,8 @@ try {
     const label = await view.locator('#status').innerText();
     assert.ok(label.startsWith(symbol + ' · '));
     assert.match(label,/chronos-bolt-tiny/);
+    assert.match(await view.locator('#treeStudy').innerText(),/LightGBM 方向模型判断/);
+    assert.equal(await view.locator('#study').isVisible(),true);
   }
   assert.deepEqual(errors, []);
   console.log('Two simultaneous browser sessions each completed a real offline Chronos forecast after automatic retry.');
