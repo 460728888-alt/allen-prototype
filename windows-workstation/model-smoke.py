@@ -16,40 +16,67 @@ def load_bars(symbol):
     return [row for row in data["history"] if row.get("complete") and row["close"] > 0]
 
 
+def validate_forecast_data(stock, status, calendar, now):
+    date = now.date().isoformat()
+    sessions = calendar.get("sessions", [])
+    if not calendar.get("validFrom", "") <= date <= calendar.get("validThrough", ""):
+        raise ValueError("Trading calendar expired")
+    if not sessions or sessions != sorted(set(sessions)):
+        raise ValueError("Trading calendar is invalid")
+    eligible = [day for day in sessions if day < date or
+                (day == date and (now.hour, now.minute) >= (15, 5))]
+    if not eligible:
+        raise ValueError("Trading calendar has no preceding session")
+    expected = eligible[-1]
+    quality = stock.get("data", {})
+    if (status.get("state") not in ("ok", "partial") or
+            quality.get("state") != "ok" or quality.get("complete") is not True or
+            stock.get("dataThrough") != expected or status.get("dataThrough") != expected or
+            not stock.get("generatedAt") or stock.get("generatedAt") != status.get("generatedAt")):
+        raise ValueError("Stock data is incomplete, stale, or from a different batch")
+    history = stock.get("history", [])[-512:]
+    if len(history) < 100:
+        raise ValueError("Not enough daily history")
+    dates = [row.get("date") for row in history]
+    if not all(isinstance(day, str) for day in dates) or dates[-1] != expected:
+        raise ValueError("Daily history dates are invalid")
+    required = [day for day in sessions if dates[0] <= day <= expected]
+    if dates != required:
+        raise ValueError("Daily history has missing, duplicated, or out-of-order sessions")
+    prices = []
+    for row in history:
+        price = row.get("close")
+        if (not row.get("complete") or row.get("missingSession") or
+                isinstance(price, bool) or not isinstance(price, (int, float)) or
+                not np.isfinite(price) or price <= 0):
+            raise ValueError("Daily history contains an invalid bar")
+        prices.append(float(price))
+    return prices
+
+
 def forecast_bars(symbol, holdout=0):
     sys.path.insert(0, str(ROOT / "AllenPt1/AllenPt1-main"))
     from predictor_service import ForecastRequest, forecast
 
-    bars = load_bars(symbol)
-    if not holdout:
+    if holdout:
+        bars = load_bars(symbol)
+        training = bars[:-holdout]
+        prices = [row["close"] for row in training]
+    else:
         from datetime import datetime, timedelta, timezone
 
         with (STOCKS / f"{symbol}.json").open(encoding="utf-8") as stream:
             stock = json.load(stream)
         with (STOCKS.parent / "status.json").open(encoding="utf-8") as stream:
-            market = json.load(stream)
+            status = json.load(stream)
         with (STOCKS.parent / "calendar.json").open(encoding="utf-8") as stream:
             calendar = json.load(stream)
-        today = datetime.now(timezone(timedelta(hours=8)))
-        date = today.date().isoformat()
-        if not calendar["validFrom"] <= date <= calendar["validThrough"]:
-            raise ValueError("Trading calendar expired")
-        eligible = [d for d in calendar["sessions"] if d < date or
-                    (d == date and (today.hour, today.minute) >= (15, 5))]
-        expected = eligible[-1]
-        quality = stock.get("data", {})
-        if (quality.get("state") != "ok" or quality.get("complete") is not True or
-                stock.get("dataThrough") != expected or market.get("dataThrough") != expected):
-            raise ValueError("Stock data is incomplete or out of date")
-        recent = stock.get("history", [])[-100:]
-        if (len(recent) < 100 or any(not row.get("complete") or row.get("missingSession")
-                                     for row in recent) or not bars or bars[-1]["date"] != expected):
-            raise ValueError("Recent daily history is incomplete")
-    training = bars[:-holdout] if holdout else bars
+        prices = validate_forecast_data(
+            stock, status, calendar, datetime.now(timezone(timedelta(hours=8))))
     horizons = [holdout] if holdout else [5, 20, 60]
-    result = forecast(ForecastRequest(prices=[row["close"] for row in training], horizons=horizons))
+    result = forecast(ForecastRequest(prices=prices, horizons=horizons))
     if not holdout:
-        return {**result, "symbol": symbol, "dataThrough": training[-1]["date"]}
+        return {**result, "symbol": symbol, "dataThrough": stock["dataThrough"]}
     estimate = result["horizons"][0]["medianPrice"]
     assert np.isfinite(estimate)
     return {"model": result["model"], "symbol": symbol,
