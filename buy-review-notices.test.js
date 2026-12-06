@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadMarketCalendar } from './lib/market-calendar.js';
 import { buildOpportunityIndex } from './opportunity-index.js';
-import { buildReminderNotices } from './scripts/build-reminder-notices.mjs';
+import { buildReminderNotices, noticeAfterAcquisition } from './scripts/build-reminder-notices.mjs';
 import { markIssuerChecked, setUpConfirmedReminder } from './scripts/buy-reminder-browser-assertions.mjs';
 
 const day = '2026-12-02', now = new Date(day + 'T16:30:00+08:00');
@@ -46,4 +46,27 @@ test('notifications carry no candidate when registry evidence is missing', () =>
   assert.equal(result.state, 'unavailable');
   assert.equal(result.validUntil, null);
   assert.deepEqual(result.ready, []);
+});
+
+test('a failed collector can retain an unexpired Windows notice, with its original evidence times', () => {
+  const original = checkedInputs();
+  const prior = {...buildReminderNotices(original,now), producer:'allen-windows'};
+  const failed = {...original, rawNews:{...original.rawNews, state:'failed', events:[], firstSeenHistory:[],
+    markets:{sse:{state:'failed'},szse:{state:'failed'}}}};
+  const built = buildReminderNotices(failed,now);
+  assert.equal(built.state,'unavailable');
+  assert.equal(prior.ready.length,1);
+  assert.equal(noticeAfterAcquisition(built,prior,failed,now),prior);
+  assert.equal(noticeAfterAcquisition(built,prior,failed,new Date(prior.validUntil)),built);
+  for (const variation of [
+    {...prior,producer:'unknown'}, {...prior, dataThrough:'2026-12-01'}, {...prior, extra:'unexpected'},
+    {...prior, validUntil:'2026-12-06T00:00:00.000Z'},
+    {...prior, ready:[{...prior.ready[0], privateField:'unexpected'}]},
+    {...prior, ready:[{...prior.ready[0], confirmationDate:'2026-11-30'}]},
+    {...prior, ready:[prior.ready[0],prior.ready[0]]},
+  ]) assert.equal(noticeAfterAcquisition(built,variation,failed,now),built);
+  const changed = { ...failed.rawNews,firstSeenHistory:[{symbol,kind:'review'}] };
+  assert.equal(noticeAfterAcquisition(built,prior,{...failed,rawNews:changed},now),built);
+  assert.equal(noticeAfterAcquisition(prior,null,failed,now),prior);
+  assert.equal(noticeAfterAcquisition(built,prior,original,now),built);
 });
