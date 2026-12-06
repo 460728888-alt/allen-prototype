@@ -8,11 +8,11 @@ $logDirectory = Join-Path $state 'logs'
 $null = New-Item -ItemType Directory -Force -Path $logDirectory
 $china = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow, 'China Standard Time')
 $date = $china.ToString('yyyy-MM-dd')
-$log = Join-Path $logDirectory "$date-$Job.log"
+$log = Join-Path $logDirectory "$date-$Job.utf8.log"
 Remove-Item Env:DATABASE_URL,Env:GITHUB_OUTPUT,Env:GITHUB_SHA -ErrorAction SilentlyContinue
 
 function Invoke-Build([string]$Script, [string[]]$Arguments = @()) {
-    & $node "scripts/$Script.mjs" @Arguments >> $log 2>&1
+    & $node "scripts/$Script.mjs" @Arguments 2>&1 | Out-File -LiteralPath $log -Append -Encoding utf8
     if ($LASTEXITCODE) { throw "$Script failed with exit code $LASTEXITCODE. See $log." }
 }
 
@@ -24,8 +24,10 @@ switch ($Job) {
         if (!$calendar -or $date -lt $calendar.validFrom -or $date -gt $calendar.validThrough) {
             throw "Exchange calendar does not cover $date."
         }
-        if ($date -notin $calendar.sessions -or $china.TimeOfDay -lt [TimeSpan]::FromMinutes(905)) { return }
+        $expectation = (& $node --input-type=module -e "import {calendarExpectation} from './lib/data-contract.js'; import {loadMarketCalendar} from './lib/market-calendar.js'; const result=calendarExpectation(loadMarketCalendar()); console.log(JSON.stringify({verified:result.verified, expected:result.expected}))") | ConvertFrom-Json
+        if (!$expectation.verified -or !$expectation.expected) { throw "No verified completed exchange session." }
         $ready = (& $node scripts/market-refresh-readiness.mjs) -replace '^PUBLIC_REFRESH_READINESS=', '' | ConvertFrom-Json
+        if (!$ready -or $ready.expected -ne $expectation.expected) { throw "Market readiness does not match the verified exchange calendar." }
         $failures = @()
         if ($ready.needed) {
             foreach ($script in 'refresh-market','refresh-research','build-opportunities') {
@@ -64,7 +66,7 @@ switch ($Job) {
         if (Test-Path $audits) { $inputs += $audits }
         Compress-Archive -LiteralPath $inputs -DestinationPath $archive
         Get-FileHash -LiteralPath $archive -Algorithm SHA256 | Out-String | Set-Content -LiteralPath "$archive.sha256.txt"
-        Get-Item -LiteralPath $archive | Select-Object Name,Length | Out-String | Add-Content -LiteralPath $log
+        Get-Item -LiteralPath $archive | Select-Object Name,Length | Out-String | Add-Content -LiteralPath $log -Encoding utf8
     }
 }
 } finally {
