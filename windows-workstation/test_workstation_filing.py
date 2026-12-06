@@ -12,6 +12,7 @@ import workstation_filing_history as filings
 from workstation_disclosure_study import probability_offset
 from workstation_crossmarket_study import historical_precision,prospective_cutoff,rolling_period,FILING_METHODS,FIELDS
 from workstation_transition_study import TransitionStudy
+from workstation_forward import settlement_origins
 
 
 class FilingStudyTests(unittest.TestCase):
@@ -64,6 +65,26 @@ class FilingStudyTests(unittest.TestCase):
         sessions=["2026-12-04"]+[str(d) for d in np.busday_offset("2026-12-07",np.arange(48))]
         self.assertEqual(prospective_cutoff(sessions,sessions[34]),sessions[0])
         self.assertEqual(prospective_cutoff(sessions,sessions[35]),sessions[35])
+
+    def test_settlement_requires_all_intervening_exchange_closes(self):
+        dates=["2026-12-04","2026-12-07","2026-12-08","2026-12-09","2026-12-10","2026-12-11"]
+        sym="000001.SZ"
+        stock=dict(symbol=sym,price=11,generatedAt="release",dataThrough=dates[-1],
+                   source={"closingCheck":{"date":dates[-1],"state":"match"}},
+                   data={"state":"ok","dataThrough":dates[-1],"priceBasis":"judgment_day_raw"})
+        market=dict(generatedAt="release",dataThrough=dates[-1],stocks=[stock])
+        with TemporaryDirectory() as folder:
+            data=Path(folder);(data/"stocks").mkdir()
+            (data/"calendar.json").write_text(json.dumps({"sessions":dates}))
+            bars=[dict(date=d,complete=True,close=10 if d==dates[0] else 11) for d in dates]
+            def check(rows):
+                detail=dict(symbol=sym,generatedAt="release",dataThrough=dates[-1],history=rows)
+                (data/"stocks"/(sym+".json")).write_text(json.dumps(detail))
+                return settlement_origins(data,market,dates[0])
+            self.assertEqual(check(bars),{sym:10})
+            self.assertEqual(check(bars[:2]+bars[3:]),{})
+            self.assertEqual(check([*bars[:1],{**bars[1],"missingSession":True},*bars[2:]]),{})
+            self.assertEqual(check([*bars[:-1],{**bars[-1],"close":12}]),{})
 
     def test_paired_uncertainty_rejects_mismatched_dates(self):
         def report(hits):

@@ -228,7 +228,7 @@ class FiveDayResearch(unittest.TestCase):
             market={"generatedAt":"next","dataThrough":sessions[-1],"stocks":[{"symbol":"A","price":11,
                 "generatedAt":"next","dataThrough":sessions[-1],"source":{"closingCheck":{"date":sessions[-1],"state":"match"}},
                 "data":{"state":"ok","priceBasis":"judgment_day_raw","dataThrough":sessions[-1],"historyStart":sessions[0],"corporateActions":[]}}]}
-            score=settle(read(file),market)
+            score=settle(read(file),market,{"A":10.})
             self.assertEqual((score["hits"],score["fixedHits"],score["benchmarkHits"],score["maePp"]),(1,0,0,None))
 
     def test_origin_features_match_live_input_and_do_not_see_later_bars(self):
@@ -256,7 +256,8 @@ class FiveDayResearch(unittest.TestCase):
                 dict(stock,symbol="D",data=quality,source={"closingCheck":{"state":"match","date":"2026-12-10"}}),
                 dict(stock,symbol="E",data=quality,price=float("nan")),
                 dict(stock,symbol="F",data={**quality,"historyStart":"2026-12-09"})]}
-        result=settle(frozen,market)
+        checked={r["symbol"]:10. for r in market["stocks"]}
+        result=settle(frozen,market,checked)
         self.assertEqual((result["hits"],result["nonflat"],result["unscored"]),(1,1,5))
         with self.assertRaises(ValueError):
-            settle(frozen,{**market,"dataThrough":"2026-12-10"})
+            settle(frozen,{**market,"dataThrough":"2026-12-10"},checked)

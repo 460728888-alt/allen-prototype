@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -96,7 +97,35 @@ def freeze(data, status, today, sessions):
             for s,w,v,p in zip(names,windows,values,scores,strict=True)]})
 
 
-def settle(frozen, market):
+def settlement_origins(data,market,origin):
+    sessions=read(data/"calendar.json")["sessions"]
+    i=sessions.index(origin)
+    dates=sessions[i:i+6]
+    if len(dates)!=6 or dates[-1]!=market["dataThrough"]:
+        raise ValueError("Settlement must span five exchange sessions")
+    result={}
+    for stock in market["stocks"]:
+        if not verified_close(stock,market):
+            continue
+        symbol=stock["symbol"]
+        if not re.fullmatch(r"\d{6}\.(SS|SZ)",symbol):
+            raise ValueError("Unexpected settlement symbol")
+        detail=read(data/"stocks"/(symbol+".json"))
+        if (detail.get("symbol")!=symbol or detail.get("generatedAt")!=market["generatedAt"] or
+                detail.get("dataThrough")!=dates[-1]):
+            raise ValueError("Settlement detail batch differs from market")
+        bars=[r for r in detail["history"] if origin<=r["date"]<=dates[-1]]
+        if [r["date"] for r in bars]!=dates:
+            continue
+        if any(not r.get("complete") or r.get("missingSession") or type(r.get("close")) not in (float,int)
+               or not math.isfinite(r["close"]) or r["close"]<=0 for r in bars):
+            continue
+        if abs(bars[-1]["close"]-stock["price"])<=.005:
+            result[symbol]=bars[0]["close"]
+    return result
+
+
+def settle(frozen, market, checked_origins):
     if market["dataThrough"] != frozen["due"]:
         raise ValueError("Mismatched settlement date")
     by_symbol = {r["symbol"]:r for r in market["stocks"]}
@@ -104,6 +133,9 @@ def settle(frozen, market):
     for pred in frozen["predictions"]:
         stock = by_symbol.get(pred["symbol"])
         if not stock or not verified_close(stock, market):
+            continue
+        verified_origin=checked_origins.get(pred["symbol"])
+        if verified_origin is None or abs(pred["close"]-verified_origin)>.005:
             continue
         q = stock["data"]
         if (not isinstance(q.get("historyStart"), str) or q["historyStart"] > frozen["origin"]
@@ -145,10 +177,9 @@ def update_forward(data):
     status = read(data/"status.json")
     today = status["dataThrough"]
     freeze(data,status,today,read(data/"calendar.json")["sessions"])
-    settle_pending(data,today,"five-v2")
-    settle_pending(data,today,DIRECTION_VERSION)
-    for version in TRACKED_STUDIES:
-        settle_pending(data,today,version)
+    spans={}
+    for version in ("five-v2",DIRECTION_VERSION,*TRACKED_STUDIES):
+        settle_pending(data,today,version,spans)
     compare_settled_studies()
     compare_settled_studies(EXPANDED_STUDIES,"paired-expanded-five-")
     compare_settled_studies((CROSS_VERSION,*MACRO_STUDIES),"paired-macro-five-")
@@ -206,7 +237,7 @@ def compare_settled_studies(versions=CROSS_STUDIES, output_prefix="paired-five-"
         create_once(output,result)
 
 
-def settle_pending(data,today,version):
+def settle_pending(data,today,version,spans):
     for file in sorted(FOLDER.glob(f"forward-{version}-????-??-??.json")):
         output = file.with_suffix(".scored.json")
         if output.exists():
@@ -225,5 +256,8 @@ def settle_pending(data,today,version):
                 continue
             market = read(candidate/"market.json")
             if st["generatedAt"] == market["generatedAt"]:
-                create_once(output,settle(frozen,market))
+                key=(candidate,market["generatedAt"],frozen["origin"])
+                if key not in spans:
+                    spans[key]=settlement_origins(candidate,market,frozen["origin"])
+                create_once(output,settle(frozen,market,spans[key]))
                 break
