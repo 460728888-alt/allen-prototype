@@ -87,7 +87,7 @@ def forecast_bars(symbol, holdout=0):
     if not holdout:
         from predictor_service import pipeline
         device = next(pipeline().model.parameters()).device
-        from workstation_forecasts import CHRONOS_VERSION, chronos_five, lightgbm_five
+        from workstation_forecasts import CHRONOS_VERSION, breadth_direction, chronos_five, lightgbm_five
         study = None
         if len(prices)>=200:
             import torch
@@ -107,7 +107,7 @@ def forecast_bars(symbol, holdout=0):
             if not all(np.isfinite(values)) or values != sorted(values):
                 raise ValueError("Invalid forecast quantiles")
         return {**result, "symbol": symbol, "dataThrough": stock["dataThrough"], "fiveDayStudy":study,
-                "lightgbmFive":median_tree,
+                "lightgbmFive":median_tree,"breadthDirection":breadth_direction(symbol,status),
                 "marketGeneratedAt": status["generatedAt"], "device": device.type, "revision": CHRONOS_REVISION}
     estimate = result["horizons"][0]["medianPrice"]
     assert np.isfinite(estimate)

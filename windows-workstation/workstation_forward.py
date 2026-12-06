@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 from workstation_data import PRIVATE, RELEASES
-from workstation_forecasts import LGB_VERSION, load_tree_fit, price_features
+from workstation_forecasts import DIRECTION_VERSION, LGB_VERSION, load_tree_fit, price_features
 
 FOLDER = PRIVATE / "model-audits"
 CHINA = timezone(timedelta(hours=8))
@@ -106,19 +106,44 @@ def settle(frozen, market):
                    or frozen["origin"] < a["date"] <= frozen["due"] for a in q["corporateActions"])):
             continue
         actual = stock["price"]/pred["close"]-1
-        rows.append({"symbol":pred["symbol"],"actual":actual,"return":pred["return"],"direction":pred["direction"]})
+        rows.append({**pred,"actual":actual})
     nonflat = [r for r in rows if r["actual"]!=0]
+    mae = [abs(r["actual"]-r["return"]) for r in rows if "return" in r]
     return {"origin":frozen["origin"],"due":frozen["due"],"modelVersion":frozen["version"],"batch":market["generatedAt"],
         "scored":len(rows),"unscored":len(frozen["predictions"])-len(rows),"nonflat":len(nonflat),
         "hits":sum(int(np.sign(r["actual"])==r["direction"]) for r in nonflat),
-        "maePp":float(np.mean([abs(r["actual"]-r["return"]) for r in rows])*100) if rows else None,"rows":rows}
+        "maePp":float(np.mean(mae)*100) if mae else None,
+        "fixedHits":sum(int(np.sign(r["actual"])==r["fixedDirection"]) for r in nonflat if "fixedDirection" in r),
+        "benchmarkHits":sum(int(np.sign(r["actual"])==frozen["benchmark"]) for r in nonflat) if frozen.get("benchmark") in (-1,1) else None,
+        "rows":rows}
+
+
+def freeze_direction(report, status, sessions, now):
+    today = status["dataThrough"]
+    i = sessions.index(today)
+    if (report["version"]!=DIRECTION_VERSION or report["origin"]!=today or report["batch"]!=status["generatedAt"]
+        or status.get("closingCheck",{}).get("date")!=today or i+5>=len(sessions)):
+        return
+    close = datetime.fromisoformat(today+"T15:05:00+08:00")
+    cutoff = datetime.fromisoformat(sessions[i+1]+"T09:15:00+08:00")
+    if not close<=datetime.fromisoformat(report["created"])<=now<cutoff:
+        return
+    create_once(FOLDER/f"forward-{DIRECTION_VERSION}-{today}.json",
+                {"version":DIRECTION_VERSION,"origin":today,"due":sessions[i+5],"asOf":now.isoformat(),
+                 "marketGeneratedAt":report["batch"],"stocks":len(report["predictions"]),
+                 "benchmark":report["benchmark"],"predictions":report["predictions"]})
 
 
 def update_forward(data):
     status = read(data/"status.json")
     today = status["dataThrough"]
     freeze(data,status,today,read(data/"calendar.json")["sessions"])
-    for file in sorted(FOLDER.glob("forward-five-v2-????-??-??.json")):
+    settle_pending(data,today,"five-v2")
+    settle_pending(data,today,DIRECTION_VERSION)
+
+
+def settle_pending(data,today,version):
+    for file in sorted(FOLDER.glob(f"forward-{version}-????-??-??.json")):
         output = file.with_suffix(".scored.json")
         if output.exists():
             continue

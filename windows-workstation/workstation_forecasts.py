@@ -6,6 +6,7 @@ from workstation_data import PRIVATE
 
 LGB_VERSION = "return-median-direction-v2"
 CHRONOS_VERSION = "five-session-range-v2"
+DIRECTION_VERSION = "breadth-calibrated-v1"
 FEATURES = ("return_1", "return_5", "return_20", "volatility_20", "range_position",
             "relative_volatility", "mean_distance", "return_10")
 
@@ -41,6 +42,25 @@ def chronos_five(prices, lower, median, upper):
 def fit_path(batch):
     key = hashlib.sha256(batch.encode()).hexdigest()
     return PRIVATE / "model-audits" / f"{LGB_VERSION}-{key}.fit.json"
+
+
+def direction_path(batch):
+    key = hashlib.sha256(batch.encode()).hexdigest()
+    return PRIVATE / "model-audits" / f"direction-{DIRECTION_VERSION}-{key}.json"
+
+
+def breadth_direction(symbol, status):
+    try:
+        report = json.loads(direction_path(status["generatedAt"]).read_bytes())
+    except FileNotFoundError:
+        return None
+    if (report["version"]!=DIRECTION_VERSION or report["batch"]!=status["generatedAt"]
+        or report["origin"]!=status["dataThrough"] or report["fitThrough"]>report["origin"]):
+        return None
+    for row in report["predictions"]:
+        if row["symbol"]==symbol and row["direction"] in (-1,1):
+            return "up" if row["direction"]==1 else "down"
+    return None
 
 
 def load_tree_fit(status):

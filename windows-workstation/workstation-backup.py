@@ -1,5 +1,6 @@
 """Create local backups and rehearse a restore in an isolated directory."""
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -15,6 +16,7 @@ from contextlib import closing
 from pathlib import Path
 
 from workstation_data import PRIVATE, ROOT, SITE, active_site
+from workstation_direction_history import CACHE
 
 FOLDER = PRIVATE / "backups"
 LIVE = ("local-news.json", "local-buy-review-notices.json")
@@ -58,10 +60,11 @@ def unpack(archive, destination):
         for item in bundle.infolist():
             parts = item.filename.split("/")
             database = parts in (["database","personal.sqlite3"], ["database","entry-alerts.sqlite3"])
-            if (len(parts) < 2 or (not database and parts[0] not in {"browser-exports", "model-audits", "data"}) or
+            history = re.fullmatch(r"direction-history/20240101-20251110/(\d{6}\.(?:SS|SZ))\.json\.gz",item.filename)
+            if (len(parts) < 2 or (not database and not history and parts[0] not in {"browser-exports", "model-audits", "data"}) or
                     not all(SAFE_PART.fullmatch(p) and not p.endswith((".", " ")) and
                             p.split(".")[0].upper() not in RESERVED_NAMES for p in parts) or
-                    (not database and not parts[-1].endswith(".json")) or
+                    (not database and not history and not parts[-1].endswith(".json")) or
                     item.filename.casefold() in seen):
                 raise ValueError("Unexpected backup entry")
             seen.add(item.filename.casefold())
@@ -71,7 +74,12 @@ def unpack(archive, destination):
             file.parent.mkdir(parents=True, exist_ok=True)
             with bundle.open(item) as source, file.open("xb") as target:
                 shutil.copyfileobj(source, target)
-            if not database:
+            if history:
+                with gzip.open(file,"rt",encoding="utf8") as stream:
+                    item_data=json.load(stream)["chart"]
+                if item_data["meta"]["symbol"]!=history[1] or not item_data["timestamp"]:
+                    raise ValueError("Archived symbol does not match its daily prices")
+            elif not database:
                 json.loads(file.read_bytes())
     alerts = destination / "database/entry-alerts.sqlite3"
     if alerts.is_file():
@@ -182,6 +190,9 @@ def create():
                 file = SITE / "data" / name
                 if file.exists():
                     bundle.writestr("data/" + name, file.read_bytes())
+            for source in sorted(CACHE.glob("*.json.gz")):
+                if re.fullmatch(r"\d{6}\.(SS|SZ)\.json\.gz",source.name):
+                    bundle.write(source,source.relative_to(PRIVATE).as_posix(),compress_type=zipfile.ZIP_STORED)
         digest = sha(temp)
         count = verify(temp, digest)
         with sidecar.open("x", encoding="ascii") as stream:

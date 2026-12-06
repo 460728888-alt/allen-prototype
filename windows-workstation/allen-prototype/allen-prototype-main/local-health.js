@@ -23,6 +23,24 @@ function card(title, lines, attention = false) {
   return section;
 }
 
+function directionCard(study) {
+  const title='五日涨跌方向 · 60% 目标';
+  if(!study) return card(title,['等待当前行情批次完成验证']);
+  const m=study.matched, live=study.live;
+  const pct=(hits,rows)=>rows?(100*hits/rows).toFixed(2)+'%':'待核算';
+  return card(title,[
+    '同一批历史样本命中率 '+pct(m.hits,m.rows)+'，命中 '+m.hits.toLocaleString()+' / '+m.rows.toLocaleString()+' 条非平盘样本',
+    '上一版 '+pct(study.originalHits,m.rows)+'，加入量价与市场宽度 '+pct(m.fixedHits,m.rows)+'，再按已揭晓结果校正 '+pct(m.hits,m.rows),
+    '同期对照 · 上一版训练期多数方向 '+pct(study.originalMajority,m.rows)+'，始终看跌 '+pct(m.rows-m.up,m.rows)+'，始终看涨 '+pct(m.up,m.rows),
+    '实际上涨时判断正确 '+pct(m.upHits,m.up)+'，实际下跌时判断正确 '+pct(m.hits-m.upHits,m.rows-m.up),
+    '预测上涨 '+m.upCalls.toLocaleString()+' 次，其中五日后实际上涨 '+m.upHits.toLocaleString()+' 次（'+pct(m.upHits,m.upCalls)+'）。',
+    ...study.periods.map(p=>p.start+' 至 '+p.end+' · '+pct(p.hits,p.rows)+'，训练期多数方向 '+pct(p.majorityHits,p.rows)),
+    '早期行情覆盖当前股票池 '+study.archived+' / '+study.requested+' 只。历史测试使用当前股票池和复权数据。',
+    ...(study.frozen?['前瞻封存 '+study.frozen.stocks+' 只，目标收盘日 '+study.frozen.due]:[]),
+    live.batches?'前瞻累计 '+live.batches+' 批，方向命中 '+live.hits+' / '+live.rows+' 条非平盘样本（'+pct(live.hits,live.rows)+'），同期多数方向基准 '+pct(live.benchmarkHits,live.rows)+'，缺少可比收盘 '+live.unscored+' 条。':'前瞻验证尚无到期成绩。',
+  ],m.hits/m.rows<.6);
+}
+
 let updating = false;
 let nextUpdate;
 async function update() {
@@ -111,6 +129,7 @@ async function update() {
         (a.currentBatch ? '当前行情批次' : '历史行情批次') + '，验证时间：' + dateTime(a.createdAt),
         '样本有限，历史时点数据和模型训练截止日期仍需核实。',
       ] : ['尚无验证报告']),
+      directionCard(data.directionStudy),
       card('LightGBM 验证', l ? [
         l.stocks + ' 只股票，' + l.observations + ' 条时间外样本',
         '模型误差 ' + Number(l.modelError).toFixed(2) + ' 个百分点，基准误差 ' + Number(l.baselineError).toFixed(2) + ' 个百分点',

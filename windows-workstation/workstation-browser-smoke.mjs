@@ -56,6 +56,7 @@ try {
     assert.ok(label.startsWith(symbol + ' · '));
     assert.match(label,/chronos-bolt-tiny/);
     assert.match(await view.locator('#treeStudy').innerText(),/LightGBM 方向模型判断/);
+    assert.match(await view.locator('#breadthStudy').innerText(),/实验模型判断(上涨|下跌)/);
     assert.equal(await view.locator('#study').isVisible(),true);
   }
   assert.deepEqual(errors, []);

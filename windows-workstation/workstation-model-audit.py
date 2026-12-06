@@ -2,10 +2,12 @@
 import json
 import os
 import subprocess
+from datetime import datetime
 
 from workstation_data import PRIVATE, ROOT, active_site
 from workstation_forecasts import CHRONOS_VERSION, LGB_VERSION, fit_path
-from workstation_forward import update_forward
+from workstation_forward import CHINA, freeze_direction, update_forward
+from workstation_direction_study import run as direction_study
 
 
 def valid_report(folder, pattern, batch, version):
@@ -42,7 +44,11 @@ def main():
                 continue
         else:
             errors.append(model)
-    update_forward(active_site() / "data")
+    data = active_site() / "data"
+    update_forward(data)
+    current = json.loads((data/"status.json").read_bytes())
+    study = direction_study(data)
+    freeze_direction(study,current,json.loads((data/"calendar.json").read_bytes())["sessions"],datetime.now(CHINA))
     if errors:
         raise RuntimeError("Model validation failed: " + ", ".join(errors))
 

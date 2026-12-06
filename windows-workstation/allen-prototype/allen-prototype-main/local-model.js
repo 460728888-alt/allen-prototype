@@ -36,6 +36,9 @@ form.addEventListener('submit', async event => {
     document.querySelector('#treeStudy').textContent=tree?'LightGBM 方向模型判断'+({up:'上涨',down:'下跌',flat:'持平'}[tree.direction])+
       (tree.weight===0?'。独立的收益预测采用持平基准。':'。收益模型估计 '+tree.expectedReturnPct+'%。'):'当前行情批次的 LightGBM 模型尚未就绪。';
     document.querySelector('#study').hidden=false;
+    document.querySelector('#breadthStudy').textContent=forecast.breadthDirection?
+      '量价与市场宽度实验模型判断'+({up:'上涨',down:'下跌'}[forecast.breadthDirection])+'。60% 命中率目标正在验证。':
+      '本批次尚无该股票的量价与市场宽度预测。';
     document.querySelector('#rawHeading').hidden=false;
     status.textContent = forecast.symbol + ' · 数据截止 ' + forecast.dataThrough + ' · ' + forecast.model
       + (forecast.device === 'cuda' ? ' · GPU（CUDA）' : ' · CPU');

@@ -1,5 +1,6 @@
 import { readdir, readFile, stat, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { calendarExpectation } from './allen-prototype/allen-prototype-main/lib/data-contract.js';
 
 export async function activeData(root) {
@@ -52,6 +53,30 @@ export function insufficientReasons(stocks) {
   return Array.from(counts, ([reason,count]) => ({reason,count})).sort((a,b) => b.count - a.count);
 }
 
+async function directionStudy(privateDir, status) {
+  if (!status?.generatedAt) return null;
+  const folder=join(privateDir,'model-audits'), version='breadth-calibrated-v1';
+  const key=createHash('sha256').update(status.generatedAt).digest('hex');
+  const [study,ledger,names]=await Promise.all([
+    readJson(join(folder,'direction-'+version+'-'+key+'.json')),
+    readJson(join(folder,'forward-'+version+'-'+status.dataThrough+'.json')),
+    readdir(folder).catch(()=>[]),
+  ]);
+  if (study?.version!==version || study?.batch!==status.generatedAt || study?.origin!==status.dataThrough) return null;
+  const files=names.filter(n=>/^forward-breadth-calibrated-v1-\d{4}-\d{2}-\d{2}\.scored\.json$/.test(n));
+  const scores=await Promise.all(files.map(n=>readJson(join(folder,n))));
+  const live={batches:0,hits:0,rows:0,unscored:0,benchmarkHits:0};
+  for (const s of scores) {
+    if(s?.modelVersion!==version || !Number.isInteger(s.nonflat) || !Number.isInteger(s.hits)) continue;
+    live.batches++;live.rows+=s.nonflat;live.hits+=s.hits;live.unscored+=s.unscored;live.benchmarkHits+=s.benchmarkHits;
+  }
+  const period=({start,end,hits,rows,majorityHits})=>({start,end,hits,rows,majorityHits});
+  return {matched:study.matched,originalHits:study.v2Hits,originalMajority:study.v2MajorityHits,
+    archived:study.archived,requested:study.requested,periods:[study.winterTest,study.archiveTest].map(period),
+    folds:study.folds.map(period),live,
+    frozen:ledger?.version===version?{stocks:ledger.stocks,asOf:ledger.asOf,due:ledger.due,origin:ledger.origin}:null};
+}
+
 export async function workstationHealth(root, now = new Date()) {
   const data = await activeData(root);
   const privateDir = join(root, 'workstation-private');
@@ -82,6 +107,7 @@ export async function workstationHealth(root, now = new Date()) {
   const stalled = attempt?.state === 'building' && now.getTime() - Date.parse(attempt.updatedAt) > 20 * 60 * 1000;
   return {
     checkedAt: now.toISOString(),
+    directionStudy: await directionStudy(privateDir,status),
     forwardStudy:frozen?{origin:frozen.origin,due:frozen.due,stocks:frozen.stocks,asOf:frozen.asOf,
       latestScore:realized?{due:realized.due,scored:realized.scored,unscored:realized.unscored,
         hits:realized.hits,nonflat:realized.nonflat}:null}:null,

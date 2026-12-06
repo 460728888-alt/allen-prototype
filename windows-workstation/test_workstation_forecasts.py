@@ -1,13 +1,52 @@
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from datetime import datetime
 
 import numpy as np
 from workstation_forecasts import price_features, chronos_five
 from workstation_forward import create_once, read, settle
+from workstation_forecasts import DIRECTION_VERSION
+from workstation_direction_study import one_day, recent_bias
+from workstation_forward import freeze_direction
 
 
 class FiveDayResearch(unittest.TestCase):
+    def test_same_day_features_ignore_future_prices_and_future_availability(self):
+        cube=np.ones((21,3,5))*20
+        cube[-1,:,0]=[21,19,20]
+        future=np.full((5,3),21.)
+        a=one_day(cube,future,np.arange(3),"a","b")
+        future[:,0]=np.nan
+        b=one_day(cube,future,np.arange(3),"a","b")
+        np.testing.assert_equal(a.equity,b.equity)
+        np.testing.assert_equal(a.market,b.market)
+        np.testing.assert_equal(a.indices,b.indices)
+        self.assertTrue(np.isnan(b.outcome[0]))
+        observed=[(f"{i:03d}",float(i)/100) for i in range(40)]
+        self.assertEqual(recent_bias(observed,"035"),recent_bias(observed[:35],"035"))
+
+    def test_new_study_freezes_before_next_open_and_settles_direction_only(self):
+        sessions=["2026-12-04","2026-12-07","2026-12-08","2026-12-09","2026-12-10","2026-12-11"]
+        status={"generatedAt":"batch","dataThrough":sessions[0],"closingCheck":{"date":sessions[0]}}
+        stamp="2026-12-06T18:00:00+08:00"
+        report={"batch":"batch","origin":sessions[0],"version":DIRECTION_VERSION,"benchmark":-1,"created":stamp,
+                "predictions":[{"symbol":"A","close":10,"direction":1,"fixedDirection":-1}]}
+        with TemporaryDirectory() as folder, patch("workstation_forward.FOLDER",Path(folder)):
+            freeze_direction(report,status,sessions,datetime.fromisoformat("2026-12-07T09:15:00+08:00"))
+            self.assertEqual(list(Path(folder).iterdir()),[])
+            freeze_direction(report,status,sessions,datetime.fromisoformat(stamp))
+            file=next(Path(folder).iterdir())
+            before=file.read_bytes()
+            freeze_direction({**report,"predictions":[]},status,sessions,datetime.fromisoformat(stamp))
+            self.assertEqual(file.read_bytes(),before)
+            market={"generatedAt":"next","dataThrough":sessions[-1],"stocks":[{"symbol":"A","price":11,
+                "generatedAt":"next","dataThrough":sessions[-1],"source":{"closingCheck":{"date":sessions[-1],"state":"match"}},
+                "data":{"state":"ok","priceBasis":"judgment_day_raw","dataThrough":sessions[-1],"historyStart":sessions[0],"corporateActions":[]}}]}
+            score=settle(read(file),market)
+            self.assertEqual((score["hits"],score["fixedHits"],score["benchmarkHits"],score["maePp"]),(1,0,0,None))
+
     def test_origin_features_match_live_input_and_do_not_see_later_bars(self):
         prices=np.arange(40.,80.)
         batched=price_features(np.lib.stride_tricks.sliding_window_view(prices,21))
