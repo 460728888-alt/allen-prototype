@@ -31,7 +31,10 @@ let forecasting = false;
 
 async function saveBrowserBackup(request, response, client) {
   const limit = 8 * 1024 * 1024;
-  if (request.headers.origin !== 'http://127.0.0.1:8765'
+  const allowedOrigin = request.headers.host === host + ':' + port
+    ? 'http://127.0.0.1:8765'
+    : privateAccess && 'https://' + privateAccess.host;
+  if (!allowedOrigin || request.headers.origin !== allowedOrigin
       || request.headers['content-type'] !== 'application/json'
       || !/^[0-9a-f-]{36}$/.test(client)) {
     response.writeHead(403).end();
@@ -45,7 +48,13 @@ async function saveBrowserBackup(request, response, client) {
   let payload;
   try {
     const chunks = [];
-    for await (const chunk of request) chunks.push(chunk);
+    let received = 0;
+    for await (const chunk of request) {
+      received += chunk.length;
+      if (received > limit || received > length) throw Error('Backup too large');
+      chunks.push(chunk);
+    }
+    if (received !== length) throw Error('Incomplete backup');
     payload = Buffer.concat(chunks).toString('utf8');
     const validator = createPersonalStore({ storage: { getItem: () => null, setItem() {} } });
     validator.importJSON(payload);
@@ -77,7 +86,6 @@ createServer(async (request, response) => {
   }
   const url = new URL(request.url, 'http://127.0.0.1:8765');
   if (url.pathname === '/workstation/browser-backup' && request.method === 'POST') {
-    if (!localRequest) return response.writeHead(403).end();
     await saveBrowserBackup(request, response, url.searchParams.get('client') ?? '');
     return;
   }
