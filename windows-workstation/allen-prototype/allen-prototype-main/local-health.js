@@ -37,7 +37,7 @@ async function update() {
     const newsAge = n.generatedAt ? Date.now() - Date.parse(n.generatedAt) : Infinity;
     container.replaceChildren(
       card('行情数据', [
-        m.current ? (m.state === 'ok' ? '已更新' : '已更新，部分股票不可判断') : '未更新到预期交易日',
+        m.current ? (m.state === 'ok' ? '已更新' : '已更新，部分股票不可判断') : m.batchConsistent ? '未更新到预期交易日' : '行情批次不可用或不一致',
         '数据截止：' + (m.dataThrough || '不可用') + '，预期：' + (c.expectedThrough || '不可用'),
         '可用 ' + (m.usable ?? '—') + ' / ' + (m.requested ?? '—') + '，数据不足 ' + (m.insufficient ?? '—'),
         '生成时间：' + dateTime(m.generatedAt),
