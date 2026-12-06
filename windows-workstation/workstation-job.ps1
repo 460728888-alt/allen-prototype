@@ -27,7 +27,7 @@ switch ($Job) {
         $expectation = (& $node --input-type=module -e "import {calendarExpectation} from './lib/data-contract.js'; import {loadMarketCalendar} from './lib/market-calendar.js'; const result=calendarExpectation(loadMarketCalendar()); console.log(JSON.stringify({verified:result.verified, expected:result.expected}))") | ConvertFrom-Json
         if (!$expectation.verified -or !$expectation.expected) { throw "No verified completed exchange session." }
         $ready = (& $node scripts/market-refresh-readiness.mjs) -replace '^PUBLIC_REFRESH_READINESS=', '' | ConvertFrom-Json
-        if (!$ready -or $ready.expected -ne $expectation.expected) { throw "Market readiness does not match the verified exchange calendar." }
+        if (!$ready -or ($ready.expected -and $ready.expected -ne $expectation.expected) -or (!$ready.needed -and !$ready.expected)) { throw "Market readiness does not match the verified exchange calendar." }
         $failures = @()
         if ($ready.needed) {
             foreach ($script in 'refresh-market','refresh-research','build-opportunities') {
