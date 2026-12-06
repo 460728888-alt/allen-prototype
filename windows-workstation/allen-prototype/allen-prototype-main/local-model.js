@@ -44,6 +44,8 @@ form.addEventListener('submit', async event => {
       (forecast.marginDirection?'加入两融数据后判断'+({up:'上涨',down:'下跌'}[forecast.marginDirection])+'。':'')+
       (forecast.stockMarginDirection?'再加个股两融后判断'+({up:'上涨',down:'下跌'}[forecast.stockMarginDirection])+'。':'')+
       (forecast.adaptiveDirection?'滚动校准判断'+({up:'上涨',down:'下跌'}[forecast.adaptiveDirection])+'。':'')+
+      [['联动分组',forecast.peerDirection],['指数盘面',forecast.flowDirection],['双周期在线',forecast.onlineDirection],['时序神经网络',forecast.sequenceDirection]]
+        .filter(([,value])=>value).map(([name,value])=>name+'判断'+({up:'上涨',down:'下跌'}[value])+'。').join('')+
       '各模型的历史成绩和前瞻核验可在下方查看。':
       '本批次尚无该股票的跨市场组合预测。';
     document.querySelector('#rawHeading').hidden=false;

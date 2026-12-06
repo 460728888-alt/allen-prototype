@@ -14,9 +14,69 @@ from workstation_market_factors import known_moves, observed_sessions
 from workstation_margin_factors import known_margin
 from workstation_stock_margin import stock_features
 from workstation_crossmarket_study import block_interval, calibrated, calibration_day, fit_outer
+from workstation_peer_features import prepare_peers
+from workstation_online_direction import predict_all
+from workstation_session_factors import asof
 
 
 class FiveDayResearch(unittest.TestCase):
+    def test_new_models_ignore_labels_due_on_or_after_the_prediction_origin(self):
+        from types import SimpleNamespace
+        from copy import deepcopy
+        rng=np.random.default_rng(45)
+        sessions=[(date(2020,1,1)+timedelta(days=i)).isoformat() for i in range(90)]
+        days=[SimpleNamespace(origin=s,due=sessions[i+5] if i+5<len(sessions) else None,indices=np.arange(50),
+               equity=rng.normal(0,.02,(50,18)),outcome=rng.normal(0,.02,50)) for i,s in enumerate(sessions)]
+        features={d.origin:rng.normal(size=5) for d in days}
+        alt=deepcopy(days)
+        target=sessions[68]
+        for d in alt:
+            if d.due is None or d.due>=target:
+                d.outcome[:]=1
+        orig_preds=predict_all(days,features,sessions)
+        alt_preds=predict_all(alt,features,sessions)
+        np.testing.assert_array_equal(orig_preds[target],alt_preds[target])
+        self.assertFalse(np.array_equal(orig_preds[sessions[-1]],alt_preds[sessions[-1]]))
+        prepare_peers(days,deepcopy(features),3,sessions,50)
+        prepare_peers(alt,deepcopy(features),3,sessions,50)
+        np.testing.assert_array_equal(days[68].equity,alt[68].equity)
+        self.assertFalse(np.array_equal(days[-1].equity[:,-1],alt[-1].equity[:,-1]))
+
+    def test_index_session_factors_use_the_last_known_local_session(self):
+        dates=["2020-01-02","2020-01-03"]
+        tape=(dates,np.array([[1.,2.],[3.,4.]]))
+        np.testing.assert_equal(asof(tape,dates[1],False),[1.,2.])
+        np.testing.assert_equal(asof(tape,dates[1],True),[3.,4.])
+        self.assertTrue(np.isnan(asof(tape,"2020-02-03",True)).all())
+
+    def test_temporal_inputs_exclude_future_sessions_and_sequence_weights_use_purged_folds(self):
+        from types import SimpleNamespace
+        from workstation_temporal_direction import SequenceStudy
+        dates=[(date(2019,1,1)+timedelta(days=i)).isoformat() for i in range(450)]
+        rng=np.random.default_rng(66)
+        days=[SimpleNamespace(origin=d,due=dates[i+5] if i+5<len(dates) else None,
+              indices=np.arange(22),equity=rng.uniform(.01,.2,(22,18)),outcome=np.full(22,.01))
+              for i,d in enumerate(dates)]
+        ctx={d.origin:np.array([i*.002,i%7]) for i,d in enumerate(days)}
+        study=SequenceStudy(days,ctx,dates,22)
+        import torch
+        t=study.tensor([study.position[40]],torch.long)
+        s=study.tensor([1],torch.long)
+        a,b=study.inputs(t,s)
+        self.assertEqual(a.shape[1],16)
+        self.assertTrue(torch.equal(a[0,-1],study.stock[t[0],1]))
+        study.stock[study.position[41]:]=4
+        study.market[study.position[41]:]=4
+        self.assertTrue(torch.equal(study.inputs(t,s)[0],a))
+        self.assertTrue(torch.equal(study.inputs(t,s)[1],b))
+        def infer(model,day):
+            self.assertLess(model,day.origin)
+            return np.tile([.4,.5,.6],(len(day.indices),1))
+        with patch.object(study,"fit",side_effect=lambda history:history[-1].due),patch.object(study,"components",side_effect=infer):
+            _,_,blocks,through,_=study.fit_outer(days,dates[440],lambda g,c:np.full(3,1/3))
+        self.assertLess(through,dates[440])
+        self.assertTrue(all(block["trainThrough"]<block["start"] and block["lastOutcome"]<dates[440] for block in blocks))
+
     def test_paired_future_counts_keep_identical_trades_and_exclude_different_prices(self):
         d=dict(origin="2026-12-04",due="2026-12-11",modelVersion="a")
         a=[dict(symbol=s,actual=p,close=10.,direction=1) for s,p in (("A",.2),("B",0.),("C",-.1),("D",.1))]
@@ -59,9 +119,9 @@ class FiveDayResearch(unittest.TestCase):
             observed_sessions({"shanghai":(["2024-01-02"],[]),"shenzhen":([],[])},["2024-01-02"],"2024-01-02")
         from types import SimpleNamespace
         days=[SimpleNamespace(origin=f"{i:04d}",due=f"{i+5:04d}",outcome=np.full(24,.01)) for i in range(450)]
-        def mock_fit(train,x,n):
+        def mock_fit(train,x,n,peer=False):
             return SimpleNamespace(latest=train[-1].due)
-        def mock_predict(model,day):
+        def mock_predict(model,day,peer=False):
             self.assertLess(model.latest,day.origin)
             return np.tile([.45,.49,.5,.55,.6],(24,1))
         with patch("workstation_crossmarket_study.train",side_effect=mock_fit),patch("workstation_crossmarket_study.components",side_effect=mock_predict):

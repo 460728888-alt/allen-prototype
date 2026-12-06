@@ -11,6 +11,11 @@ CROSS_VERSION = "crossmarket-nested-v1"
 MARGIN_VERSION = "crossmarket-margin-v1"
 STOCK_MARGIN_VERSION = "stock-margin-nested-v1"
 ADAPTIVE_VERSION = "crossmarket-adaptive-v1"
+PEER_VERSION = "price-peer-regime-v1"
+FLOW_VERSION = "index-session-pressure-v1"
+ONLINE_VERSION = "online-two-horizon-v1"
+SEQUENCE_VERSION = "temporal-stock-market-v1"
+SEQUENCE_METHODS = ("sequence_market","sequence_relative","sequence_direct","ensemble")
 FEATURES = ("return_1", "return_5", "return_20", "volatility_20", "range_position",
             "relative_volatility", "mean_distance", "return_10")
 

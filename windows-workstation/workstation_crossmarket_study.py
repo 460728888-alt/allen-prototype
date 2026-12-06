@@ -17,13 +17,17 @@ from scipy.special import expit,logit
 from workstation_data import PRIVATE, active_site
 from workstation_direction_history import CACHE, LONG_CACHE, LONG_PERIOD, archive, ensure_history
 from workstation_direction_study import archived_bars, check_matched_rows, local_bars, nonflat, panel
-from workstation_forecasts import ADAPTIVE_VERSION, CROSS_VERSION, MARGIN_VERSION, STOCK_MARGIN_VERSION, direction_path
+from workstation_forecasts import ADAPTIVE_VERSION, CROSS_VERSION, FLOW_VERSION, MARGIN_VERSION, ONLINE_VERSION, PEER_VERSION, SEQUENCE_METHODS, SEQUENCE_VERSION, STOCK_MARGIN_VERSION, direction_path
+from workstation_peer_features import prepare_peers
+from workstation_session_factors import add_session_factors
+import workstation_online_direction as online
 from workstation_forward import CHINA, FOLDER, create_once, read, verified_close
 from workstation_market_factors import FACTORDIR, FACTORS, MAINLAND, known_moves, observed_sessions, snapshot
 from workstation_margin_factors import DIRECTORY as MARGIN_DIR, known_margin, snapshot as margin_snapshot
 from workstation_stock_margin import BASE_END, ROOT as STOCK_MARGIN_DIR, load_panel as stock_margin_panel, stock_features
 
 METHODS = ("domestic_ridge","cross_ridge","market_tree","analogue","stock_tree","ensemble")
+PEER_METHODS = (*METHODS[:-1],"stock_prior","market_prior","ensemble")
 PARAMS = dict(learning_rate=.035,verbosity=-1,num_threads=4,seed=71,
               deterministic=True,force_col_wise=True)
 FIELDS = ("rows","hits","up","upCalls","upHits","majorityHits","brierSum")
@@ -86,7 +90,9 @@ def with_context(equity,ctx):
     return np.column_stack((equity,np.broadcast_to(ctx,(len(equity),len(ctx))))).astype("float32")
 
 
-def train(days,features,n_local):
+def train(days,features,n_local,peer=False):
+    if peer:
+        days=days[-1000:]
     labels=[d.outcome[nonflat(d)]>0 for d in days]
     shares=np.array([y.mean() for y in labels])
     raw=np.stack([features[d.origin] for d in days])
@@ -96,7 +102,7 @@ def train(days,features,n_local):
     ridge_models=(ridge_fit(z[:,:n_local],shares),ridge_fit(z,shares))
     broad=lgb.train({**PARAMS,"objective":"regression","num_leaves":7,"min_data_in_leaf":65},
                     lgb.Dataset(z,label=shares),num_boost_round=110)
-    equity,combined,residual,target=[],[],[],[]
+    equity,combined,residual,target,weights=[],[],[],[],[]
     for j,(d,y) in enumerate(zip(days,labels,strict=True)):
         valid=np.flatnonzero(nonflat(d))
         # Deterministic sampling limits the training cost. Test and live coverage are exhaustive.
@@ -107,16 +113,18 @@ def train(days,features,n_local):
         combined.append(with_context(x,z[j]))
         residual.append(y[sample]-shares[j])
         target.append(y[sample])
+        if peer:
+            weights.extend([2**((j+1-len(days))/252)]*len(sample))
     params={**PARAMS,"num_leaves":15,"min_data_in_leaf":500}
     relative=lgb.train({**params,"objective":"regression"},
-                       lgb.Dataset(np.concatenate(equity),label=np.concatenate(residual)),num_boost_round=120)
+                       lgb.Dataset(np.concatenate(equity),label=np.concatenate(residual),weight=weights or None),num_boost_round=120)
     direct=lgb.train({**params,"objective":"binary"},
-                     lgb.Dataset(np.concatenate(combined),label=np.concatenate(target)),num_boost_round=140)
+                     lgb.Dataset(np.concatenate(combined),label=np.concatenate(target),weight=weights or None),num_boost_round=140)
     majority=1 if sum(int(y.sum()) for y in labels)*2>=sum(map(len,labels)) else -1
     return Training(features,n_local,median,scale,z,shares,ridge_models,broad,relative,direct,majority,days[-1].due)
 
 
-def components(model,day):
+def components(model,day,peer=False):
     z=standardized(model.features[day.origin],model.median,model.scale)
     broad=[model.shares.mean()+(v-center)@coef for v,(center,coef) in
            zip((z[:model.n_local],z),model.ridges,strict=True)]
@@ -128,7 +136,10 @@ def components(model,day):
     relative=model.residual_tree.predict(day.equity,num_threads=2)
     relative-=relative.mean()
     direct=model.stock_tree.predict(with_context(day.equity,z),num_threads=2)
-    return np.clip(np.column_stack([relative+p for p in broad]+[direct]),.01,.99)
+    scores=[relative+p for p in broad]+[direct]
+    if peer:
+        scores.extend([day.equity[:,-2],day.equity[:,-1]+relative])
+    return np.clip(np.column_stack(scores),.01,.99)
 
 
 def inner_weights(gram,cross):
@@ -143,21 +154,22 @@ def inner_weights(gram,cross):
     return fit.x/fit.x.sum()
 
 
-def fit_outer(history, x, n_local, cutoff, seed=None):
+def fit_outer(history, x, n_local, cutoff, seed=None,peer=False):
     available=[d for d in history if d.due and d.due<cutoff and nonflat(d).sum()>=20]
     if len(available)<370:
         raise ValueError("Insufficient matured history for nested validation")
-    gram=np.zeros((5,5)); cross=np.zeros(5)
+    count=len(PEER_METHODS if peer else METHODS)-1
+    gram=np.zeros((count,count)); cross=np.zeros(count)
     inner=[]
     pilot=[]
     for block in (available[-120:-60],available[-60:]):
         past=[d for d in available if d.due<block[0].origin]
-        model=train(past,x,n_local)
+        model=train(past,x,n_local,peer)
         inner.append(dict(trainThrough=model.latest,start=block[0].origin,end=block[-1].origin,
                           lastOutcome=block[-1].due))
         for d in block:
             v=nonflat(d)
-            p=components(model,d)[v]
+            p=components(model,d,peer)[v]
             y=(d.outcome[v]>0).astype(float)
             gram+=p.T@p/len(y)
             cross+=p.T@y/len(y)
@@ -166,7 +178,7 @@ def fit_outer(history, x, n_local, cutoff, seed=None):
     weights=inner_weights(gram/120,cross/120)
     if seed is not None:
         seed.extend(calibration_day(due,p@weights,y) for due,p,y in pilot)
-    return train(available,x,n_local),weights,inner
+    return train(available,x,n_local,peer),weights,inner
 
 
 def calibration_day(due,p,y):
@@ -212,15 +224,27 @@ def pack_mask(size,indices):
     return base64.b64encode(np.packbits(bits,bitorder="little").tobytes()).decode("ascii")
 
 
-def evaluate(history,features,n_local,test,evidence=None,universe_size=0,adaptive=False):
+def evaluate(history,features,n_local,test,evidence=None,universe_size=0,adaptive=False,peer=False,online_predictions=None,sequence=None):
     start=test[0].origin
     seed=[] if adaptive else None
-    model,weights,inner=fit_outer(history,features,n_local,start,seed)
-    daily={name:[] for name in METHODS}
+    if sequence is not None:
+        model,weights,inner,train_through,majority=sequence.fit_outer(history,start,inner_weights)
+        methods=SEQUENCE_METHODS
+        predict=partial(sequence.components,model)
+    elif online_predictions is None:
+        model,weights,inner=fit_outer(history,features,n_local,start,seed,peer)
+        methods=PEER_METHODS if peer else METHODS
+        train_through,majority=model.latest,model.majority
+        predict=partial(components,model,peer=peer)
+    else:
+        weights,inner,train_through,majority=online.outer_weights(history,online_predictions,start,inner_weights)
+        methods=online.NAMES
+        predict=lambda day: online_predictions[day.origin]
+    daily={name:[] for name in methods}
     for d in test:
         valid=nonflat(d)
         y=d.outcome[valid]>0
-        p=components(model,d)[valid]
+        p=predict(d)[valid]
         raw=p@weights
         combination=calibrated(raw,seed,d.origin) if adaptive else raw
         predictions=[*p.T,combination]
@@ -231,10 +255,10 @@ def evaluate(history,features,n_local,test,evidence=None,universe_size=0,adaptiv
             evidence.append(dict(origin=d.origin,due=d.due,eligible=pack_mask(universe_size,indices),
                                  actualUp=pack_mask(universe_size,indices[y]),upCalls={
                                      name:pack_mask(universe_size,indices[pred>=.5])
-                                     for name,pred in zip(METHODS,predictions,strict=True)}))
-        for name,pred in zip(METHODS,predictions,strict=True):
-            daily[name].append(dict(origin=d.origin,**metric(pred,y,model.majority)))
-    result=dict(start=start,end=test[-1].origin,trainThrough=model.latest,inner=inner,
+                                     for name,pred in zip(methods,predictions,strict=True)}))
+        for name,pred in zip(methods,predictions,strict=True):
+            daily[name].append(dict(origin=d.origin,**metric(pred,y,majority)))
+    result=dict(start=start,end=test[-1].origin,trainThrough=train_through,inner=inner,
                 weights=weights.tolist(),methods={k:total(v) for k,v in daily.items()},days=daily["ensemble"])
     print(start,result["end"],"complete",flush=True)
     return result
@@ -302,7 +326,8 @@ def verify_calls(report):
             raise ValueError("Duplicate stock in reference")
         indices[i]=p["actual_return"]>0
     keys=("rows","hits","up","upCalls","upHits")
-    counts={name:dict.fromkeys(keys,0) for name in METHODS}
+    methods={ONLINE_VERSION:online.NAMES,PEER_VERSION:PEER_METHODS,SEQUENCE_VERSION:SEQUENCE_METHODS}.get(report["version"],METHODS)
+    counts={name:dict.fromkeys(keys,0) for name in methods}
     def bits(value):
         raw=np.frombuffer(base64.b64decode(value,validate=True),dtype=np.uint8)
         mask=np.unpackbits(raw,bitorder="little")
@@ -314,16 +339,43 @@ def verify_calls(report):
         reference=truth.pop((d["origin"],d["due"]))
         if {int(i):bool(up[i]) for i in np.flatnonzero(eligible)}!=reference or (up&~eligible).any():
             raise ValueError("Individual labels disagree with previous evaluation")
-        for name in METHODS:
+        for name in methods:
             forecast=bits(d["upCalls"][name])
             if (forecast&~eligible).any():
                 raise ValueError("Unscored stock incorrectly counted")
             values=(eligible.sum(),((forecast==up)&eligible).sum(),up.sum(),forecast.sum(),(up&forecast).sum())
             for k,v in zip(keys,values,strict=True):
                 counts[name][k]+=int(v)
-    if truth or any(counts[n][k]!=report["methods"][n][k] for n in METHODS for k in keys):
+    if truth or any(counts[n][k]!=report["methods"][n][k] for n in methods for k in keys):
         raise ValueError("Recount differs from reported results")
     return counts["ensemble"]["rows"]
+
+
+def paired_replay(reference, candidate):
+    def tape(report):
+        return read(direction_path(report["batch"],report["version"]).with_suffix(".calls.json"))
+    base,other=tape(reference),tape(candidate)
+    if (base["batch"],base["symbols"],base["reference"])!=(other["batch"],other["symbols"],other["reference"]):
+        raise ValueError("Different cohorts in paired comparison")
+    gains=losses=0
+    dates=[]
+    def bits(s):
+        return int.from_bytes(base64.b64decode(s,validate=True),"little")
+    for a,b in zip(base["days"],other["days"],strict=True):
+        if any(a[k]!=b[k] for k in ("origin","due","eligible","actualUp")):
+            raise ValueError("Different labels or dates in paired comparison")
+        use,truth=bits(a["eligible"]),bits(a["actualUp"])
+        old=use & ~(bits(a["upCalls"]["ensemble"]) ^ truth)
+        new=use & ~(bits(b["upCalls"]["ensemble"]) ^ truth)
+        gain=(new & ~old).bit_count()
+        loss=(old & ~new).bit_count()
+        gains+=gain
+        losses+=loss
+        dates.append(dict(hits=gain-loss,rows=use.bit_count()))
+    net=candidate["methods"]["ensemble"]["hits"]-reference["methods"]["ensemble"]["hits"]
+    if gains-losses!=net:
+        raise ValueError("Paired difference disagrees with aggregate")
+    return dict(gained=gains,lost=losses,net=net,deltaInterval=block_interval(dates))
 
 
 def run(data, version=CROSS_VERSION):
@@ -331,11 +383,16 @@ def run(data, version=CROSS_VERSION):
     today=status["dataThrough"]; batch=status["generatedAt"]
     if market["dataThrough"]!=today or market["generatedAt"]!=batch:
         raise ValueError("Market release mismatch")
-    if version not in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION):
+    if version not in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION):
         raise ValueError("Unknown cross-market experiment")
     with_margin=version in (MARGIN_VERSION,STOCK_MARGIN_VERSION)
     with_stock_margin=version==STOCK_MARGIN_VERSION
     adaptive=version==ADAPTIVE_VERSION
+    peer=version==PEER_VERSION
+    flow=version==FLOW_VERSION
+    prequential=version==ONLINE_VERSION
+    temporal=version==SEQUENCE_VERSION
+    names={ONLINE_VERSION:online.NAMES,PEER_VERSION:PEER_METHODS,SEQUENCE_VERSION:SEQUENCE_METHODS}.get(version,METHODS)
     output=direction_path(batch,version)
     calls_file=output.with_suffix(".calls.json")
     existing=read(output) if output.is_file() else None
@@ -345,7 +402,24 @@ def run(data, version=CROSS_VERSION):
     if prior["origin"]!=today or prior["batch"]!=batch:
         raise ValueError("Missing original study for matched comparison")
     symbols=sorted({r["symbol"] for r in market["stocks"] if r["data"]["state"]=="ok"})
-    archived=ensure_history(symbols,LONG_CACHE,LONG_PERIOD)
+    if peer or flow or prequential or temporal:
+        base_report=read(direction_path(batch,CROSS_VERSION))
+        source_receipt(base_report,data)
+        receipt=read(direction_path(batch,CROSS_VERSION).with_suffix(".sources.json"))
+        for file,digest in ([(data/(k+".json"),h) for k,h in receipt["local"].items()] +
+                            [(PRIVATE/k,h) for k,h in receipt["archives"].items()]):
+            with file.open("rb") as stream:
+                if hashlib.file_digest(stream,"sha256").hexdigest()!=digest:
+                    raise ValueError("Pinned source differs: "+file.name)
+        expected={archive(s,folder).relative_to(PRIVATE).as_posix() for s in symbols for folder in (LONG_CACHE,CACHE)
+                  if archive(s,folder).is_file()}
+        allowed={k for k in receipt["archives"] if k.startswith((LONG_CACHE.relative_to(PRIVATE).as_posix()+"/",
+                                                                 CACHE.relative_to(PRIVATE).as_posix()+"/"))}
+        if expected!=allowed:
+            raise ValueError("Stock archive membership differs from reference")
+        archived=base_report["archived"]
+    else:
+        archived=ensure_history(symbols,LONG_CACHE,LONG_PERIOD)
     factors={n:snapshot(n,today) for n in FACTORS}
     calendar=read(data/"calendar.json")["sessions"]
     long_dates,single=observed_sessions(factors,calendar,today)
@@ -358,6 +432,21 @@ def run(data, version=CROSS_VERSION):
     if [d.origin for d in days]!=sorted({d.origin for d in days}) or days[-1].origin!=today:
         raise ValueError("Invalid chronology")
     features,n_local=context(days,factors)
+    if peer:
+        sessions=long_dates+[s for s in calendar if long_dates[-1]<s<=today]
+        n_local=prepare_peers(days,features,n_local,sessions,len(symbols))
+    if flow:
+        n_local=add_session_factors(days,features,n_local,today)
+    online_predictions=None
+    if prequential:
+        sessions=long_dates+[s for s in calendar if long_dates[-1]<s<=today]
+        online_predictions=online.predict_all(days,features,sessions)
+    sequence=None
+    if temporal:
+        from workstation_temporal_direction import SequenceStudy
+        sessions=long_dates+[s for s in calendar if long_dates[-1]<s<=today]
+        sequence=SequenceStudy(days,features,sessions,len(symbols))
+        print("Sequence backend:",sequence.device_name,flush=True)
     if with_margin:
         margin=margin_snapshot(today)
         trading=long_dates+[s for s in calendar if s>long_dates[-1] and s<=today]
@@ -381,19 +470,24 @@ def run(data, version=CROSS_VERSION):
         periods.extend([("2017-01-01","2017-12-31",long),("2018-01-01","2018-12-31",long)])
     if adaptive:
         periods.extend([("2015-01-01","2015-12-31",long),("2016-01-01","2016-12-31",long)])
+    if peer or flow or prequential or temporal:
+        periods.extend([(f"{y}-01-01",f"{y}-12-31",long) for y in (2014,2015,2016,2017,2018,2020,2021,2023)])
+    if temporal:
+        periods.append(("2024-07-01","2024-12-31",old))
     if existing is None:
         for start,end,source in sorted(periods,key=lambda t:t[0]):
-            holdouts.append(evaluate(days,features,n_local,[d for d in source if start<=d.origin<=end and d.due],adaptive=adaptive))
+            holdouts.append(evaluate(days,features,n_local,[d for d in source if start<=d.origin<=end and d.due],
+                                     adaptive=adaptive,peer=peer,online_predictions=online_predictions,sequence=sequence))
     evidence=[]
     folds=[evaluate(days,features,n_local,[d for d in local if f["test_from"]<=d.origin<=f["test_through"]],
-                    evidence,len(symbols),adaptive)
+                    evidence,len(symbols),adaptive,peer,online_predictions,sequence)
            for f in references["folds"]]
     check_matched_rows(FOLDER/prior["reference"].replace(".summary.json",".json"),folds,local,symbols)
-    methods={name:total([f["methods"][name] for f in folds]) for name in METHODS}
+    methods={name:total([f["methods"][name] for f in folds]) for name in names}
     if methods["ensemble"]["rows"]!=prior["matched"]["rows"]:
         raise ValueError("Original denominator differs")
     if existing:
-        for name in METHODS:
+        for name in names:
             for key in ("rows","hits","upCalls","upHits"):
                 if methods[name][key]!=existing["methods"][name][key]:
                     raise ValueError("Independent replay differs from original run")
@@ -402,9 +496,17 @@ def run(data, version=CROSS_VERSION):
     if existing:
         return existing
     seed=[] if adaptive else None
-    model,weights,inner=fit_outer(days,features,n_local,today,seed)
     latest=days[-1]
-    scores=components(model,latest)@weights
+    if temporal:
+        model,weights,inner,train_through,majority=sequence.fit_outer(days,today,inner_weights)
+        scores=sequence.components(model,latest)@weights
+    elif prequential:
+        weights,inner,train_through,majority=online.outer_weights(days,online_predictions,today,inner_weights)
+        scores=online_predictions[today]@weights
+    else:
+        model,weights,inner=fit_outer(days,features,n_local,today,seed,peer)
+        scores=components(model,latest,peer)@weights
+        train_through,majority=model.latest,model.majority
     if adaptive:
         scores=calibrated(scores,seed,today)
     checked={s["symbol"]:s["price"] for s in market["stocks"] if verified_close(s,market)}
@@ -414,13 +516,15 @@ def run(data, version=CROSS_VERSION):
     if not predictions:
         raise ValueError("No verified prospective origins")
     created=datetime.now(CHINA).isoformat()
-    document=dict(version=version,batch=batch,origin=today,created=created,fitThrough=model.latest,
-                  benchmark=model.majority,predictions=predictions,archived=archived,requested=len(symbols),
+    document=dict(version=version,batch=batch,origin=today,created=created,fitThrough=train_through,
+                  benchmark=majority,predictions=predictions,archived=archived,requested=len(symbols),
                   oneSidedIndexDates=single,historyFrom=days[0].origin,historyDates=len(days),folds=folds,
                   holdouts=holdouts,methods=methods,priorHits=prior["matched"]["hits"],weights=weights.tolist(),
                   inner=inner,interval=block_interval([r for f in folds for r in f["days"]]),
                   sourceEnds={name:series[0][(bisect_right if name in MAINLAND else bisect_left)(series[0],today)-1]
                               for name,series in factors.items()})
+    if temporal:
+        document["device"]=sequence.device_name
     if with_margin:
         document["sourceEnds"]["margin"]=margin[0][bisect_right(margin[0],trading[-3])-1]
     if with_stock_margin:
@@ -433,7 +537,7 @@ def run(data, version=CROSS_VERSION):
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     group=parser.add_mutually_exclusive_group()
-    for flag,model_version in (("--margin",MARGIN_VERSION),("--stock-margin",STOCK_MARGIN_VERSION),("--adaptive",ADAPTIVE_VERSION)):
+    for flag,model_version in (("--margin",MARGIN_VERSION),("--stock-margin",STOCK_MARGIN_VERSION),("--adaptive",ADAPTIVE_VERSION),("--peer",PEER_VERSION),("--session-flow",FLOW_VERSION),("--online",ONLINE_VERSION),("--sequence",SEQUENCE_VERSION)):
         group.add_argument(flag,dest="version",action="store_const",const=model_version)
     parser.set_defaults(version=CROSS_VERSION)
     parser.add_argument("--verify-calls",action="store_true")
@@ -441,8 +545,10 @@ if __name__=="__main__":
     data=active_site()/"data"
     if args.verify_calls:
         batch=read(data/"status.json")["generatedAt"]
-        for version in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION):
-            print(version,verify_calls(read(direction_path(batch,version))),"matched")
+        reference=read(direction_path(batch,CROSS_VERSION))
+        for version in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION):
+            report=read(direction_path(batch,version))
+            print(version,verify_calls(report),"matched",paired_replay(reference,report))
         raise SystemExit(0)
     result=run(data,args.version)
     print(json.dumps(result["methods"]))

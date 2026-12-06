@@ -60,6 +60,9 @@ try {
     assert.match(await view.locator('#crossStudy').innerText(),/跨市场组合实验判断(上涨|下跌)/);
     assert.match(await view.locator('#crossStudy').innerText(),/再加个股两融后判断(上涨|下跌)/);
     assert.match(await view.locator('#crossStudy').innerText(),/滚动校准判断(上涨|下跌)/);
+    for (const label of ['联动分组','指数盘面','双周期在线','时序神经网络']) {
+      assert.match(await view.locator('#crossStudy').innerText(),new RegExp(label+'判断(上涨|下跌)'));
+    }
     assert.equal(await view.locator('#study').isVisible(),true);
   }
   assert.deepEqual(errors, []);

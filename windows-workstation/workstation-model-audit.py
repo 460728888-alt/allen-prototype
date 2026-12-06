@@ -4,11 +4,12 @@ import os
 import subprocess
 from datetime import datetime
 
+os.environ.setdefault("OPENBLAS_NUM_THREADS","1")
 from workstation_data import PRIVATE, ROOT, active_site
-from workstation_forecasts import ADAPTIVE_VERSION, CHRONOS_VERSION, CROSS_VERSION, LGB_VERSION, MARGIN_VERSION, STOCK_MARGIN_VERSION, fit_path
-from workstation_forward import CHINA, freeze_direction, update_forward
+from workstation_forecasts import CHRONOS_VERSION, LGB_VERSION, SEQUENCE_VERSION, direction_path, fit_path
+from workstation_forward import CHINA, EXPANDED_STUDIES, freeze_direction, update_forward
 from workstation_direction_study import run as direction_study
-from workstation_crossmarket_study import run as crossmarket_study, source_receipt
+from workstation_crossmarket_study import run as crossmarket_study, source_receipt, verify_calls
 
 
 def valid_report(folder, pattern, batch, version):
@@ -51,12 +52,17 @@ def main():
     study = direction_study(data)
     sessions=json.loads((data/"calendar.json").read_bytes())["sessions"]
     freeze_direction(study,current,sessions,datetime.now(CHINA))
-    for version in (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION):
+    for version in EXPANDED_STUDIES:
         try:
+            if version==SEQUENCE_VERSION and gpu.is_file() and not direction_path(current["generatedAt"],version).is_file():
+                subprocess.run([gpu,ROOT/"workstation_crossmarket_study.py","--sequence"],
+                               check=True,timeout=3600,env=dict(os.environ,PYTHONIOENCODING="utf-8"))
             report=crossmarket_study(data,version)
-            freeze_direction(report,current,sessions,datetime.now(CHINA))
+            if not (folder/f"forward-{version}-{current['dataThrough']}.json").is_file():
+                verify_calls(report)
+                freeze_direction(report,current,sessions,datetime.now(CHINA))
             source_receipt(report,data)
-        except (OSError,ValueError,RuntimeError) as exc:
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
             print(version,"failed:",exc,flush=True)
             errors.append(version)
     if errors:

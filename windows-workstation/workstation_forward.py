@@ -7,11 +7,12 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 from workstation_data import PRIVATE, RELEASES
-from workstation_forecasts import ADAPTIVE_VERSION, CROSS_VERSION, DIRECTION_VERSION, LGB_VERSION, MARGIN_VERSION, STOCK_MARGIN_VERSION, load_tree_fit, price_features
+from workstation_forecasts import ADAPTIVE_VERSION, CROSS_VERSION, DIRECTION_VERSION, FLOW_VERSION, LGB_VERSION, MARGIN_VERSION, ONLINE_VERSION, PEER_VERSION, SEQUENCE_VERSION, STOCK_MARGIN_VERSION, load_tree_fit, price_features
 
 FOLDER = PRIVATE / "model-audits"
 CHINA = timezone(timedelta(hours=8))
 CROSS_STUDIES = (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION)
+EXPANDED_STUDIES = (*CROSS_STUDIES,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION)
 
 
 def read(path):
@@ -123,7 +124,7 @@ def freeze_direction(report, status, sessions, now):
     today = status["dataThrough"]
     i = sessions.index(today)
     version=report["version"]
-    if (version not in (DIRECTION_VERSION,CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION) or report["origin"]!=today or report["batch"]!=status["generatedAt"]
+    if (version not in (DIRECTION_VERSION,*EXPANDED_STUDIES) or report["origin"]!=today or report["batch"]!=status["generatedAt"]
         or status.get("closingCheck",{}).get("date")!=today or i+5>=len(sessions)):
         return
     close = datetime.fromisoformat(today+"T15:05:00+08:00")
@@ -142,9 +143,10 @@ def update_forward(data):
     freeze(data,status,today,read(data/"calendar.json")["sessions"])
     settle_pending(data,today,"five-v2")
     settle_pending(data,today,DIRECTION_VERSION)
-    for version in CROSS_STUDIES:
+    for version in EXPANDED_STUDIES:
         settle_pending(data,today,version)
     compare_settled_studies()
+    compare_settled_studies(EXPANDED_STUDIES,"paired-expanded-five-")
 
 
 def paired_counts(reports):
@@ -177,20 +179,20 @@ def paired_counts(reports):
     return dict(origin=origin,due=due,rows=n,up=up,flat=flat,priceMismatches=diff,methods=methods)
 
 
-def compare_settled_studies():
-    prefix="forward-"+CROSS_STUDIES[0]+"-"
+def compare_settled_studies(versions=CROSS_STUDIES, output_prefix="paired-five-"):
+    prefix="forward-"+versions[0]+"-"
     for first in FOLDER.glob(prefix+"????-??-??.scored.json"):
         origin=first.name[len(prefix):len(prefix)+10]
-        output=FOLDER/("paired-five-"+origin+".json")
-        files=[FOLDER/f"forward-{v}-{origin}.scored.json" for v in CROSS_STUDIES]
+        output=FOLDER/(output_prefix+origin+".json")
+        files=[FOLDER/f"forward-{v}-{origin}.scored.json" for v in versions]
         if output.exists() or not all(p.is_file() for p in files):
             continue
         reports=[read(path) for path in files]
-        if [r["modelVersion"] for r in reports]!=list(CROSS_STUDIES):
+        if [r["modelVersion"] for r in reports]!=list(versions):
             raise ValueError("Unexpected study in forward comparison")
         result=paired_counts(reports)
         names=set()
-        for version in CROSS_STUDIES:
+        for version in versions:
             ledger=read(FOLDER/f"forward-{version}-{origin}.json")
             names.update(r["symbol"] for r in ledger["predictions"])
         result["unpaired"]=len(names)-result["rows"]-result["flat"]
