@@ -42,6 +42,16 @@ export function marketBatchMatches(status, market) {
     typeof status.dataThrough === 'string' && status.dataThrough === market.dataThrough;
 }
 
+export function insufficientReasons(stocks) {
+  const counts = new Map();
+  for (const stock of stocks || []) {
+    if (stock.data?.state !== 'insufficient') continue;
+    const reasons = Array.isArray(stock.data.reasons) ? stock.data.reasons.filter(r => typeof r === 'string' && r.trim()) : [];
+    for (const reason of new Set(reasons.length ? reasons : ['原因待核查'])) counts.set(reason,(counts.get(reason) || 0) + 1);
+  }
+  return Array.from(counts, ([reason,count]) => ({reason,count})).sort((a,b) => b.count - a.count);
+}
+
 export async function workstationHealth(root, now = new Date()) {
   const data = await activeData(root);
   const privateDir = join(root, 'workstation-private');
@@ -66,7 +76,14 @@ export async function workstationHealth(root, now = new Date()) {
   return {
     checkedAt: now.toISOString(),
     freeBytes:disk.bavail * disk.bsize,
-    publicReminders: sync ? {state:sync.state, checkedAt:sync.checkedAt, validUntil:sync.validUntil} : null,
+    publicReminders: {
+      state:sync?.state === 'match' && (!expected.verified || sync.expectedThrough !== expected.expected)
+        ? 'calendar_unavailable' : sync?.state ?? null,
+      checkedAt:sync?.checkedAt ?? null, validUntil:sync?.validUntil ?? null,
+      publicProducer:sync?.publicProducer ?? null, publicAsOf:sync?.publicAsOf ?? null,
+      publicValidUntil:sync?.publicValidUntil ?? null, publicReadyCount:sync?.publicReadyCount ?? null,
+      publisherConfigured:await stat(join(privateDir,'reminder-publisher.dpapi')).then(f => f.isFile(),() => false),
+    },
     calendar: {
       verified: expected.verified === true,
       expectedThrough: expected.expected || null,
@@ -83,6 +100,7 @@ export async function workstationHealth(root, now = new Date()) {
       requested: Number.isFinite(coverage.requested) ? coverage.requested : null,
       usable: Number.isFinite(coverage.usable) ? coverage.usable : null,
       insufficient: Number.isFinite(coverage.insufficient) ? coverage.insufficient : null,
+      insufficientReasons:marketBatchMatches(status,market) ? insufficientReasons(market.stocks) : [],
       closingCheck: status?.closingCheck || null,
       lastBuild: attempt ? {state:stalled ? 'stalled' : attempt.state, step:attempt.step, expected:attempt.expected} : null,
     },

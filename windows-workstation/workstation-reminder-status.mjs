@@ -17,14 +17,16 @@ export function verifiedReminders(feed, now = Date.now()) {
       !Number.isFinite(news) || news > asOf || !Number.isFinite(expires) || expires <= now ||
       expires <= news || expires > news + NEWS_FRESHNESS_MS ||
       !Array.isArray(feed.ready) || feed.ready.length > 1200) return null;
-  const rows = [];
+  const rows = [], symbols = new Set();
   for (const row of feed.ready) {
     if (!/^(?:6\d{5}\.SS|[03]\d{5}\.SZ)$/.test(row?.symbol) ||
+        symbols.has(row.symbol) || row.confirmationDate !== feed.dataThrough || row.triggerDate >= row.confirmationDate ||
+        row.breakout <= row.invalidation ||
         ![row.triggerDate, row.confirmationDate].every(d => /^\d{4}-\d{2}-\d{2}$/.test(d)) ||
         ![row.breakout, row.invalidation].every(n => Number.isFinite(n) && n > 0)) return null;
+    symbols.add(row.symbol);
     rows.push(JSON.stringify([row.symbol,row.triggerDate,row.confirmationDate,row.breakout,row.invalidation]));
   }
-  if (new Set(rows).size !== rows.length) return null;
   return {through:feed.dataThrough, rows:rows.sort(), expires};
 }
 
@@ -47,7 +49,7 @@ async function publicPayload() {
     if (stock?.source?.closingCheck?.state !== 'match') throw Error('Unverified public reminder');
     return {id:symbol + '@' + triggerDate, symbol, name:stock.name, triggerDate, confirmationDate, breakout, invalidation};
   });
-  return {schema:1,version:'buy-review-notices-1',asOf:result.asOf,state:'checked',
+  return {schema:1,version:'buy-review-notices-1',producer:'allen-windows',asOf:result.asOf,state:'checked',
     marketGeneratedAt:market.generatedAt,scoreGeneratedAt:opportunities.generatedAt,dataThrough:market.dataThrough,
     newsCheckedAt:result.newsCheckedAt,validUntil:result.validUntil,ready};
 }
@@ -75,20 +77,31 @@ async function publish() {
   console.log('Current public reminder published');
 }
 
+export function compareReminderFeeds(publicFeed, localFeed, expected, now = Date.now()) {
+  const published = verifiedReminders(publicFeed,now), local = verifiedReminders(localFeed,now);
+  const current = published && published.through === expected;
+  const state = !publicFeed ? 'read_failed' : !expected ? 'calendar_unavailable' : !current ? 'public_unavailable'
+    : local?.through !== expected ? 'local_unavailable' : JSON.stringify(published.rows) === JSON.stringify(local.rows) ? 'match' : 'different';
+  const isNotice = publicFeed?.schema === 1 && publicFeed.version === 'buy-review-notices-1';
+  const iso = date => typeof date === 'string' && Number.isFinite(Date.parse(date)) ? new Date(date).toISOString() : null;
+  return {state,checkedAt:new Date(now).toISOString(), validUntil:state === 'match' ? new Date(Math.min(local.expires,published.expires)).toISOString() : null,
+    publicProducer:isNotice ? (publicFeed.producer === 'allen-windows' ? 'windows' : publicFeed.producer == null ? 'github' : 'unknown') : null,
+    publicAsOf:isNotice ? iso(publicFeed.asOf) : null, publicValidUntil:isNotice ? iso(publicFeed.validUntil) : null,
+    publicReadyCount:current ? published.rows.length : null, expectedThrough:expected};
+}
+
 async function check() {
-  const now = Date.now();
-  const result = {checkedAt:new Date(now).toISOString(), state:'read_failed', validUntil:null};
-  try {
-    const [res, file] = await Promise.all([
-      fetch(remote, {headers:{Accept:'application/json'}, signal:AbortSignal.timeout(8000)}),
-      readFile(join(base,'allen-prototype','allen-prototype-main','data','local-buy-review-notices.json'),'utf8'),
-    ]);
-    if (!res.ok) throw Error('Public notice unavailable');
-    const published = verifiedReminders(await res.json(), now), local = verifiedReminders(JSON.parse(file), now);
-    result.state = !published ? 'public_unavailable' : !local ? 'local_unavailable'
-      : published.through === local.through && JSON.stringify(published.rows) === JSON.stringify(local.rows) ? 'match' : 'different';
-    result.validUntil = published && local ? new Date(Math.min(local.expires,published.expires)).toISOString() : null;
-  } catch { /* Leave a read failure visible without logging any payload. */ }
+  const [pub, local, calendar] = await Promise.allSettled([
+    fetch(remote, {headers:{Accept:'application/json'}, signal:AbortSignal.timeout(8000)}).then(r => {
+      if (!r.ok) throw Error('Public notice unavailable');
+      return r.json();
+    }),
+    readFile(join(base,'allen-prototype','allen-prototype-main','data','local-buy-review-notices.json'),'utf8').then(JSON.parse),
+    activeData(base).then(dir => readFile(join(dir,'calendar.json'),'utf8')).then(JSON.parse),
+  ]);
+  const now = new Date();
+  const expected = calendar.status === 'fulfilled' ? calendarExpectation(calendar.value,now) : null;
+  const result = compareReminderFeeds(pub.value, local.value, expected?.verified ? expected.expected : null, +now);
   const file = join(base, 'workstation-private', 'reminder-sync-status.json');
   const temp = file + '.' + randomUUID() + '.tmp';
   await writeFile(temp, JSON.stringify(result), {flag:'wx'});

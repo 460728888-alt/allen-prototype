@@ -86,6 +86,9 @@ async function serve(request, response) {
     return;
   }
   const url = new URL(request.url, 'http://127.0.0.1:8765');
+  if (url.pathname === '/workstation/live' && request.method === 'GET') {
+    return response.writeHead(200,{'Content-Type':types['.json'],'Cache-Control':'no-store'}).end('{"service":"allen-workstation","schema":1}');
+  }
   if (url.pathname === '/workstation/browser-backup' && request.method === 'POST') {
     await saveBrowserBackup(request, response, url.searchParams.get('client') ?? '');
     return;

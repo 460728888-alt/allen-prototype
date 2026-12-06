@@ -23,7 +23,13 @@ function card(title, lines, attention = false) {
   return section;
 }
 
+let updating = false;
+let nextUpdate;
 async function update() {
+  if (updating) return;
+  updating = true;
+  clearTimeout(nextUpdate);
+  let delay = 60000;
   refresh.disabled = true;
   checked.textContent = '正在检查本机服务…';
   try {
@@ -39,13 +45,15 @@ async function update() {
     const sync = data.publicReminders;
     const freshComparison = sync && Date.now() - Date.parse(sync.checkedAt) < 20 * 60000 &&
       sync.state === 'match' && Date.parse(sync.validUntil) > Date.now();
+    if (freshComparison) delay = Math.max(250, Math.min(delay, Date.parse(sync.validUntil) - Date.now() + 50));
     const syncLabel = {public_unavailable:'公开提醒缺失或已过期',local_unavailable:'本机提醒待核验',
-      different:'本机与公开提醒有差异',read_failed:'公开提醒读取失败',match:'上次一致，需重新核验'};
+      different:'本机与公开提醒有差异',read_failed:'公开提醒读取失败',calendar_unavailable:'交易日历待核验',match:'上次一致，需重新核验'};
     container.replaceChildren(
       card('行情数据', [
         m.current ? (m.state === 'ok' ? '已更新' : '已更新，部分股票不可判断') : m.batchConsistent ? '未更新到预期交易日' : '行情批次不可用或不一致',
         '数据截止：' + (m.dataThrough || '不可用') + '，预期：' + (c.expectedThrough || '不可用'),
         '可用 ' + (m.usable ?? '—') + ' / ' + (m.requested ?? '—') + '，数据不足 ' + (m.insufficient ?? '—'),
+        ...(m.insufficientReasons || []).map(({reason,count}) => count + ' 只 · ' + reason),
         '生成时间：' + dateTime(m.generatedAt),
         close ? '收盘四价及成交量复核通过 ' + close.counts.match + ' 只，其中科创板三源核量 ' + (close.starConfirmed ?? 0) + ' 只。' : '当前批次尚无全池收盘复核。',
         ...(build?.state === 'failed' ? ['新批次在 ' + build.step + ' 步骤失败，正在显示上次完整发布。'] :
@@ -63,7 +71,11 @@ async function update() {
       card('ChatGPT 买前提醒', [
         freshComparison ? '本机与公开提醒一致' : syncLabel[sync?.state] || '尚未核验',
         '核对时间：' + dateTime(sync?.checkedAt),
-        '公开文件由 GitHub 更新，本机核对交易日、触发条件和有效期。',
+        ...(sync?.publicAsOf ? ['当前读到的公开文件生成于 ' + dateTime(sync.publicAsOf) + '，来源为 ' +
+          ({windows:'Windows 工作站',github:'GitHub 公告任务'}[sync.publicProducer] || '未知来源')] : []),
+        ...(sync?.publicValidUntil ? ['公开核验有效至 ' + dateTime(sync.publicValidUntil)] : []),
+        ...(freshComparison ? ['两端核对通过的提醒共 ' + sync.publicReadyCount + ' 条'] : []),
+        sync?.publisherConfigured ? '本机已配置定时发布凭据' : '本机定时发布尚未授权，GitHub 公告任务独立运行',
       ], !freshComparison),
       card('每日备份', [
         backupAge <= 36 * 3600000 && backupAge >= -300000 ? (b.verifiedAt ? '隔离恢复验证通过' : '近期已生成，恢复待核验') : '备份缺失或超过 36 小时',
@@ -92,8 +104,14 @@ async function update() {
     checked.textContent = error.message;
     container.replaceChildren();
   } finally {
+    updating = false;
     refresh.disabled = false;
+    if (!document.hidden) nextUpdate = setTimeout(update,delay);
   }
 }
 refresh.addEventListener('click', update);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearTimeout(nextUpdate);
+  else void update();
+});
 void update();

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {compareClose,confirmStarVolume} from './workstation-close-check.mjs';
-import {verifiedReminders} from './workstation-reminder-status.mjs';
+import {verifiedReminders,compareReminderFeeds} from './workstation-reminder-status.mjs';
+import {insufficientReasons} from './workstation-health.mjs';
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join, resolve} from 'node:path';
@@ -13,6 +14,11 @@ const bar = {date,complete:true,scaleFactor:1,open:10.01,close:10.02,high:10.03,
 const detail = {...market,symbol:'688001.SS',currency:'CNY',data:{complete:true,state:'ok',priceBasis:'judgment_day_raw'},history:[bar]};
 const day = [date,'10.010','10.020','10.030','10.000','123.000'];
 const body = (...rows) => ({code:0,data:{sh688001:{day:rows}}});
+test('coverage counts each stated reason once per insufficient stock', () => {
+  const stock = (state,reasons) => ({data:{state,reasons}});
+  assert.deepEqual(insufficientReasons([stock('ok',['a']),stock('insufficient',['a','a','b']),stock('insufficient',['a']),
+    stock('insufficient',[])]),[{reason:'a',count:2},{reason:'b',count:1},{reason:'原因待核查',count:1}]);
+});
 test('checks ticker, session, raw basis and four prices before accepting a reported volume', () => {
   assert.equal(compareClose(detail,market,body(day)),'match');
   assert.equal(compareClose({...detail,generatedAt:'other'},market,body(day)),'invalid_detail');
@@ -40,6 +46,13 @@ test('only current public checks can report an empty reminder set', () => {
   assert.equal(verifiedReminders({...feed,state:'unavailable'},now),null);
   assert.equal(verifiedReminders({...feed,validUntil:asOf},now),null);
   assert.equal(verifiedReminders({...feed,ready:[{symbol:'invalid'}]},now),null);
+  assert.equal(compareReminderFeeds(feed,feed,date,now).publicReadyCount,0);
+  assert.equal(compareReminderFeeds(feed,feed,date,now).state,'match');
+  assert.equal(compareReminderFeeds(feed,feed,'2026-12-07',now).publicReadyCount,null);
+  assert.equal(compareReminderFeeds(feed,feed,null,now).state,'calendar_unavailable');
+  assert.equal(compareReminderFeeds(null,feed,date,now).state,'read_failed');
+  assert.equal(compareReminderFeeds(feed,feed,date,Date.parse(feed.validUntil)).state,'public_unavailable');
+  assert.equal(compareReminderFeeds({...feed,producer:'allen-windows'},null,date,now).publicProducer,'windows');
 });
 
 test('migrates existing JSON, preserves earlier and late revisions, isolates clients and survives reopening', () => {

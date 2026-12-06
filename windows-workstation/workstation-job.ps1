@@ -40,15 +40,20 @@ switch ($Job) {
         Invoke-Build collect-live-news @($feed, $feed, $priorities)
         Invoke-Build build-reminder-notices @($feed, (Join-Path $site 'data/local-buy-review-notices.json'))
         $credential = Join-Path $state 'reminder-publisher.dpapi'
+        $publishResult = 0
         if (Test-Path -LiteralPath $credential) {
-            $secure = Get-Content -Raw -LiteralPath $credential | ConvertTo-SecureString
+            $secure = $null
             try {
+                $secure = Get-Content -Raw -LiteralPath $credential | ConvertTo-SecureString
                 $env:ALLEN_REMINDER_GITHUB_TOKEN = [Net.NetworkCredential]::new('', $secure).Password
                 & $node (Join-Path $root 'workstation-reminder-status.mjs') --publish 2>&1 | Out-File -LiteralPath $log -Append -Encoding utf8
                 $publishResult = $LASTEXITCODE
+            } catch {
+                $publishResult = 1
+                'Local public reminder publisher failed.' | Out-File -LiteralPath $log -Append -Encoding utf8
             } finally {
                 Remove-Item Env:ALLEN_REMINDER_GITHUB_TOKEN -ErrorAction SilentlyContinue
-                $secure.Dispose()
+                if ($secure) { $secure.Dispose() }
             }
         }
         & $node (Join-Path $root 'workstation-reminder-status.mjs') 2>&1 | Out-File -LiteralPath $log -Append -Encoding utf8

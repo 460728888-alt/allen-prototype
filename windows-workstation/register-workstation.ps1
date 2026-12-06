@@ -8,11 +8,18 @@ $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
 $serverAction = New-ScheduledTaskAction -Execute $node -Argument ('"' + $server + '"') -WorkingDirectory $PSScriptRoot
-$serverTriggers = @(
-    (New-ScheduledTaskTrigger -AtLogOn -User $user)
-    (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1))
-)
-Register-ScheduledTask -TaskName 'Allen Workstation' -Action $serverAction -Trigger $serverTriggers -Settings $settings -Principal $principal -Force
+$installed = Get-ScheduledTask -TaskName 'Allen Workstation' -ErrorAction SilentlyContinue
+$bootTriggers = @($installed.Triggers | Where-Object { $_ -and $_.CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' })
+$serverPrincipal = $principal
+if ($bootTriggers.Count) {
+    if ($installed.Principal.LogonType -ne 'S4U' -or $installed.Principal.RunLevel -ne 'Limited') { throw 'Review the existing startup task principal.' }
+    $serverPrincipal = $installed.Principal
+}
+$serverTriggers = @((New-ScheduledTaskTrigger -AtLogOn -User $user)) + $bootTriggers
+Register-ScheduledTask -TaskName 'Allen Workstation' -Action $serverAction -Trigger $serverTriggers -Settings $settings -Principal $serverPrincipal -Force
+$watchdogAction = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'workstation-watchdog.ps1') + '"') -WorkingDirectory $PSScriptRoot
+$watchdogTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask -TaskName 'Allen Watchdog' -Action $watchdogAction -Trigger $watchdogTrigger -Settings $settings -Principal $principal -Force
 
 function Get-LocalTime([string]$Time) {
     $date = [DateTime]::ParseExact((Get-Date -Format 'yyyy-MM-dd') + ' ' + $Time, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
