@@ -60,6 +60,8 @@ switch ($Job) {
         $inputs = @((Join-Path $site 'data'))
         $personal = Join-Path $state 'browser-exports'
         if (Test-Path $personal) { $inputs += $personal }
+        $audits = Join-Path $state 'model-audits'
+        if (Test-Path $audits) { $inputs += $audits }
         Compress-Archive -LiteralPath $inputs -DestinationPath $archive
         Get-FileHash -LiteralPath $archive -Algorithm SHA256 | Out-String | Set-Content -LiteralPath "$archive.sha256.txt"
         Get-Item -LiteralPath $archive | Select-Object Name,Length | Out-String | Add-Content -LiteralPath $log
