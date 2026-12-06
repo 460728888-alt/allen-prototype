@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {compareClose,confirmStarVolume} from './workstation-close-check.mjs';
+import {verifiedReminders} from './workstation-reminder-status.mjs';
+
+const date = '2026-12-04', generatedAt = '2026-12-04T08:20:00Z';
+const market = {dataThrough:date,generatedAt};
+const bar = {date,complete:true,scaleFactor:1,open:10.01,close:10.02,high:10.03,low:10,volume:12345};
+const detail = {...market,symbol:'688001.SS',currency:'CNY',data:{complete:true,state:'ok',priceBasis:'judgment_day_raw'},history:[bar]};
+const day = [date,'10.010','10.020','10.030','10.000','123.000'];
+const body = (...rows) => ({code:0,data:{sh688001:{day:rows}}});
+test('checks ticker, session, raw basis and four prices before accepting a reported volume', () => {
+  assert.equal(compareClose(detail,market,body(day)),'match');
+  assert.equal(compareClose({...detail,generatedAt:'other'},market,body(day)),'invalid_detail');
+  assert.equal(compareClose({...detail,symbol:'600036.SS'},market,body(day)),'unverified');
+  assert.equal(compareClose(detail,market,body(day,day)),'unverified');
+  assert.equal(compareClose(detail,market,body(['2026-12-03',...day.slice(1)])),'unverified');
+  assert.equal(compareClose(detail,market,body([date,'10.020',...day.slice(2)])),'price_mismatch');
+  assert.equal(compareClose(detail,market,body([...day.slice(0,5),'125'])),'volume_mismatch');
+});
+test('STAR share precision requires independent agreement on units, date, four prices and volume', () => {
+  const share = body([...day.slice(0,5),'12345.000']);
+  const sina = {day:date,open:'10.010',close:'10.020',high:'10.030',low:'10.000',volume:'12345'};
+  assert.equal(confirmStarVolume(detail,share,[sina]),true);
+  assert.equal(confirmStarVolume(detail,share,[{...sina,volume:'12346'}]),false);
+  assert.equal(confirmStarVolume(detail,share,[{...sina,high:'10.04'}]),false);
+  assert.equal(confirmStarVolume(detail,share,[sina,sina]),false);
+  assert.equal(confirmStarVolume(detail,body(day),[sina]),false);
+  assert.equal(confirmStarVolume({...detail,symbol:'600036.SS'},share,[sina]),false);
+});
+test('only current public checks can report an empty reminder set', () => {
+  const asOf = '2026-12-06T07:00:00Z', now = Date.parse(asOf) + 2000;
+  const feed = {schema:1,version:'buy-review-notices-1',asOf,newsCheckedAt:asOf,
+    state:'checked',dataThrough:date,validUntil:'2026-12-06T07:15:00Z',ready:[]};
+  assert.deepEqual(verifiedReminders(feed,now).rows,[]);
+  assert.equal(verifiedReminders({...feed,state:'unavailable'},now),null);
+  assert.equal(verifiedReminders({...feed,validUntil:asOf},now),null);
+  assert.equal(verifiedReminders({...feed,ready:[{symbol:'invalid'}]},now),null);
+});

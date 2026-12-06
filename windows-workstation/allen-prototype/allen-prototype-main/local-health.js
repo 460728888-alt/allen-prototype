@@ -35,12 +35,22 @@ async function update() {
     const calendarExpiring = calendarRemaining <= 30 * 86400000;
     const backupAge = b.lastModifiedAt ? Date.now() - Date.parse(b.lastModifiedAt) : Infinity;
     const newsAge = n.generatedAt ? Date.now() - Date.parse(n.generatedAt) : Infinity;
+    const close = m.closingCheck, build = m.lastBuild;
+    const sync = data.publicReminders;
+    const freshComparison = sync && Date.now() - Date.parse(sync.checkedAt) < 20 * 60000 &&
+      sync.state === 'match' && Date.parse(sync.validUntil) > Date.now();
+    const syncLabel = {public_unavailable:'公开提醒缺失或已过期',local_unavailable:'本机提醒待核验',
+      different:'本机与公开提醒有差异',read_failed:'公开提醒读取失败',match:'上次一致，需重新核验'};
     container.replaceChildren(
       card('行情数据', [
         m.current ? (m.state === 'ok' ? '已更新' : '已更新，部分股票不可判断') : m.batchConsistent ? '未更新到预期交易日' : '行情批次不可用或不一致',
         '数据截止：' + (m.dataThrough || '不可用') + '，预期：' + (c.expectedThrough || '不可用'),
         '可用 ' + (m.usable ?? '—') + ' / ' + (m.requested ?? '—') + '，数据不足 ' + (m.insufficient ?? '—'),
         '生成时间：' + dateTime(m.generatedAt),
+        close ? '收盘四价及成交量复核通过 ' + close.counts.match + ' 只，其中科创板三源核量 ' + (close.starConfirmed ?? 0) + ' 只。' : '当前批次尚无全池收盘复核。',
+        ...(build?.state === 'failed' ? ['新批次在 ' + build.step + ' 步骤失败，正在显示上次完整发布。'] :
+            build?.state === 'stalled' ? ['新批次长时间没有进展，正在显示上次完整发布。'] :
+            build?.state === 'building' ? ['新批次构建中，正在显示上次完整发布。'] : []),
       ], !m.current || m.state !== 'ok'),
       card('交易日历', [
         c.verified ? (calendarExpiring ? '有效期不足 30 天，请更新交易日历' : '有效') : '不可核验，行情更新将暂停',
@@ -50,21 +60,29 @@ async function update() {
         n.state === 'ok' ? '正常' : n.state === 'partial' ? '部分覆盖' : '不可用',
         '上次采集：' + dateTime(n.generatedAt) + '，事件数：' + (n.events ?? '—'),
       ], n.state !== 'ok' || newsAge > 24 * 3600000),
+      card('ChatGPT 买前提醒', [
+        freshComparison ? '本机与公开提醒一致' : syncLabel[sync?.state] || '尚未核验',
+        '核对时间：' + dateTime(sync?.checkedAt),
+        '公开文件由 GitHub 更新，本机核对交易日、触发条件和有效期。',
+      ], !freshComparison),
       card('每日备份', [
-        backupAge <= 36 * 3600000 && backupAge >= -300000 ? '近期备份已生成' : '备份缺失或超过 36 小时',
+        backupAge <= 36 * 3600000 && backupAge >= -300000 ? (b.verifiedAt ? '隔离恢复验证通过' : '近期已生成，恢复待核验') : '备份缺失或超过 36 小时',
         '最近备份：' + dateTime(b.lastModifiedAt),
+        '最近一份的恢复验证：' + dateTime(b.verifiedAt),
+        '工作站磁盘剩余 ' + (data.freeBytes / 1024 ** 3).toFixed(1) + ' GiB',
         '备份保存在本机，手机记录需要联网才能传回。',
-      ], backupAge > 36 * 3600000 || backupAge < -300000),
+      ], !b.verifiedAt || backupAge > 36 * 3600000 || backupAge < -300000 || data.freeBytes < 10 * 1024 ** 3),
       card('Chronos 验证', a ? [
-        a.observations + ' 条研究样本，数据截止 ' + a.dataThrough,
+        (a.stocks ? a.stocks + ' 只股票，' : '') + a.observations + ' 条研究样本，数据截止 ' + a.dataThrough,
         '模型误差 ' + Number(a.modelError).toFixed(2) + '%，基准误差 ' + Number(a.baselineError).toFixed(2) + '%',
-        '验证时间：' + dateTime(a.createdAt),
+        Number.isFinite(a.intervalCoverage) ? '标称 80% 价格区间的实际覆盖率 ' + (a.intervalCoverage*100).toFixed(1) + '%' : '价格区间覆盖率待验证',
+        (a.currentBatch ? '当前行情批次' : '历史行情批次') + '，验证时间：' + dateTime(a.createdAt),
         '样本有限，历史时点数据和模型训练截止日期仍需核实。',
       ] : ['尚无验证报告']),
       card('LightGBM 验证', l ? [
         l.stocks + ' 只股票，' + l.observations + ' 条时间外样本',
         '模型误差 ' + Number(l.modelError).toFixed(2) + ' 个百分点，基准误差 ' + Number(l.baselineError).toFixed(2) + ' 个百分点',
-        '数据截止：' + l.dataThrough + '，验证时间：' + dateTime(l.createdAt),
+        (l.currentBatch ? '当前行情批次' : '历史行情批次') + '，数据截止：' + l.dataThrough + '，验证时间：' + dateTime(l.createdAt),
         '使用当前股票池及复权数据，尚未构成历史时点交易回测。',
       ] : ['尚无验证报告'], l && l.modelError >= l.baselineError)
     );

@@ -1,0 +1,160 @@
+"""Create local backups and rehearse a restore in an isolated directory."""
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import uuid
+import zipfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from workstation_data import PRIVATE, ROOT, SITE, active_site
+
+FOLDER = PRIVATE / "backups"
+LIVE = ("local-news.json", "local-buy-review-notices.json")
+SAFE_PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
+RESERVED_NAMES = {"CON","PRN","AUX","NUL"} | {f"{prefix}{i}" for prefix in ("COM","LPT") for i in range(1,10)}
+NODE = ROOT / "runtime/node-v22.22.0-win-x64/node.exe"
+IMPORT_TEST = """
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {createPersonalStore} from './personal-store.js';
+const dir = process.argv[1];
+if (fs.existsSync(dir)) for (const name of fs.readdirSync(dir)) {
+  const payload = fs.readFileSync(path.join(dir,name), 'utf8');
+  let saved = null;
+  const store = createPersonalStore({storage:{getItem:()=>saved,setItem:(_,v)=>{saved=v;}}});
+  store.importJSON(payload);
+  const actual = JSON.parse(store.exportJSON()), expected = JSON.parse(payload);
+  for (const key of ['research','portfolio','notes','watchlist','riskBudget']) assert.deepEqual(actual[key],expected[key]);
+}
+"""
+
+
+def sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def expected_hash(archive):
+    payload = Path(str(archive) + ".sha256.txt").read_bytes()
+    encoding = "utf-16" if payload.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+    hashes = re.findall(r"\b[0-9a-fA-F]{64}\b", payload.decode(encoding))
+    if len(hashes) != 1:
+        raise ValueError("Unrecognized backup digest")
+    return hashes[0].lower()
+
+
+def unpack(archive, destination):
+    seen = set()
+    with zipfile.ZipFile(archive) as bundle:
+        for item in bundle.infolist():
+            parts = item.filename.split("/")
+            if (len(parts) < 2 or parts[0] not in {"browser-exports", "model-audits", "data"} or
+                    not all(SAFE_PART.fullmatch(p) and not p.endswith(".") and
+                            p.split(".")[0].upper() not in RESERVED_NAMES for p in parts) or
+                    not parts[-1].endswith(".json") or
+                    item.filename.casefold() in seen):
+                raise ValueError("Unexpected backup entry")
+            seen.add(item.filename.casefold())
+            file = destination.joinpath(*parts)
+            if not file.resolve().is_relative_to(destination.resolve()):
+                raise ValueError("Restore path outside destination")
+            file.parent.mkdir(parents=True, exist_ok=True)
+            with bundle.open(item) as source, file.open("xb") as target:
+                shutil.copyfileobj(source, target)
+            json.loads(file.read_bytes())
+    data = destination / "data"
+    def read(name):
+        return json.loads((data / (name + ".json")).read_bytes())
+    market, status = read("market"), read("status")
+    if market["generatedAt"] != status["generatedAt"] or market["dataThrough"] != status["dataThrough"]:
+        raise ValueError("Restored market batch mismatch")
+    for stock in market["stocks"]:
+        symbol = stock["symbol"]
+        if not re.fullmatch(r"\d{6}\.(SS|SZ)", symbol):
+            raise ValueError("Unrecognized stock")
+        detail = read("stocks/" + symbol)
+        if detail["symbol"] != symbol or detail["generatedAt"] != market["generatedAt"]:
+            raise ValueError("Restored stock batch mismatch")
+    manifest = read("universe/manifest")
+    for asset in ("snapshot", "relations"):
+        if sha(data / "universe" / (asset + ".json")) != manifest["assets"][asset]["sha256"]:
+            raise ValueError("Restored universe digest mismatch")
+    for key in ("calendar", "research-status", "research-index", "opportunities", "buy-reminders", "forward-study"):
+        read(key)
+    result = subprocess.run([NODE, "--input-type=module", "-e", IMPORT_TEST, destination / "browser-exports"],
+                            cwd=SITE, capture_output=True, timeout=60)
+    if result.returncode:
+        raise ValueError("Restored personal export failed application import validation")
+    return len(seen)
+
+
+def verify(archive, digest, destination=None):
+    if sha(archive) != digest:
+        raise ValueError("Backup SHA-256 differs from recorded value")
+    if destination is not None:
+        destination.mkdir(parents=True, exist_ok=False)
+        return unpack(archive, destination)
+    with tempfile.TemporaryDirectory(prefix="restore-test-", dir=PRIVATE) as folder:
+        return unpack(archive, Path(folder))
+
+
+def receipt(archive, digest, files):
+    st = archive.stat()
+    result = {"archive": archive.name, "sha256": digest, "bytes": st.st_size,
+              "modifiedMs": st.st_mtime_ns / 1e6, "files": files,
+              "verifiedAt": datetime.now(timezone.utc).isoformat()}
+    tmp = PRIVATE / ("backup-verification." + uuid.uuid4().hex + ".tmp")
+    tmp.write_text(json.dumps(result), encoding="utf8")
+    os.replace(tmp, PRIVATE / "backup-verification.json")
+    return result
+
+
+def create():
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    archive = FOLDER / (datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d_%H%M%S") + ".zip")
+    temp = FOLDER / (uuid.uuid4().hex + ".partial")
+    sidecar = Path(str(archive) + ".sha256.txt")
+    data = active_site() / "data"
+    try:
+        with zipfile.ZipFile(temp, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as bundle:
+            for base in (data, PRIVATE / "browser-exports", PRIVATE / "model-audits"):
+                for file in sorted(base.rglob("*.json")):
+                    relative = file.relative_to(base)
+                    if base == data and relative.as_posix() in LIVE:
+                        continue
+                    bundle.writestr((Path(base.name) / relative).as_posix(), file.read_bytes())
+            for name in LIVE:
+                file = SITE / "data" / name
+                if file.exists():
+                    bundle.writestr("data/" + name, file.read_bytes())
+        digest = sha(temp)
+        count = verify(temp, digest)
+        with sidecar.open("x", encoding="ascii") as stream:
+            stream.write(digest + "  " + archive.name + "\n")
+        temp.rename(archive)
+        return receipt(archive, digest, count)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--verify", type=Path)
+    parser.add_argument("--restore-to", type=Path)
+    args = parser.parse_args()
+    if args.restore_to and not args.verify:
+        parser.error("--restore-to requires --verify")
+    if args.verify:
+        digest = expected_hash(args.verify)
+        count = verify(args.verify, digest, args.restore_to)
+        result = {"sha256": digest, "files": count, "restored": True}
+    else:
+        result = create()
+    print(json.dumps(result))

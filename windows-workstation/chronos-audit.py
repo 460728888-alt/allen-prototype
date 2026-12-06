@@ -5,12 +5,14 @@ import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from workstation_data import active_site, CHRONOS_REVISION
 
 ROOT = Path(__file__).resolve().parent
 os.environ.setdefault("HF_HOME", str(ROOT / "runtime" / "huggingface"))
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
-os.environ.setdefault("CHRONOS_MODEL", "amazon/chronos-bolt-tiny")
+os.environ["CHRONOS_MODEL"] = "amazon/chronos-bolt-tiny"
+os.environ["CHRONOS_REVISION"] = CHRONOS_REVISION
 os.environ.setdefault("OMP_NUM_THREADS", "4")
 
 import numpy as np
@@ -19,9 +21,8 @@ import torch
 sys.path.insert(0, str(ROOT / "AllenPt1" / "AllenPt1-main"))
 from predictor_service import pipeline
 
-DATA = ROOT / "allen-prototype" / "allen-prototype-main" / "data"
-SYMBOLS = ("600036.SS", "600519.SS", "601318.SS")
-OFFSETS = (20, 15, 10, 5)
+DATA = active_site() / "data"
+OFFSETS = range(40, 0, -5)
 
 
 def read_json(path):
@@ -32,19 +33,36 @@ def read_json(path):
 def main():
     calendar, calendar_hash = read_json(DATA / "calendar.json")
     status, status_hash = read_json(DATA / "status.json")
+    market, market_hash = read_json(DATA / "market.json")
+    if market["generatedAt"] != status["generatedAt"] or market["dataThrough"] != status["dataThrough"]:
+        raise ValueError("Inconsistent market and status")
     sessions = calendar["sessions"]
     if sessions != sorted(set(sessions)):
         raise ValueError("Invalid exchange calendar")
     cases = []
     sources = {}
-    for symbol in SYMBOLS:
+    # Deterministic order independent of prices and outcomes. Balance Shanghai and Shenzhen.
+    eligible = [s["symbol"] for s in market["stocks"] if s["data"]["state"] == "ok"]
+    ordered = sorted(eligible, key=lambda s: hashlib.sha256(("chronos-v1|" + s).encode()).digest())
+    sizes = {"SS": 0, "SZ": 0}
+    for symbol in ordered:
+        exchange = symbol[-2:]
+        if sizes[exchange] >= 32:
+            continue
         stock, digest = read_json(DATA / "stocks" / (symbol + ".json"))
-        sources[symbol] = digest
         if (stock.get("data", {}).get("state") != "ok" or
                 stock.get("dataThrough") != status.get("dataThrough") or
                 stock.get("generatedAt") != status.get("generatedAt")):
             raise ValueError("Data quality or batch mismatch for " + symbol)
         history = stock["history"]
+        full = history[-(200 + max(OFFSETS)):]
+        if (len(full) < 200 + max(OFFSETS) or [r["date"] for r in full] != sessions[
+                sessions.index(status["dataThrough"])-len(full)+1:sessions.index(status["dataThrough"])+1]
+                or any(r.get("missingSession") or not r.get("complete") or not isinstance(r.get("close"), (int, float))
+                       or isinstance(r["close"], bool) or not np.isfinite(r["close"]) or r["close"] <= 0 for r in full)):
+            continue
+        sizes[exchange] += 1
+        sources[symbol] = digest
         for offset in OFFSETS:
             index = len(history) - offset - 1
             window = history[index - 199:index + 6]
@@ -62,33 +80,42 @@ def main():
             cases.append({"symbol": symbol, "origin": dates[199], "outcome": dates[204],
                           "prices": [bar["close"] for bar in window[:200]],
                           "actual": window[204]["close"]})
-    context = torch.tensor([case["prices"] for case in cases], dtype=torch.float32)
-    quantiles, _ = pipeline().predict_quantiles(
-        context=context, prediction_length=5, quantile_levels=[0.5])
-    predictions = quantiles[:, 4, 0].detach().cpu().numpy()
+    if not cases:
+        raise ValueError("No eligible complete windows")
+    predictions = []
+    for start in range(0, len(cases), 32):
+        context = torch.tensor([c["prices"] for c in cases[start:start + 32]], dtype=torch.float32)
+        quantiles, _ = pipeline().predict_quantiles(
+            context=context, prediction_length=5, quantile_levels=[0.1, 0.5, 0.9])
+        predictions.extend(quantiles[:, 4, :].detach().cpu().numpy())
     results = []
-    for case, prediction in zip(cases, predictions):
-        if not np.isfinite(prediction):
-            raise ValueError("Non-finite model output")
+    for case, triplet in zip(cases, predictions, strict=True):
+        low, prediction, high = map(float, triplet)
+        if not np.isfinite(triplet).all() or not low <= prediction <= high:
+            raise ValueError("Invalid model quantiles")
         last = case["prices"][-1]
         actual = case["actual"]
         results.append({
             "symbol": case["symbol"], "origin": case["origin"], "outcome": case["outcome"],
             "last_close": last, "actual_close": actual, "predicted_median": float(prediction),
+            "q10": low, "q90": high, "covered": low <= actual <= high,
             "model_absolute_error_pct_of_origin": abs(float(prediction) - actual) / last * 100,
             "baseline_absolute_error_pct_of_origin": abs(last - actual) / last * 100,
         })
     report = {
         "schema": 1, "created_at": datetime.now(timezone.utc).isoformat(),
-        "model": os.environ["CHRONOS_MODEL"], "horizon_sessions": 5,
+        "model": os.environ["CHRONOS_MODEL"], "model_revision":CHRONOS_REVISION, "horizon_sessions": 5,
         "context_sessions": 200, "snapshot_data_through": status["dataThrough"],
-        "sample_selection": "three stocks selected by current quality, four origins per stock",
+        "market_generated_at": market["generatedAt"], "stock_count": len(sources), "exchanges": sizes,
+        "device": next(pipeline().model.parameters()).device.type, "torch_version": str(torch.__version__),
+        "sample_selection": "First 32 symbols by fixed SHA256 order per exchange with 240 consecutive valid closes; eight 5-session origins",
         "limitations": [
             "Current adjusted historical data, not archived as-of each origin.",
             "The pretrained model's training cutoff has not been verified.",
             "Small selected sample; no fees, slippage, or trading strategy is evaluated.",
         ],
-        "sha256": {"calendar": calendar_hash, "status": status_hash, "stocks": sources},
+        "sha256": {"calendar": calendar_hash, "status": status_hash, "market": market_hash, "stocks": sources},
+        "interval_coverage": sum(row["covered"] for row in results) / len(results),
         "observations": len(results),
         "model_mae_pct_of_origin": float(np.mean([r["model_absolute_error_pct_of_origin"] for r in results])),
         "baseline_mae_pct_of_origin": float(np.mean([r["baseline_absolute_error_pct_of_origin"] for r in results])),

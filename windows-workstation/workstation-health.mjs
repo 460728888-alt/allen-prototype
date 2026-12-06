@@ -1,6 +1,17 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 import { calendarExpectation } from './allen-prototype/allen-prototype-main/lib/data-contract.js';
+
+export async function activeData(root) {
+  try {
+    const pointer = JSON.parse(await readFile(join(root,'workstation-private','market-release.json'), 'utf8'));
+    if (!/^\d{8}T\d{12}Z$/.test(pointer.release)) throw Error('Invalid market release');
+    return join(root, 'workstation-private', 'market-releases', pointer.release, 'data');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return join(root, 'allen-prototype', 'allen-prototype-main', 'data');
+  }
+}
 
 async function readJson(path) {
   try {
@@ -16,7 +27,7 @@ async function newestFile(directory, pattern) {
     const files = await Promise.all(names.map(async name => {
       const path = join(directory, name);
       const info = await stat(path);
-      return {path, modifiedAt: info.mtime.toISOString(), time: info.mtimeMs};
+      return {path, name, size:info.size, modifiedAt: info.mtime.toISOString(), time: info.mtimeMs};
     }));
     return files.sort((a, b) => b.time - a.time)[0] || null;
   } catch {
@@ -32,23 +43,30 @@ export function marketBatchMatches(status, market) {
 }
 
 export async function workstationHealth(root, now = new Date()) {
-  const data = join(root, 'allen-prototype', 'allen-prototype-main', 'data');
+  const data = await activeData(root);
   const privateDir = join(root, 'workstation-private');
-  const [calendar, status, market, news, backup, audit, lightgbmAudit] = await Promise.all([
+  const [calendar, status, market, news, backup, audit, lightgbmAudit, attempt, proof, sync] = await Promise.all([
     readJson(join(data, 'calendar.json')),
     readJson(join(data, 'status.json')),
     readJson(join(data, 'market.json')),
-    readJson(join(data, 'local-news.json')),
+    readJson(join(root,'allen-prototype','allen-prototype-main','data','local-news.json')),
     newestFile(join(privateDir, 'backups'), /^\d{4}-\d{2}-\d{2}_\d{6}\.zip$/),
     newestFile(join(privateDir, 'model-audits'), /^chronos-\d+T\d+Z\.json$/),
     newestFile(join(privateDir, 'model-audits'), /^lightgbm-\d+T\d+Z\.summary\.json$/),
+    readJson(join(privateDir, 'market-attempt.json')),
+    readJson(join(privateDir, 'backup-verification.json')),
+    readJson(join(privateDir, 'reminder-sync-status.json')),
   ]);
   const expected = calendarExpectation(calendar, now);
   const auditData = audit ? await readJson(audit.path) : null;
   const lightgbmData = lightgbmAudit ? await readJson(lightgbmAudit.path) : null;
   const coverage = status?.coverage || {};
+  const disk = await statfs(privateDir);
+  const stalled = attempt?.state === 'building' && now.getTime() - Date.parse(attempt.updatedAt) > 20 * 60 * 1000;
   return {
     checkedAt: now.toISOString(),
+    freeBytes:disk.bavail * disk.bsize,
+    publicReminders: sync ? {state:sync.state, checkedAt:sync.checkedAt, validUntil:sync.validUntil} : null,
     calendar: {
       verified: expected.verified === true,
       expectedThrough: expected.expected || null,
@@ -65,14 +83,19 @@ export async function workstationHealth(root, now = new Date()) {
       requested: Number.isFinite(coverage.requested) ? coverage.requested : null,
       usable: Number.isFinite(coverage.usable) ? coverage.usable : null,
       insufficient: Number.isFinite(coverage.insufficient) ? coverage.insufficient : null,
+      closingCheck: status?.closingCheck || null,
+      lastBuild: attempt ? {state:stalled ? 'stalled' : attempt.state, step:attempt.step, expected:attempt.expected} : null,
     },
     news: {
       state: news?.state || 'unavailable',
       generatedAt: news?.generatedAt || null,
       events: Array.isArray(news?.events) ? news.events.length : null,
     },
-    backup: {lastModifiedAt: backup?.modifiedAt || null},
+    backup: {lastModifiedAt: backup?.modifiedAt || null,
+      verifiedAt: backup && proof?.archive === backup.name && proof.bytes === backup.size &&
+        Math.abs(backup.time - proof.modifiedMs) < 2 ? proof.verifiedAt : null},
     lightgbmAudit: lightgbmData ? {
+      currentBatch: lightgbmData.market_generated_at === market?.generatedAt,
       createdAt: lightgbmData.created_at,
       dataThrough: lightgbmData.data_through,
       stocks: lightgbmData.stock_count,
@@ -81,6 +104,8 @@ export async function workstationHealth(root, now = new Date()) {
       baselineError: lightgbmData.zero_return_mae_percentage_points,
     } : null,
     audit: auditData ? {
+      currentBatch: auditData.market_generated_at === market?.generatedAt,
+      stocks: auditData.stock_count, intervalCoverage: auditData.interval_coverage,
       model: auditData.model,
       createdAt: auditData.created_at,
       dataThrough: auditData.snapshot_data_through,

@@ -1,5 +1,5 @@
-import { workstationHealth } from './workstation-health.mjs';
-import { createReadStream, readFileSync } from 'node:fs';
+import { activeData, workstationHealth } from './workstation-health.mjs';
+import { createReadStream, readFileSync, existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -18,6 +18,7 @@ const host = '127.0.0.1';
 const port = 8765;
 const workspace = fileURLToPath(new URL('./', import.meta.url));
 const python = join(workspace, 'runtime', 'ml', 'Scripts', 'python.exe');
+const gpuPython = join(workspace, 'runtime', 'ml-cuda', 'Scripts', 'python.exe');
 const backups = join(workspace, 'workstation-private', 'browser-exports');
 let privateAccess;
 try {
@@ -75,7 +76,7 @@ async function saveBrowserBackup(request, response, client) {
   }
 }
 
-createServer(async (request, response) => {
+async function serve(request, response) {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('Cache-Control', 'no-cache');
   const localRequest = request.headers.host === host + ':' + port && !request.headers['tailscale-user-login'];
@@ -101,21 +102,26 @@ createServer(async (request, response) => {
     }).end(value);
     if (!/^\d{6}\.(SS|SZ)$/.test(symbol)) return send(400, '{"error":"Invalid symbol"}');
     if (forecasting) return send(429, '{"error":"A forecast is already running"}');
-    const stock = await stat(join(root, 'data', 'stocks', symbol + '.json')).catch(() => null);
+    const stock = await stat(join(await activeData(workspace), 'stocks', symbol + '.json')).catch(() => null);
     if (!stock?.isFile()) return send(404, '{"error":"Daily bars unavailable"}');
     if (forecasting) return send(429, '{"error":"A forecast is already running"}');
     forecasting = true;
-    execFile(python, [join(workspace, 'model-smoke.py'), 'chronos', '--forecast', symbol], {
-      timeout: 60000,
-      maxBuffer: 128 * 1024,
-      env: { ...process.env, HF_HOME: join(workspace, 'runtime', 'huggingface'),
-        HF_HUB_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', OMP_NUM_THREADS: '4',
-        CHRONOS_MODEL: 'amazon/chronos-bolt-tiny', PYTHONIOENCODING: 'utf-8' },
-    }, (error, stdout) => {
-      forecasting = false;
-      if (error) send(503, '{"error":"Local forecast unavailable"}');
-      else send(200, stdout);
-    });
+    function run(useGpu) {
+      execFile(useGpu ? gpuPython : python, [join(workspace, 'model-smoke.py'), 'chronos', '--forecast', symbol], {
+        timeout: 60000, windowsHide: true,
+        maxBuffer: 128 * 1024,
+        env: { ...process.env, HF_HOME: join(workspace, 'runtime', 'huggingface'),
+          HF_HUB_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', OMP_NUM_THREADS: '4',
+          CHRONOS_DEVICE: useGpu ? 'cuda' : 'cpu', CHRONOS_MODEL: 'amazon/chronos-bolt-tiny', PYTHONIOENCODING: 'utf-8' },
+      }, (error, stdout) => {
+        if (error && error.code !== 3 && useGpu) return run(false);
+        forecasting = false;
+        if (error?.code === 3) send(422, '{"error":"Input data unavailable"}');
+        else if (error) send(503, '{"error":"Local forecast unavailable"}');
+        else send(200, stdout);
+      });
+    }
+    run(existsSync(gpuPython));
     return;
   }
   if (url.pathname === '/workstation/health' && request.method === 'GET') {
@@ -135,7 +141,10 @@ createServer(async (request, response) => {
     response.writeHead(404).end();
     return;
   }
-  const file = join(root, path.slice(1));
+  const liveNews = ['/data/local-news.json', '/data/local-buy-review-notices.json'].includes(path);
+  const file = path.startsWith('/data/') && !liveNews
+    ? join(await activeData(workspace), path.slice('/data/'.length))
+    : join(root, path.slice(1));
   const info = await stat(file).catch(() => null);
   if (!info?.isFile()) {
     response.writeHead(404).end();
@@ -144,4 +153,10 @@ createServer(async (request, response) => {
   response.writeHead(200, { 'Content-Type': types[extname(path)], 'Content-Length': info.size });
   if (request.method === 'HEAD') response.end();
   else createReadStream(file).on('error', () => response.destroy()).pipe(response);
+}
+createServer((req, res) => {
+  serve(req, res).catch(() => {
+    if (!res.headersSent) res.writeHead(503);
+    res.end();
+  });
 }).listen(port, host, () => console.log('http://' + host + ':' + port));

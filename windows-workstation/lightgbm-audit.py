@@ -6,9 +6,10 @@ from pathlib import Path
 
 import lightgbm as lgb
 import numpy as np
+from workstation_data import active_site
 
 ROOT = Path(__file__).resolve().parent
-DATA = ROOT / "allen-prototype" / "allen-prototype-main" / "data"
+DATA = active_site() / "data"
 FEATURES = ("return_1", "return_5", "return_20", "volatility_20")
 PARAMS = {"objective": "regression", "num_threads": 4, "verbosity": -1,
           "seed": 0, "num_leaves": 15, "min_data_in_leaf": 60}
@@ -115,7 +116,7 @@ def main():
     total_test = sum(fold["test_rows"] for fold in folds)
     report = {
         "schema": 1, "created_at": datetime.now(timezone.utc).isoformat(),
-        "data_through": status.get("dataThrough"), "engine": "LightGBM",
+        "data_through": status.get("dataThrough"), "market_generated_at": market["generatedAt"], "engine": "LightGBM",
         "lightgbm_version": lgb.__version__, "features": FEATURES, "parameters": PARAMS,
         "boosting_rounds": 50, "target": "5-session close-to-close return",
         "selection": "current quality-approved stock pool",

@@ -1,13 +1,15 @@
 """Exercise local model runtimes with the published A-share daily bars."""
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
+from workstation_data import active_site, CHRONOS_REVISION
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent
-STOCKS = ROOT / "allen-prototype/allen-prototype-main/data/stocks"
+STOCKS = active_site() / "data" / "stocks"
 
 
 def load_bars(symbol):
@@ -55,6 +57,8 @@ def validate_forecast_data(stock, status, calendar, now):
 
 
 def forecast_bars(symbol, holdout=0):
+    os.environ["CHRONOS_MODEL"] = "amazon/chronos-bolt-tiny"
+    os.environ["CHRONOS_REVISION"] = CHRONOS_REVISION
     sys.path.insert(0, str(ROOT / "AllenPt1/AllenPt1-main"))
     from predictor_service import ForecastRequest, forecast
 
@@ -71,12 +75,24 @@ def forecast_bars(symbol, holdout=0):
             status = json.load(stream)
         with (STOCKS.parent / "calendar.json").open(encoding="utf-8") as stream:
             calendar = json.load(stream)
-        prices = validate_forecast_data(
-            stock, status, calendar, datetime.now(timezone(timedelta(hours=8))))
+        if stock.get("symbol") != symbol:
+            raise InputUnavailable("Stock file contains a different symbol")
+        try:
+            prices = validate_forecast_data(
+                stock, status, calendar, datetime.now(timezone(timedelta(hours=8))))
+        except ValueError as exc:
+            raise InputUnavailable(str(exc)) from exc
     horizons = [holdout] if holdout else [5, 20, 60]
     result = forecast(ForecastRequest(prices=prices, horizons=horizons))
     if not holdout:
-        return {**result, "symbol": symbol, "dataThrough": stock["dataThrough"]}
+        from predictor_service import pipeline
+        device = next(pipeline().model.parameters()).device
+        for item in result["horizons"]:
+            values = [item[k] for k in ("lowPrice", "lowerMiddlePrice", "medianPrice", "upperMiddlePrice", "highPrice")]
+            if not all(np.isfinite(values)) or values != sorted(values):
+                raise ValueError("Invalid forecast quantiles")
+        return {**result, "symbol": symbol, "dataThrough": stock["dataThrough"],
+                "marketGeneratedAt": status["generatedAt"], "device": device.type, "revision": CHRONOS_REVISION}
     estimate = result["horizons"][0]["medianPrice"]
     assert np.isfinite(estimate)
     return {"model": result["model"], "symbol": symbol,
@@ -117,6 +133,10 @@ def lightgbm():
             "zero_return_mae_percentage_points": float(abs(actual).mean() * 100)}
 
 
+class InputUnavailable(ValueError):
+    """The current market data cannot support this forecast."""
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("model", choices=("chronos", "lightgbm"))
@@ -127,7 +147,11 @@ if __name__ == "__main__":
 
         if args.model != "chronos" or not re.fullmatch(r"\d{6}\.(?:SS|SZ)", args.forecast):
             parser.error("Invalid model or symbol")
-        result = forecast_bars(args.forecast)
+        try:
+            result = forecast_bars(args.forecast)
+        except InputUnavailable as exc:
+            print(str(exc), file=sys.stderr)
+            sys.exit(3)
     else:
         result = forecast_bars("600036.SS", holdout=5) if args.model == "chronos" else lightgbm()
     print(json.dumps(result, indent=2))
