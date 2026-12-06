@@ -41,7 +41,7 @@ function directionCard(study) {
   ],m.hits/m.rows<.6);
 }
 
-function crossmarketCard(study,margin,stockMargin,adaptive) {
+function crossmarketCard(study,margin,stockMargin,adaptive,paired) {
   const title='五日方向组合 · 60% 目标';
   if(!study) return card(title,['等待当前行情批次完成检验']);
   const versions=[['跨市场',study],['市场两融',margin],['个股两融',stockMargin],['滚动校准',adaptive]];
@@ -75,6 +75,14 @@ function crossmarketCard(study,margin,stockMargin,adaptive) {
     const coverage=document.createElement('p');
     coverage.textContent='当前 '+stockMargin.requested+' 只股票中，'+stockMargin.stockMarginCoverage+' 只有可用的滞后个股融资余额占比。其余股票也计入方向检验。';
     item.append(coverage);
+  }
+  if(paired?.batches){
+    const versionsById={'crossmarket-nested-v1':'跨市场','crossmarket-margin-v1':'市场两融','stock-margin-nested-v1':'个股两融','crossmarket-adaptive-v1':'滚动校准'};
+    const line=document.createElement('p');
+    line.textContent='前瞻同股票同起点对照 · '+paired.batches+' 批，'+paired.rows+' 条可评分非平盘样本，'+
+      Object.entries(paired.hits).map(([id,h])=>versionsById[id]+' '+pct(h,paired.rows)).join('，')+
+      '。恒跌 '+pct(paired.rows-paired.up,paired.rows)+'，恒涨 '+pct(paired.up,paired.rows)+'；平盘 '+paired.flat+' 条，缺少可比数据 '+paired.unpaired+' 条。';
+    item.append(line);
   }
   const details=document.createElement('details');
   details.open=document.querySelector('.model-comparison details')?.open||false;
@@ -188,7 +196,7 @@ async function update() {
         (a.currentBatch ? '当前行情批次' : '历史行情批次') + '，验证时间：' + dateTime(a.createdAt),
         '样本有限，历史时点数据和模型训练截止日期仍需核实。',
       ] : ['尚无验证报告']),
-      crossmarketCard(data.crossmarketStudy,data.marginStudy,data.stockMarginStudy,data.adaptiveStudy),directionCard(data.directionStudy),
+      crossmarketCard(data.crossmarketStudy,data.marginStudy,data.stockMarginStudy,data.adaptiveStudy,data.pairedDirectionScores),directionCard(data.directionStudy),
       card('LightGBM 验证', l ? [
         l.stocks + ' 只股票，' + l.observations + ' 条时间外样本',
         '模型误差 ' + Number(l.modelError).toFixed(2) + ' 个百分点，基准误差 ' + Number(l.baselineError).toFixed(2) + ' 个百分点',

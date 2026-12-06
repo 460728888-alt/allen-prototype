@@ -11,6 +11,7 @@ from workstation_forecasts import ADAPTIVE_VERSION, CROSS_VERSION, DIRECTION_VER
 
 FOLDER = PRIVATE / "model-audits"
 CHINA = timezone(timedelta(hours=8))
+CROSS_STUDIES = (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERSION)
 
 
 def read(path):
@@ -141,10 +142,59 @@ def update_forward(data):
     freeze(data,status,today,read(data/"calendar.json")["sessions"])
     settle_pending(data,today,"five-v2")
     settle_pending(data,today,DIRECTION_VERSION)
-    settle_pending(data,today,CROSS_VERSION)
-    settle_pending(data,today,MARGIN_VERSION)
-    settle_pending(data,today,STOCK_MARGIN_VERSION)
-    settle_pending(data,today,ADAPTIVE_VERSION)
+    for version in CROSS_STUDIES:
+        settle_pending(data,today,version)
+    compare_settled_studies()
+
+
+def paired_counts(reports):
+    origin,due=reports[0]["origin"],reports[0]["due"]
+    if any(r["origin"]!=origin or r["due"]!=due for r in reports):
+        raise ValueError("Cannot pair different forecast horizons")
+    rows=[{p["symbol"]:p for p in r["rows"]} for r in reports]
+    if any(len(group)!=len(r["rows"]) for group,r in zip(rows,reports,strict=True)):
+        raise ValueError("Duplicate symbol in prospective score")
+    common=set.intersection(*(set(group) for group in rows))
+    methods={r["modelVersion"]:dict(hits=0,upCalls=0,upHits=0) for r in reports}
+    n=up=flat=diff=0
+    for symbol in common:
+        first=rows[0][symbol]
+        if any(group[symbol]["close"]!=first["close"] or group[symbol]["actual"]!=first["actual"] for group in rows[1:]):
+            diff+=1
+            continue
+        if first["actual"]==0:
+            flat+=1
+            continue
+        n+=1
+        actual=first["actual"]>0
+        up+=int(actual)
+        for group,r in zip(rows,reports,strict=True):
+            pred=group[symbol]["direction"]
+            m=methods[r["modelVersion"]]
+            m["hits"]+=int(pred==(1 if actual else -1))
+            m["upCalls"]+=int(pred==1)
+            m["upHits"]+=int(pred==1 and actual)
+    return dict(origin=origin,due=due,rows=n,up=up,flat=flat,priceMismatches=diff,methods=methods)
+
+
+def compare_settled_studies():
+    prefix="forward-"+CROSS_STUDIES[0]+"-"
+    for first in FOLDER.glob(prefix+"????-??-??.scored.json"):
+        origin=first.name[len(prefix):len(prefix)+10]
+        output=FOLDER/("paired-five-"+origin+".json")
+        files=[FOLDER/f"forward-{v}-{origin}.scored.json" for v in CROSS_STUDIES]
+        if output.exists() or not all(p.is_file() for p in files):
+            continue
+        reports=[read(path) for path in files]
+        if [r["modelVersion"] for r in reports]!=list(CROSS_STUDIES):
+            raise ValueError("Unexpected study in forward comparison")
+        result=paired_counts(reports)
+        names=set()
+        for version in CROSS_STUDIES:
+            ledger=read(FOLDER/f"forward-{version}-{origin}.json")
+            names.update(r["symbol"] for r in ledger["predictions"])
+        result["unpaired"]=len(names)-result["rows"]-result["flat"]
+        create_once(output,result)
 
 
 def settle_pending(data,today,version):

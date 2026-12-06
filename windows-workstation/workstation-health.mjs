@@ -86,6 +86,20 @@ async function directionStudy(privateDir, status, version) {
     frozen};
 }
 
+async function pairedDirectionScores(privateDir) {
+  const folder=join(privateDir,'model-audits');
+  const names=(await readdir(folder).catch(()=>[])).filter(n=>/^paired-five-\d{4}-\d{2}-\d{2}\.json$/.test(n));
+  const reports=await Promise.all(names.map(n=>readJson(join(folder,n))));
+  const result={batches:0,rows:0,up:0,flat:0,unpaired:0,hits:{}};
+  for(const report of reports){
+    if(!report?.methods||!Number.isInteger(report.rows))continue;
+    result.batches++;result.rows+=report.rows;result.up+=report.up;result.flat+=report.flat;
+    result.unpaired+=report.unpaired;
+    for(const [name,m] of Object.entries(report.methods))result.hits[name]=(result.hits[name]||0)+m.hits;
+  }
+  return result;
+}
+
 export async function workstationHealth(root, now = new Date()) {
   const data = await activeData(root);
   const privateDir = join(root, 'workstation-private');
@@ -119,6 +133,7 @@ export async function workstationHealth(root, now = new Date()) {
   return {
     checkedAt: now.toISOString(),
     directionStudy:breadth,crossmarketStudy:crossmarket,marginStudy:margin,stockMarginStudy:stockMargin,adaptiveStudy:adaptive,
+    pairedDirectionScores:await pairedDirectionScores(privateDir),
     forwardStudy:frozen?{origin:frozen.origin,due:frozen.due,stocks:frozen.stocks,asOf:frozen.asOf,
       latestScore:realized?{due:realized.due,scored:realized.scored,unscored:realized.unscored,
         hits:realized.hits,nonflat:realized.nonflat}:null}:null,

@@ -9,7 +9,7 @@ from workstation_forecasts import price_features, chronos_five
 from workstation_forward import create_once, read, settle
 from workstation_forecasts import DIRECTION_VERSION, breadth_direction
 from workstation_direction_study import one_day, recent_bias
-from workstation_forward import freeze_direction
+from workstation_forward import freeze_direction, paired_counts
 from workstation_market_factors import known_moves, observed_sessions
 from workstation_margin_factors import known_margin
 from workstation_stock_margin import stock_features
@@ -17,6 +17,15 @@ from workstation_crossmarket_study import block_interval, calibrated, calibratio
 
 
 class FiveDayResearch(unittest.TestCase):
+    def test_paired_future_counts_keep_identical_trades_and_exclude_different_prices(self):
+        d=dict(origin="2026-12-04",due="2026-12-11",modelVersion="a")
+        a=[dict(symbol=s,actual=p,close=10.,direction=1) for s,p in (("A",.2),("B",0.),("C",-.1),("D",.1))]
+        b=[{**r,"direction":-1} for r in a[:3]]
+        b[-1]["close"]=9.
+        out=paired_counts([dict(d,rows=a),dict(d,modelVersion="b",rows=b)])
+        self.assertEqual((out["rows"],out["up"],out["flat"],out["priceMismatches"]),(1,1,1,1))
+        self.assertEqual([out["methods"][k]["hits"] for k in ("a","b")],[1,0])
+
     def test_calibration_excludes_same_day_and_future_outcomes(self):
         p=np.linspace(.2,.8,30)
         seed=[calibration_day(f"{i:03d}",p,np.arange(30)<10) for i in range(30)]
