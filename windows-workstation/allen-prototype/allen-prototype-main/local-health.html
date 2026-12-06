@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>工作站状态</title>
+  <link rel="stylesheet" href="./personal.css">
+  <style>
+    .health-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px; margin:24px 0; }
+    .health-card { padding:20px; border:1px solid #d5dde1; border-radius:12px; background:#fff; }
+    .health-card h2 { margin:0 0 12px; font-size:1.1rem; }
+    .health-card p { margin:8px 0; line-height:1.6; }
+    .health-state { font-weight:700; }
+    .attention { color:#9b2c22; }
+  </style>
+</head>
+<body>
+<main class="shell">
+  <a href="./">返回研究台</a>
+  <h1>工作站状态</h1>
+  <p id="checked" role="status">正在检查本机服务…</p>
+  <div class="health-grid" id="health"></div>
+  <button id="refresh" type="button">重新检查</button>
+</main>
+<script type="module" src="./local-health.js"></script>
+</body>
+</html>
