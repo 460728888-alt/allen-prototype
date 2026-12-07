@@ -200,6 +200,7 @@ export async function workstationHealth(root, now = new Date()) {
       precision:r.scores.all,newEquities:r.scores.recovered??null}:null;
   }))).filter(Boolean);
   const expandedTransfer=await readJson(join(privateDir,'model-audits','reconciled-etf-transfer','results.json'));
+  const stableTransfer=await readJson(join(privateDir,'model-audits','stable-peer-etf-transfer','results.json'));
   const researchForward=await Promise.all(['paired-disclosure-five-','paired-neural-five-','paired-stable-peer-five-'].map(prefix=>pairedDirectionScores(privateDir,prefix)));
   const temporalComparisons=(await Promise.all(['market-analog-pressure-v1','temporal-multihorizon-breadth-v1'].map(async model=>{
     const groups=await Promise.all(['common','recent','annual'].map(async group=>{
@@ -244,7 +245,8 @@ export async function workstationHealth(root, now = new Date()) {
     pathStudy,pathDirectionScores:await pairedDirectionScores(privateDir,'paired-path-five-'),
     curveStudy,curveDirectionScores:await pairedDirectionScores(privateDir,'paired-if-five-'),
     rankStudy,trendStudy,boostStudy,voteStudy,calendarStudy,calendarForward,transferSummary,boltProgress,peerProgress,cadenceSummary,vintageSummary,disclosedSummary,
-    recoverySummary,factorSummary,recoveredModels,expandedTransfer:expandedTransfer?.cohorts??null,researchForward,temporalComparisons,jointValidation,stablePeer,
+    recoverySummary,factorSummary,recoveredModels,expandedTransfer:expandedTransfer?.cohorts??null,stableTransfer:stableTransfer?.cohorts??null,
+    researchForward,temporalComparisons,jointValidation,stablePeer,
     neuralProgress:neuralProgress?.model==='neural-breadth-shrink-v1'?{
       state:neuralProgress.state,completedRefits:neuralProgress.completedRefits,totalRefits:neuralProgress.totalRefits,
       fullWindows:neuralProgress.fullWindows,plannedWindows:neuralProgress.plannedWindows,score:neuralProgress.fullWindowScores,

@@ -56,10 +56,32 @@ function crossmarketCard(data) {
   const progress=upgrades.length ? '首批 '+upgrades.length+' 组宏观模型已复核，原三段达到 60% 需要命中 '+Math.ceil(.6*m.rows).toLocaleString()+' 次。'+
     (passed.length ? passed.join('、')+' 达标。' : '这批组合均低于该门槛。') : '宏观组合等待完成回测。';
   const boost=data.boostStudy?.transitionComparison,vote=data.voteStudy?.transitionComparison;
-  const current=boost&&vote&&boost.matched.ensemble.rows===vote.matched.ensemble.rows
+  const previous=boost&&vote&&boost.matched.ensemble.rows===vote.matched.ensemble.rows
     ? '在相同的 '+boost.matchedPeriods+' 个历史窗口，分组学习排序的五日方向命中率为 '+pct(boost.matched.ensemble.hits,boost.matched.ensemble.rows)+
       '，市场方向投票为 '+pct(vote.matched.ensemble.hits,vote.matched.ensemble.rows)+'。'
     : progress;
+  let current=previous;
+  if(data.jointValidation?.models?.rank){
+    const j=data.jointValidation;
+    const labels={calendar:'日历与市场宽度',peer:'股票联动与财报',neural:'神经网络',analog:'市场相似日',calibration:'方向信号校准'};
+    const candidates=Object.entries(labels).map(([key,name])=>({name,hits:j.models[key]?.hits,rows:j.rows}));
+    if(data.stablePeer?.common) candidates.push({name:'股票联动与财报第二版',...data.stablePeer.common});
+    for(const c of data.temporalComparisons??[]){
+      if(c.model==='temporal-multihorizon-breadth-v1'){
+        const common=c.groups.find(v=>v.group==='common');
+        if(common) candidates.push({name:'多周期时序网络',...common});
+      }
+    }
+    const cadence=data.cadenceSummary?.groups?.common;
+    if(cadence?.windows===18){
+      for(const [key,name] of [['daily','每日重训'],['weekly','每五日重训']]){
+        if(cadence[key]) candidates.push({name,...cadence[key]});
+      }
+    }
+    const best=candidates.filter(c=>c.rows===j.rows&&Number.isInteger(c.hits)).sort((a,b)=>b.hits-a.hits)[0];
+    if(best) current='相同 '+j.windows+' 个历史窗口共 '+j.rows.toLocaleString()+' 条记录。原模型命中 '+pct(j.models.rank.hits,j.rows)+
+      '，本轮已完成检验的候选中，'+best.name+' 最高，为 '+pct(best.hits,j.rows)+'。';
+  }
   const item=card(title,[
     current,
     '原测试样本 '+m.rows.toLocaleString()+' 条，上一版命中 '+pct(study.priorHits,m.rows)+'。同期恒跌 '+pct(m.rows-m.up,m.rows)+'，恒涨 '+pct(m.up,m.rows)+'。',
@@ -160,9 +182,18 @@ function crossmarketCard(data) {
       data.researchForward.flatMap((r,i)=>r.rows?[[labels[i],r.batches,r.rows.toLocaleString(),pct(r.hits[models[i]],r.rows)]]:[])));
   }
   if(data.expandedTransfer){
-    item.append(table('补齐行情后 · 未参与训练的 ETF 股票池',['股票池','有行情 / 入选股票','有效记录','对照','日历模型'],
-      Object.entries(data.expandedTransfer).map(([name,v])=>[name,v.covered+' / '+v.selected,v.metrics.overall.rows.toLocaleString(),
-        pct(v.metrics.overall.hits-v.metrics.overall.netHits,v.metrics.overall.rows),pct(v.metrics.overall.hits,v.metrics.overall.rows)])));
+    const headers=['股票池','有行情 / 入选股票','有效记录','原模型','日历模型'];
+    if(data.stableTransfer) headers.push('联动与财报第二版');
+    item.append(table('补齐行情后 · 未参与训练的 ETF 股票池',headers,
+      Object.entries(data.expandedTransfer).map(([name,v])=>{
+        const base=v.metrics.overall;
+        const cells=[name,v.covered+' / '+v.selected,base.rows.toLocaleString(),pct(base.hits-base.netHits,base.rows),pct(base.hits,base.rows)];
+        if(data.stableTransfer){
+          const test=data.stableTransfer[name]?.precision;
+          cells.push(test?.rows===base.rows&&test.hits-test.netHits===base.hits?pct(test.hits,test.rows):'—');
+        }
+        return cells;
+      })));
   }
   if(data.temporalComparisons?.length){
     const details=document.createElement('details'),title=document.createElement('summary');
