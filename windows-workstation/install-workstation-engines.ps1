@@ -5,8 +5,8 @@ $uv = Join-Path $rt 'uv/uv.exe'
 $gpuEnv = Join-Path $rt 'ml-cuda'
 $gpu = Join-Path $gpuEnv 'Scripts/python.exe'
 $env:UV_CACHE_DIR = Join-Path $rt 'uv-cache'
-& $uv pip install --python $python 'pypdf==7.3.0'
-if ($LASTEXITCODE) { throw 'Cannot install the ETF annual report reader.' }
+& $uv pip install --python $python 'pypdf==7.3.0' 'baostock==0.9.4'
+if ($LASTEXITCODE) { throw 'Cannot install the ETF report reader and historical quote client.' }
 if (!(Test-Path -LiteralPath $gpu)) {
     & $uv venv $gpuEnv --python $python
     if ($LASTEXITCODE) { throw 'Cannot create the CUDA environment.' }
