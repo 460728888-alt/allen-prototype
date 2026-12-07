@@ -30,6 +30,7 @@ def main():
     cpu = ROOT / "runtime/ml/Scripts/python.exe"
     gpu = ROOT / "runtime/ml-cuda/Scripts/python.exe"
     errors = []
+    from workstation_calendar_live import run as fast_close, verify_sealed
     from workstation_entry_study import run as entry_study
     try:
         _,entry_state=entry_study()
@@ -37,6 +38,11 @@ def main():
     except (OSError,ValueError,RuntimeError) as exc:
         print("next-open watch failed",exc,flush=True)
         errors.append("next-open watch")
+    try:
+        print("Close forecasts",fast_close(),flush=True)
+    except (OSError,ValueError,RuntimeError) as exc:
+        print("Fast paired close forecasts failed:",exc,flush=True)
+        errors.append("paired close forecasts")
     for model, pattern in (("chronos", "chronos-*Z.json"), ("lightgbm", "lightgbm-*Z.summary.json")):
         version = CHRONOS_VERSION if model == "chronos" else LGB_VERSION
         if valid_report(folder, pattern, status["generatedAt"], version) and (model!="lightgbm" or fit_path(status["generatedAt"]).is_file()):
@@ -65,6 +71,7 @@ def main():
                 subprocess.run([gpu,ROOT/"workstation_crossmarket_study.py","--sequence"],
                                check=True,timeout=3600,env=dict(os.environ,PYTHONIOENCODING="utf-8"))
             report=crossmarket_study(data,version)
+            verify_sealed(report)
             if not (folder/f"forward-{version}-{current['dataThrough']}.json").is_file():
                 verify_calls(report)
                 freeze_direction(report,current,sessions,datetime.now(CHINA))

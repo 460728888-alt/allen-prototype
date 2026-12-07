@@ -45,6 +45,11 @@ def baseline_data():
     market = read(data / "market.json")
     today = market["dataThrough"]
     symbols = read(control)["symbols"]
+    price_seal=read(direction_path(batch,RANK_VERSION).with_suffix(".sources.json"))
+    details=price_seal["stockDetails"]
+    if (price_seal["batch"]!=batch or price_seal["callsSha256"]!=plan["controlCallsSha256"]
+            or set(details)!=set(symbols) or any(sha(data/"stocks"/(s+".json"))!=h for s,h in details.items())):
+        raise ValueError("Local stock details differ from the archived control")
     source = direction_path(batch, CROSS_VERSION).with_suffix(".sources.json")
     seal = read(source)
     for p,h in ([(PRIVATE / f,h) for f,h in seal["archives"].items()] +
