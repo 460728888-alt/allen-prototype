@@ -4,9 +4,55 @@ from datetime import datetime,timezone
 import time
 
 from workstation_calendar_challenge import checked_write
+from workstation_crossmarket_study import historical_precision
 from workstation_early_history import sha
 from workstation_forecasts import CALENDAR_VERSION,direction_path
 from workstation_forward import FOLDER,read
+from workstation_signal_calibration import bits
+
+
+def matched_leader(name,protocol,expected,baseline):
+    groups={};positive=correct=0
+    peer={}
+    calibration={}
+    if name in ("calendar","peer"):
+        peer={row["origin"]:row for row in read(FOLDER/"peer-disclosure-bag-v1"/"ensemble-024.calls.json")["days"]}
+    if name=="calibration":
+        calibration={row["origin"]:row for row in read(FOLDER/"matured-signal-calibration-v1"/"calls.json")["days"]}
+    for f in protocol["folds"]:
+        if f["group"]!="common":
+            continue
+        start=f["start"];g=groups.setdefault(f["period"],dict(leader=[],control=[]))
+        rank=read(FOLDER/"neural-breadth-shrink-v1"/(start+".json"))["calls"]
+        if name in ("calendar","peer"):
+            chosen=[peer[s] for s in f["origins"]]
+        elif name=="calibration":
+            chosen=[calibration[s] for s in f["origins"]]
+        elif name in ("daily","weekly"):
+            chosen=[read(FOLDER/"calendar-refit-frequency-v1"/(s+".json")) for s in f["origins"]]
+        elif name=="neural":
+            chosen=rank
+        else:
+            folder,prefix={"stablePeer":("stable-peer-disclosure-v2",""),"temporal":("temporal-multihorizon-breadth-v1","common-"),
+                           "analog":("market-analog-pressure-v1","common-")}[name]
+            chosen=read(FOLDER/folder/(prefix+start+".json"))["days"]
+        key={"calendar":"rank_control","daily":"daily","weekly":"weekly"}.get(name,"ensemble")
+        for x,y,s in zip(chosen,rank,f["origins"],strict=True):
+            if x["origin"]!=s or any(x[k]!=y[k] for k in ("origin","due","eligible","actualUp")):
+                raise ValueError("Winning model does not match the original stock-level baseline")
+            mask,up,call=bits(x["eligible"]),bits(x["actualUp"]),bits(x["upCalls"][key])
+            old=bits(y["upCalls"]["rank_control"])
+            if (call|old|up)&~mask:
+                raise ValueError("Out-of-cohort prediction in primary result")
+            positive+=call.bit_count();correct+=(up&call).bit_count()
+            for label,c in (("leader",call),("control",old)):
+                g[label].append(dict(origin=s,rows=mask.bit_count(),up=up.bit_count(),hits=(mask&~(up^c)).bit_count()))
+    def series(k):
+        return dict(holdouts=[dict(start=g[k][0]["origin"],end=g[k][-1]["origin"],days=g[k]) for g in groups.values()])
+    measured=historical_precision(series("leader"),series("control"))
+    if (measured["rows"],measured["hits"],measured["hits"]-measured["netHits"])!=(expected["rows"],expected["hits"],baseline["hits"]):
+        raise ValueError("Primary result could not be independently reproduced")
+    return dict(**measured,upCalls=positive,upHits=correct)
 
 
 def collect(start,end,code):
@@ -42,6 +88,7 @@ def collect(start,end,code):
     if any(p["rows"]!=rows for p in common.values()):
         raise ValueError("Would compare models on different primary denominators")
     best=max((k for k in common if k!="rank"),key=lambda k:common[k]["hits"])
+    leader=matched_leader(best,protocol,common[best],common["rank"])
     cal=source("matured-signal-calibration-v1/results.json")
     if cal:
         recent["calibration"]=cal["groups"]["recent"]["precision"]
@@ -86,7 +133,7 @@ def collect(start,end,code):
     temporal_warmup=source("temporal-multihorizon-breadth-v1/cold-start-sources.json")
     return dict(startUTC=datetime.fromtimestamp(start,timezone.utc).isoformat(),endUTC=datetime.fromtimestamp(end,timezone.utc).isoformat(),
                 windowSeconds=end-start,codeBackup=code,marketThrough=market_through,horizon=5,upDecisionThreshold=.5,targetAccuracy=.60,
-                primary=dict(windows=joint["windows"],origins=joint["origins"],rows=rows,methods=common,best=best,
+                primary=dict(windows=joint["windows"],origins=joint["origins"],rows=rows,methods=common,best=best,leaderVsOriginal=leader,
                              reachesTarget=common[best]["hits"]*5>=rows*3),
                 recent=recent,chronos=bolt,external=expanded["cohorts"] if expanded else None,
                 externalStablePeer=stable_transfer["cohorts"] if stable_transfer else None,annual=annual,prices=prices,

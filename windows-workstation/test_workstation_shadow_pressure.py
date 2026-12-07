@@ -1,5 +1,8 @@
 import unittest
-from datetime import date,timedelta
+from datetime import date,datetime,timedelta
+from hashlib import sha256
+from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -7,9 +10,30 @@ import numpy as np
 
 from workstation_market_analog import MarketAnalog,pressure
 from workstation_shadow_live import verified_rows
+from workstation_forecasts import CALENDAR_VERSION
+from workstation_forward import CHINA,SHADOW_STUDIES,create_once,freeze_direction,read
 
 
 class ShadowDirectionTests(unittest.TestCase):
+    def test_seal_records_mature_training_date_and_immutable_control(self):
+        dates=["2024-03-08","2024-03-11","2024-03-12","2024-03-13","2024-03-14","2024-03-15","2024-03-18"]
+        now=datetime(2024,3,11,16,tzinfo=CHINA);day=dates[1]
+        status=dict(generatedAt="batch",dataThrough=day,closingCheck=dict(date=day))
+        rows=[dict(symbol="A",close=4.,direction=-1)]
+        report=dict(version=SHADOW_STUDIES[2],origin=day,batch="batch",created=now.isoformat(),predictions=rows,
+                    benchmark=1,fitThrough=dates[0])
+        with tempfile.TemporaryDirectory() as tmp, patch("workstation_forward.FOLDER",Path(tmp)):
+            control=Path(tmp)/f"forward-{CALENDAR_VERSION}-{day}.json"
+            create_once(control,dict(origin=day,marketGeneratedAt="batch",predictions=rows))
+            with self.assertRaises(ValueError):
+                freeze_direction(dict(report,fitThrough=day),status,dates,now)
+            with self.assertRaises(ValueError):
+                freeze_direction(dict(report,predictions=[dict(symbol="A",close=3.,direction=1)]),status,dates,now)
+            freeze_direction(report,status,dates,now)
+            sealed=read(Path(tmp)/f"forward-{report['version']}-{day}.json")
+            self.assertEqual(sealed["fitThrough"],dates[0])
+            self.assertEqual(sealed["controlSha256"],sha256(control.read_bytes()).hexdigest())
+
     def test_matching_prices_still_require_identical_control_calls(self):
         market={"stocks":[{"symbol":"A","price":4.0},{"symbol":"B","price":8.0}]}
         d=SimpleNamespace(indices=np.array([0,1]),closes=np.array([4.,8.]))

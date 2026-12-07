@@ -1,5 +1,6 @@
 """Freeze live five-session model calls and settle them against checked closing releases."""
 import json
+import hashlib
 import math
 import os
 import re
@@ -179,10 +180,23 @@ def freeze_direction(report, status, sessions, now):
             if (any(not isinstance(row.get(k),(int,float)) or not 0<=row[k]<=1 for k in ("rankScore","controlScore"))
                     or row["direction"]!=(1 if row["rankScore"]>=.5 else -1)):
                 raise ValueError("Forward ordering evidence differs from the stock direction")
+    provenance={}
+    if version in SHADOW_STUDIES:
+        through=report.get("fitThrough")
+        if not isinstance(through,str) or through not in sessions or through>=today:
+            raise ValueError("A shadow forecast must specify its last fully matured training date")
+        control=RANK_VERSION if version==SHADOW_STUDIES[1] else CALENDAR_VERSION
+        control_path=FOLDER/f"forward-{control}-{today}.json"
+        raw=control_path.read_bytes()
+        parent=json.loads(raw)
+        if (parent["origin"]!=today or parent["marketGeneratedAt"]!=report["batch"] or
+            [(r["symbol"],r["close"]) for r in parent["predictions"]]!=[(r["symbol"],r["close"]) for r in report["predictions"]]):
+            raise ValueError("Research forecast and sealed control use different market observations")
+        provenance=dict(fitThrough=through,controlVersion=control,controlSha256=hashlib.sha256(raw).hexdigest())
     create_once(FOLDER/f"forward-{version}-{today}.json",
                 {"version":version,"origin":today,"due":sessions[i+5],"asOf":now.isoformat(),
                  "marketGeneratedAt":report["batch"],"stocks":len(report["predictions"]),
-                 "benchmark":report["benchmark"],"predictions":report["predictions"]})
+                 "benchmark":report["benchmark"],"predictions":report["predictions"],**provenance})
 
 
 def update_forward(data):
