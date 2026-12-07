@@ -131,9 +131,37 @@ function crossmarketCard(data) {
     if(peer){
       lines.push('股票联动与财报模型'+(stages[peer.state]||'等待核实')+'，已完成 '+peer.completed+' 轮，每轮 '+peer.folds+' 组。');
       if(peer.common) lines.push('完整模型在共同历史窗口命中 '+pct(peer.common.hits,peer.common.rows)+'。');
+      if(peer.recent) lines.push('近期三个窗口命中 '+pct(peer.recent.hits,peer.recent.rows)+'，同期日历模型为 '+pct(peer.recent.hits-peer.recent.netHits,peer.recent.rows)+'。');
     }
     note.textContent=lines.join('');
     item.append(note);
+  }
+
+  if(data.recoverySummary){
+    const r=data.recoverySummary,note=document.createElement('p');
+    note.textContent='缺失历史行情双源核验通过 '+r.accepted+' / '+r.enrolled+' 只，已知行情对照通过 '+r.passed+' / '+r.controls+' 只。';
+    item.append(note);
+  }
+  if(data.recoveredModels?.length){
+    item.append(table('补入核验行情后 · 历年披露股票池',['模型','新增股票','有效样本','对应对照','候选','新增样本命中率'],
+      data.recoveredModels.map(r=>[r.model==='calendar-breadth-bag-v1'?'日历与市场宽度':'神经网络',r.added,r.precision.rows.toLocaleString(),
+        pct(r.precision.hits-r.precision.netHits,r.precision.rows),pct(r.precision.hits,r.precision.rows),
+        r.newEquities?pct(r.newEquities.hits,r.newEquities.rows):'—'])));
+  }
+  if(data.researchForward?.some(r=>r.rows)){
+    const models=['peer-disclosure-bag-v1','neural-breadth-shrink-v1'];
+    item.append(table('研究模型 · 收盘封存后的五日实测',['模型','已结算批次','共同有效记录','方向命中率'],
+      data.researchForward.flatMap((r,i)=>r.rows?[[i===0?'股票联动与财报':'神经网络',r.batches,r.rows.toLocaleString(),pct(r.hits[models[i]],r.rows)]]:[])));
+  }
+  if(data.temporalComparisons?.length){
+    const details=document.createElement('details'),title=document.createElement('summary');
+    title.textContent='市场相似日与多周期神经网络的验证结果';
+    details.append(title);
+    const groups={common:'共同 18 个历史窗口',recent:'近期三个窗口',annual:'按历年披露重建的股票池'};
+    details.append(table('以日历与市场宽度模型为对照',['候选','验证样本','有效记录','对照','候选命中率'],
+      data.temporalComparisons.flatMap(m=>m.groups.map(g=>[m.model==='market-analog-pressure-v1'?'市场相似日':'多周期时序网络',
+        groups[g.group],g.rows.toLocaleString(),pct(g.hits-g.netHits,g.rows),pct(g.hits,g.rows)]))));
+    item.append(details);
   }
   if(data.freshStudies?.length){
     item.append(table('新增测试期的五日方向命中率',['模型及测试期','有效样本','对照模型','新模型','恒涨','恒跌'],data.freshStudies.map(r=>{
