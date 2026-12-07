@@ -147,7 +147,28 @@ export async function workstationHealth(root, now = new Date()) {
   const [early,earlyCoverage]=await Promise.all(['.json','.coverage.json'].map(suffix=>
     readJson(join(privateDir,'model-audits','historical-breadth-path-mixture-v1'+suffix))));
   const challenge=await readJson(join(privateDir,'model-audits','historical-if-curve-breadth-v1.json'));
-  const freshStudies=await Promise.all(['conditional-stock-rank-v1','index-trend-rank-v1','purged-lambdarank-v1','matured-market-vote-v1'].map(async version=>{
+  const calendarVersion='calendar-breadth-bag-v1';
+  const [calendarStudy, transfer, neuralProgress, calendarForward]=await Promise.all([
+    directionStudy(privateDir,status,calendarVersion),
+    readJson(join(privateDir,'model-audits','transfer-'+calendarVersion+'.json')),
+    readJson(join(privateDir,'model-audits','neural-breadth-shrink-v1','status.json')),
+    pairedDirectionScores(privateDir,'paired-calendar-five-'),
+  ]);
+  const transferSummary=transfer?.version===calendarVersion?Object.entries(transfer.cohorts).map(([name,c])=>({
+    name,precision:c.precision,from:c.years[0].start,through:c.years.at(-1).end,pending:transfer.pendingOrigins,
+  })):null;
+  const [bolt,peerDisclosure]=await Promise.all(['chronos-bolt-direction-v1','peer-disclosure-bag-v1'].map(
+    model=>readJson(join(privateDir,'model-audits',model,'status.json'))));
+  const boltProgress=bolt?.model==='chronos-bolt-direction-v1'?{
+    state:bolt.state,completed:bolt.completedRefits,total:bolt.totalRefits,
+    recent:bolt.scores?.recent?.complete===bolt.scores?.recent?.planned?bolt.scores?.recent?.precision:null,
+    additional:bolt.scores?.additional?.complete===bolt.scores?.additional?.planned?bolt.scores?.additional?.precision:null,
+  }:null;
+  const peerProgress=peerDisclosure?.model==='peer-disclosure-bag-v1'?{
+    state:peerDisclosure.state,completed:peerDisclosure.completedPasses,folds:peerDisclosure.foldsPerPass,
+    currentFold:peerDisclosure.currentFold??null,common:peerDisclosure.scores?.common??null,
+  }:null;
+  const freshStudies=await Promise.all(['conditional-stock-rank-v1','index-trend-rank-v1','purged-lambdarank-v1','matured-market-vote-v1',calendarVersion].map(async version=>{
     const r=await readJson(join(privateDir,'model-audits','historical-'+version+'.json'));
     if(r?.version!==version)return null;
     return {version,from:r.years[0].start,through:r.years.at(-1).end,origins:r.origins,stocks:r.distinctScoredStocks,
@@ -173,7 +194,12 @@ export async function workstationHealth(root, now = new Date()) {
     transitionStudy:transition,transitionDirectionScores:await pairedDirectionScores(privateDir,'paired-transition-five-'),
     pathStudy,pathDirectionScores:await pairedDirectionScores(privateDir,'paired-path-five-'),
     curveStudy,curveDirectionScores:await pairedDirectionScores(privateDir,'paired-if-five-'),
-    rankStudy,trendStudy,boostStudy,voteStudy,freshStudies:freshStudies.filter(Boolean),recentComparison,
+    rankStudy,trendStudy,boostStudy,voteStudy,calendarStudy,calendarForward,transferSummary,boltProgress,peerProgress,
+    neuralProgress:neuralProgress?.model==='neural-breadth-shrink-v1'?{
+      state:neuralProgress.state,completedRefits:neuralProgress.completedRefits,totalRefits:neuralProgress.totalRefits,
+      fullWindows:neuralProgress.fullWindows,plannedWindows:neuralProgress.plannedWindows,score:neuralProgress.fullWindowScores,
+    }:null,
+    freshStudies:freshStudies.filter(Boolean),recentComparison,
     learnedForward:await pairedDirectionScores(privateDir,'paired-learned-five-'),
     boostDirectionScores:await pairedDirectionScores(privateDir,'paired-boost-five-'),voteDirectionScores:await pairedDirectionScores(privateDir,'paired-vote-five-'),
     rankDirectionScores:await pairedDirectionScores(privateDir,'paired-rank-five-'),trendDirectionScores:await pairedDirectionScores(privateDir,'paired-trend-five-'),

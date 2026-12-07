@@ -48,7 +48,7 @@ function crossmarketCard(data) {
   const latest=[['宏观市场状态',data.regimeStudy],['收益分布',data.distributionStudy],['境内 ETF 强弱',data.fundStudy],['按方向命中选权重',data.hitStudy]];
   const versions=[['跨市场',study],['市场两融',margin],['个股两融',stockMargin],['滚动校准',adaptive],
     ['联动分组',data.peerStudy],['指数盘面',data.flowStudy],['双周期在线',data.onlineStudy],['时序神经网络',data.sequenceStudy],...latest,['统一市场敞口（锁定复验）',data.exposureStudy],['财报校准',data.filingStudy],['相似盘面分组',data.transitionStudy],['市场宽度路径',data.pathStudy],['股指期货价差',data.curveStudy],
-    ['个股相对强弱',data.rankStudy],['指数长期趋势',data.trendStudy],['分组学习排序',data.boostStudy],['市场方向投票',data.voteStudy]];
+    ['个股相对强弱',data.rankStudy],['指数长期趋势',data.trendStudy],['分组学习排序',data.boostStudy],['市场方向投票',data.voteStudy],['日历与市场宽度',data.calendarStudy]];
   const pct=(a,n)=>n?(a*100/n).toFixed(2)+'%':'—';
   const m=study.methods.ensemble;
   const upgrades=latest.filter(([,v])=>v?.methods.ensemble.rows===m.rows);
@@ -93,10 +93,52 @@ function crossmarketCard(data) {
     }
     const wrap=document.createElement('div');wrap.className='model-table';wrap.append(el);return wrap;
   }
+  const historical=data.calendarStudy?.historicalPrecision;
+  if(historical?.rows){
+    const note=document.createElement('p');
+    const paired=data.calendarForward;
+    note.textContent='日历与市场宽度模型在 '+historical.periods+' 个共同历史窗口命中 '+pct(historical.hits,historical.rows)
+      +'，原模型 '+pct(historical.hits-historical.netHits,historical.rows)+'。'
+      +(paired?.rows?'两者共同到期的前瞻样本 '+paired.rows.toLocaleString()+' 条。':'前瞻预测尚无共同到期成绩。');
+    item.append(note);
+  }
+  if(data.transferSummary?.length){
+    item.append(table('池外股票检验 · 按 2023 年年报持仓选样',['ETF','有评分 / 入选股票','有效样本','原模型','新模型'],data.transferSummary.map(c=>{
+      const p=c.precision;
+      return [c.name,p.scoredStocks+' / '+p.requestedStocks,p.rows.toLocaleString(),pct(p.hits-p.netHits,p.rows),pct(p.hits,p.rows)];
+    })));
+    const p=document.createElement('p'),cohort=data.transferSummary[0];
+    p.textContent='预测日期 '+cohort.from+' 至 '+cohort.through+'，另有 '+(cohort.pending?.length??0)+' 个日期待五日收盘。';
+    item.append(p);
+  }
+  if(data.neuralProgress){
+    const g=data.neuralProgress,note=document.createElement('p');
+    const state=({training:'训练中',complete:'已结束',time_limit:'已到时间上限',failed:'运行中断'})[g.state]||'等待核实';
+    note.textContent='神经网络候选'+state+'，已复算 '+g.completedRefits+' / '+g.totalRefits+' 组。'
+      +(g.state==='complete'&&g.score?.rows?'全部历史窗口命中 '+pct(g.score.hits,g.score.rows)+'。':'');
+    item.append(note);
+  }
+  if(data.boltProgress||data.peerProgress){
+    const note=document.createElement('p');
+    const bolt=data.boltProgress,peer=data.peerProgress;
+    const stages={training:'训练中',preparing:'正在准备数据',complete:'已结束',time_limit:'已到时间上限',failed:'运行中断'};
+    const lines=[];
+    if(bolt){
+      lines.push('Chronos 五日方向微调'+(stages[bolt.state]||'等待核实')+'，完成 '+bolt.completed+' / '+bolt.total+' 组。');
+      if(bolt.recent) lines.push('近期三个窗口命中 '+pct(bolt.recent.hits,bolt.recent.rows)+'，同样本对照 '+pct(bolt.recent.hits-bolt.recent.netHits,bolt.recent.rows)+'。');
+      if(bolt.additional) lines.push('其余五个窗口命中 '+pct(bolt.additional.hits,bolt.additional.rows)+'。');
+    }
+    if(peer){
+      lines.push('股票联动与财报模型'+(stages[peer.state]||'等待核实')+'，已完成 '+peer.completed+' 轮，每轮 '+peer.folds+' 组。');
+      if(peer.common) lines.push('完整模型在共同历史窗口命中 '+pct(peer.common.hits,peer.common.rows)+'。');
+    }
+    note.textContent=lines.join('');
+    item.append(note);
+  }
   if(data.freshStudies?.length){
     item.append(table('新增测试期的五日方向命中率',['模型及测试期','有效样本','对照模型','新模型','恒涨','恒跌'],data.freshStudies.map(r=>{
       const p=r.precision;
-      const label=({'conditional-stock-rank-v1':'个股相对强弱','index-trend-rank-v1':'指数长期趋势','purged-lambdarank-v1':'分组学习排序','matured-market-vote-v1':'市场方向投票'})[r.version]??r.version;
+      const label=({'conditional-stock-rank-v1':'个股相对强弱','index-trend-rank-v1':'指数长期趋势','purged-lambdarank-v1':'分组学习排序','matured-market-vote-v1':'市场方向投票','calendar-breadth-bag-v1':'日历与市场宽度'})[r.version]??r.version;
       return [label+' · '+r.from+' 至 '+r.through,p.rows.toLocaleString(),pct(p.hits-p.netHits,p.rows),pct(p.hits,p.rows),pct(r.up,p.rows),pct(p.rows-r.up,p.rows)];
     })));
   }

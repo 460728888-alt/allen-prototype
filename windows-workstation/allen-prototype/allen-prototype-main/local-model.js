@@ -51,7 +51,7 @@ form.addEventListener('submit', async event => {
       [['联动分组',forecast.peerDirection],['指数盘面',forecast.flowDirection],['双周期在线',forecast.onlineDirection],['时序神经网络',forecast.sequenceDirection],
        ['宏观市场状态',forecast.regimeDirection],['收益分布',forecast.distributionDirection],['境内 ETF 强弱',forecast.fundDirection],['按方向命中选权重',forecast.hitDirection],
        ['统一市场敞口（研究候选）',forecast.exposureDirection],['财报校准',forecast.filingDirection],['相似盘面分组',forecast.transitionDirection],['市场宽度路径',forecast.pathDirection],['股指期货价差',forecast.curveDirection],
-       ['个股相对强弱',forecast.rankDirection],['指数长期趋势',forecast.trendDirection],['分组学习排序',forecast.boostDirection],['市场方向投票',forecast.voteDirection]]
+       ['个股相对强弱',forecast.rankDirection],['指数长期趋势',forecast.trendDirection],['分组学习排序',forecast.boostDirection],['市场方向投票',forecast.voteDirection],['日历与市场宽度（盘前已封存）',forecast.calendarDirection]]
         .filter(([,value])=>value).map(([name,value])=>name+'判断'+({up:'上涨',down:'下跌'}[value])+'。').join('')+
       '各模型的历史成绩和前瞻核验可在下方查看。':
       '本批次尚无该股票的跨市场组合预测。';

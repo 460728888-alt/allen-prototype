@@ -35,6 +35,8 @@ BOOST_VERSION = "purged-lambdarank-v1"
 BOOST_METHODS = ("rank_control","boost_rank","calibrated_rank","ensemble")
 VOTE_VERSION = "matured-market-vote-v1"
 VOTE_METHODS = ("rank_control","global_vote","regime_vote","ensemble")
+CALENDAR_VERSION = "calendar-breadth-bag-v1"
+CALENDAR_METHODS = ("rank_control","calendar_market","calendar_stock","ensemble")
 
 
 def doubled_ranks(scores):
@@ -107,6 +109,29 @@ def breadth_direction(symbol, status, version=DIRECTION_VERSION):
         # Optional batch research can be unavailable while the core models remain usable.
         return None
     return None
+
+
+def frozen_calendar_direction(symbol,status,sessions):
+    from datetime import date,datetime
+    try:
+        origin=date.fromisoformat(status["dataThrough"]).isoformat()
+        index=sessions.index(origin)
+        ledger=json.loads((PRIVATE/"model-audits"/f"forward-{CALENDAR_VERSION}-{origin}.json").read_bytes())
+        if (ledger["version"]!=CALENDAR_VERSION or ledger["marketGeneratedAt"]!=status["generatedAt"]
+                or ledger["origin"]!=origin or ledger["due"]!=sessions[index+5]):
+            return None
+        sealed=datetime.fromisoformat(ledger["asOf"])
+        close=datetime.fromisoformat(origin+"T15:05:00+08:00")
+        open_cutoff=datetime.fromisoformat(sessions[index+1]+"T09:15:00+08:00")
+        if not close<=sealed<open_cutoff:
+            return None
+        directions={row["symbol"]:row["direction"] for row in ledger["predictions"]}
+        if (len(directions)!=len(ledger["predictions"]) or len(directions)!=ledger["stocks"]
+                or type(directions[symbol])!=int or directions[symbol] not in (-1,1)):
+            return None
+        return "up" if directions[symbol]==1 else "down"
+    except (OSError,ValueError,TypeError,KeyError,IndexError):
+        return None
 
 
 def frozen_stock_rank(symbol,status):

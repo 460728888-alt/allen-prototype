@@ -33,14 +33,15 @@ from workstation_transition_study import TransitionStudy, PROTOCOL
 from workstation_forecasts import RANK_VERSION,RANK_METHODS,doubled_ranks,ranking_auc
 from workstation_relative_rank import RelativeRankStudy,PROTOCOL as RANK_PROTOCOL
 from workstation_market_vote import MarketVoteStudy, PROTOCOL as VOTE_PROTOCOL
-from workstation_forecasts import VOTE_VERSION,VOTE_METHODS
+from workstation_forecasts import VOTE_VERSION,VOTE_METHODS,CALENDAR_VERSION,CALENDAR_METHODS
+from workstation_calendar_breadth import CalendarBreadthStudy, PROTOCOL as CALENDAR_PROTOCOL
 from workstation_boost_rank import BoostRankStudy,PROTOCOL as BOOST_PROTOCOL
 from workstation_forecasts import BOOST_VERSION,BOOST_METHODS,TREND_VERSION,TREND_METHODS
 from workstation_index_trend import IndexTrendStudy,PROTOCOL as TREND_PROTOCOL
 from workstation_breadth_path import BreadthPathStudy, PROTOCOL as PATH_PROTOCOL
 from workstation_futures_curve import FuturesCurveStudy, PARAMETERS as CURVE_PARAMETERS, ROOT as CURVE_ROOT, load_curve
 CURVE_PROTOCOL=dict(breadth=PATH_PROTOCOL,futures=CURVE_PARAMETERS)
-STATE_METHODS={TRANSITION_VERSION:TRANSITION_METHODS,PATH_VERSION:PATH_METHODS,FUTURES_VERSION:PATH_METHODS,RANK_VERSION:RANK_METHODS,TREND_VERSION:TREND_METHODS,BOOST_VERSION:BOOST_METHODS,VOTE_VERSION:VOTE_METHODS}
+STATE_METHODS={TRANSITION_VERSION:TRANSITION_METHODS,PATH_VERSION:PATH_METHODS,FUTURES_VERSION:PATH_METHODS,RANK_VERSION:RANK_METHODS,TREND_VERSION:TREND_METHODS,BOOST_VERSION:BOOST_METHODS,VOTE_VERSION:VOTE_METHODS,CALENDAR_VERSION:CALENDAR_METHODS}
 MACRO_METHODS={**BASE_MACRO_METHODS,FILING_VERSION:FILING_METHODS}
 from workstation_margin_factors import DIRECTORY as MARGIN_DIR, known_margin, snapshot as margin_snapshot
 from workstation_stock_margin import BASE_END, ROOT as STOCK_MARGIN_DIR, load_panel as stock_margin_panel, stock_features
@@ -351,8 +352,8 @@ def transition_comparison(report):
             extra.append(dict(start=b["start"],end=b["end"],**b["methods"]["ensemble"]))
         else:
             matched.append(b)
-    if report["version"] in (PATH_VERSION,FUTURES_VERSION,RANK_VERSION,TREND_VERSION,BOOST_VERSION,VOTE_VERSION):
-        trend=report["version"] in (TREND_VERSION,BOOST_VERSION,VOTE_VERSION)
+    if report["version"] in (PATH_VERSION,FUTURES_VERSION,RANK_VERSION,TREND_VERSION,BOOST_VERSION,VOTE_VERSION,CALENDAR_VERSION):
+        trend=report["version"] in (TREND_VERSION,BOOST_VERSION,VOTE_VERSION,CALENDAR_VERSION)
         control="rank_control" if trend else "transition_control"
         parent=read(direction_path(report["batch"],RANK_VERSION if trend else TRANSITION_VERSION))
         def tape(r):
@@ -366,7 +367,7 @@ def transition_comparison(report):
         for a,b in zip(parent["holdouts"],report["holdouts"],strict=True):
             if any(a["methods"]["ensemble"][k]!=b["methods"][control][k] for k in ("hits","rows","up","upCalls","upHits")):
                 raise ValueError("Previous model differs on historical controls")
-    return dict(protocol={PATH_VERSION:PATH_PROTOCOL,FUTURES_VERSION:CURVE_PROTOCOL,RANK_VERSION:RANK_PROTOCOL,TREND_VERSION:TREND_PROTOCOL,BOOST_VERSION:BOOST_PROTOCOL,VOTE_VERSION:VOTE_PROTOCOL}.get(report["version"],PROTOCOL),
+    return dict(protocol={PATH_VERSION:PATH_PROTOCOL,FUTURES_VERSION:CURVE_PROTOCOL,RANK_VERSION:RANK_PROTOCOL,TREND_VERSION:TREND_PROTOCOL,BOOST_VERSION:BOOST_PROTOCOL,VOTE_VERSION:VOTE_PROTOCOL,CALENDAR_VERSION:CALENDAR_PROTOCOL}.get(report["version"],PROTOCOL),
                 **({"ranking":rank_summary(matched)} if report["version"] in (RANK_VERSION,BOOST_VERSION) else {}),
                 matchedPeriods=len(matched),matchedOrigins=sum(len(p["days"]) for p in matched),
                 matched={n:total([p["methods"][n] for p in matched]) for n in STATE_METHODS[report["version"]]},extraPeriods=extra)
@@ -464,7 +465,7 @@ def generalization_receipt(report):
     out=path.with_suffix(".generalization.json")
     if out.is_file():
         return
-    baseline={PATH_VERSION:TRANSITION_VERSION,FUTURES_VERSION:PATH_VERSION,RANK_VERSION:TRANSITION_VERSION,TREND_VERSION:RANK_VERSION,BOOST_VERSION:RANK_VERSION,VOTE_VERSION:RANK_VERSION}.get(report["version"],EXPOSURE_VERSION)
+    baseline={PATH_VERSION:TRANSITION_VERSION,FUTURES_VERSION:PATH_VERSION,RANK_VERSION:TRANSITION_VERSION,TREND_VERSION:RANK_VERSION,BOOST_VERSION:RANK_VERSION,VOTE_VERSION:RANK_VERSION,CALENDAR_VERSION:RANK_VERSION}.get(report["version"],EXPOSURE_VERSION)
     base=direction_path(report["batch"],baseline)
     reference=read(base)
     if baseline in (TRANSITION_VERSION,PATH_VERSION,RANK_VERSION):
@@ -640,7 +641,7 @@ def run(data, version=CROSS_VERSION):
         if version==FUTURES_VERSION:
             protocol.update(parameters=CURVE_PROTOCOL,breadthSha256=protocol["sourceSha256"],
                             sourceSha256=hashlib.sha256(Path(__file__).with_name("workstation_futures_curve.py").read_bytes()).hexdigest())
-        if version in (RANK_VERSION,TREND_VERSION,BOOST_VERSION,VOTE_VERSION):
+        if version in (RANK_VERSION,TREND_VERSION,BOOST_VERSION,VOTE_VERSION,CALENDAR_VERSION):
             protocol.update(parameters=RANK_PROTOCOL,controlSha256=protocol["sourceSha256"],
                             sourceSha256=hashlib.sha256(Path(__file__).with_name("workstation_relative_rank.py").read_bytes()).hexdigest())
         if version==TREND_VERSION:
@@ -653,6 +654,10 @@ def run(data, version=CROSS_VERSION):
         if version==VOTE_VERSION:
             protocol.update(parameters=VOTE_PROTOCOL,rankSha256=protocol["sourceSha256"],
                             sourceSha256=hashlib.sha256(Path(__file__).with_name("workstation_market_vote.py").read_bytes()).hexdigest())
+        if version==CALENDAR_VERSION:
+            import lightgbm
+            protocol.update(parameters=CALENDAR_PROTOCOL,rankSha256=protocol["sourceSha256"],lightgbmVersion=lightgbm.__version__,
+                            sourceSha256=hashlib.sha256(Path(__file__).with_name("workstation_calendar_breadth.py").read_bytes()).hexdigest())
         registered=output.with_suffix(".protocol.json")
         create_once(registered,{**protocol,"registered":datetime.now(CHINA).isoformat()})
         saved=read(registered)
@@ -709,12 +714,12 @@ def run(data, version=CROSS_VERSION):
             specialist=FuturesCurveStudy(days,sessions,curve)
         else:
             specialist=BreadthPathStudy(days,sessions)
-    elif version in (RANK_VERSION,TREND_VERSION,BOOST_VERSION,VOTE_VERSION):
+    elif version in (RANK_VERSION,TREND_VERSION,BOOST_VERSION,VOTE_VERSION,CALENDAR_VERSION):
         sessions=long_dates+[s for s in calendar if long_dates[-1]<s<=today]
         if version==TREND_VERSION:
             specialist=IndexTrendStudy(days,sessions,len(symbols),factors)
         else:
-            kind={RANK_VERSION:RelativeRankStudy,BOOST_VERSION:BoostRankStudy,VOTE_VERSION:MarketVoteStudy}[version]
+            kind={RANK_VERSION:RelativeRankStudy,BOOST_VERSION:BoostRankStudy,VOTE_VERSION:MarketVoteStudy,CALENDAR_VERSION:CalendarBreadthStudy}[version]
             specialist=kind(days,sessions,len(symbols))
     elif transition:
         specialist=TransitionStudy(days)
@@ -863,6 +868,7 @@ if __name__=="__main__":
     group.add_argument("--market-vote",dest="version",action="store_const",const=VOTE_VERSION)
     group.add_argument("--boost-rank",dest="version",action="store_const",const=BOOST_VERSION)
     group.add_argument("--relative-rank",dest="version",action="store_const",const=RANK_VERSION)
+    group.add_argument("--calendar-breadth",dest="version",action="store_const",const=CALENDAR_VERSION)
     group.add_argument("--index-trend",dest="version",action="store_const",const=TREND_VERSION)
     parser.add_argument("--verify-calls",action="store_true")
     args=parser.parse_args()
