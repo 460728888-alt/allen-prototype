@@ -82,6 +82,8 @@ def collect(start,end,code):
     stable_runtime=source("stable-peer-disclosure-v2/cross-runtime.json")
     vintage=source("vintage-etf-2013/summary.json")
     early=source("historical-"+CALENDAR_VERSION+".json")
+    temporal_annual=source("temporal-multihorizon-breadth-v1/annual-results.json")
+    temporal_warmup=source("temporal-multihorizon-breadth-v1/cold-start-sources.json")
     return dict(startUTC=datetime.fromtimestamp(start,timezone.utc).isoformat(),endUTC=datetime.fromtimestamp(end,timezone.utc).isoformat(),
                 windowSeconds=end-start,codeBackup=code,marketThrough=market_through,horizon=5,upDecisionThreshold=.5,targetAccuracy=.60,
                 primary=dict(windows=joint["windows"],origins=joint["origins"],rows=rows,methods=common,best=best,
@@ -89,6 +91,7 @@ def collect(start,end,code):
                 recent=recent,chronos=bolt,external=expanded["cohorts"] if expanded else None,
                 externalStablePeer=stable_transfer["cohorts"] if stable_transfer else None,annual=annual,prices=prices,
                 independentHistorical=early.get("precision") if early else None,vintage2013=vintage,
+                temporalAnnual=temporal_annual,temporalColdStart=temporal_warmup,
                 comparableUncertainty=joint["models"],crossRuntimeFolds=len(stable_runtime["folds"]) if stable_runtime else 0,
                 cadenceState=(cadenceStatus or {}).get("state"),training=training,prospective=forward,sources=inputs)
 

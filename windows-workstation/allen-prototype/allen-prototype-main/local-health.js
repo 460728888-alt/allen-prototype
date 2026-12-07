@@ -81,6 +81,9 @@ function crossmarketCard(data) {
     const best=candidates.filter(c=>c.rows===j.rows&&Number.isInteger(c.hits)).sort((a,b)=>b.hits-a.hits)[0];
     if(best) current='相同 '+j.windows+' 个历史窗口共 '+j.rows.toLocaleString()+' 条记录。原模型命中 '+pct(j.models.rank.hits,j.rows)+
       '，本轮已完成检验的候选中，'+best.name+' 最高，为 '+pct(best.hits,j.rows)+'。';
+    if(data.researchForward?.length&&data.researchForward.every(r=>r.rows===0)){
+      current+='新研究模型的收盘预测尚无到期的五日成绩。';
+    }
   }
   const item=card(title,[
     current,
