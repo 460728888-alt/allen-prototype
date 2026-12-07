@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dualClose,examine,fee,sizeOrder,valueAccount,closingEvent} from './workstation-paper.mjs';
 import {openDeliveries} from './workstation-entry-alerts.mjs';
+import {mkdtemp,mkdir,writeFile,readFile,copyFile,rm} from 'node:fs/promises';
+import {join,dirname} from 'node:path';
+import {tmpdir} from 'node:os';
+import {pathToFileURL} from 'node:url';
 
 const day='2026-12-07',at=t=>Date.parse(day+'T'+t+'+08:00');
 const a={id:'fixture',session:day,openedAt:day+'T09:32:01+08:00',cashCents:5000000,perStockCents:1000000,feeBps:10,maxPremiumBps:200,volumeMultiple:1.3};
@@ -55,4 +59,34 @@ test('closing notification and optional delay notification deduplicate independe
     db.mark('chat',pending.key);assert.deepEqual(db.pending('chat',[pending,final]),[final]);
     db.mark('chat',final.key);assert.deepEqual(db.pending('chat',[pending,final]),[]);
   }finally{db.close()}
+});
+
+test('a restarted monitor settles an isolated funded account from the right published close and delivers identical figures on retry',async()=>{
+  const base=await mkdtemp(join(tmpdir(),'allen-paper-test-'));
+  try{
+    const module='workstation-paper.mjs',source=new URL('./'+module,import.meta.url);
+    await copyFile(source,join(base,module));
+    for(const file of ['workstation-health.mjs','workstation-watch.mjs','allen-prototype/allen-prototype-main/intraday-engine.js','allen-prototype/allen-prototype-main/intraday-source.js']){
+      const dest=join(base,file);await mkdir(dirname(dest),{recursive:true});
+      await writeFile(dest,'export * from '+JSON.stringify(new URL('./'+file,import.meta.url).href));
+    }
+    await writeFile(join(base,'package.json'),'{"type":"module"}');
+    const session='2024-12-06',batch=session+'T08:30:00Z',id='paper-50000-'+session;
+    const store=join(base,'workstation-private','paper-sim'),data=join(base,'allen-prototype','allen-prototype-main','data');
+    await mkdir(store,{recursive:true});await mkdir(data,{recursive:true});
+    const save=(dir,name,doc)=>writeFile(join(dir,name),JSON.stringify(doc));
+    const mandate={...a,schema:1,id,session,openedAt:session+'T10:00:00+08:00',holdToClose:true,candidates:[p]};
+    await save(store,'session.json',mandate);
+    await save(store,'fill-'+session+'-'+p.symbol+'.json',{account:id,session,symbol:p.symbol,name:p.name,
+      quoteAt:session+'T10:04:12+08:00',at:session+'T10:04:13+08:00',shares:900,askCents:1013,displayedDepth:1550,grossCents:911700,feeCents:912});
+    await save(data,'status.json',{generatedAt:batch,dataThrough:session,closingCheck:{date:session}});
+    await save(data,'market.json',{generatedAt:batch,dataThrough:session,stocks:[{symbol:p.symbol,price:10.50,
+      dataThrough:session,generatedAt:batch,data:{state:'ok',priceBasis:'judgment_day_raw'},source:{closingCheck:{state:'match',date:session}}}]});
+    await save(data,'calendar.json',{sessions:[session]});
+    const mod=await import(pathToFileURL(join(base,module)));
+    await mod.paperTick();const [report]=await mod.paperChat();
+    assert.equal(report.key,'paperclose:'+session);assert.match(report.body,/50,323.88/);
+    const receipt=join(store,'close-'+session+'.json'),original=await readFile(receipt);
+    await mod.paperTick();assert.deepEqual(await readFile(receipt),original);assert.equal((await mod.paperReport()).state,'closed');
+  }finally{if(dirname(base)===tmpdir())await rm(base,{recursive:true,force:true})}
 });
