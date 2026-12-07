@@ -1,22 +1,40 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Allen · A 股交易首页</title><link rel="stylesheet" href="./personal.css"><link rel="stylesheet" href="./home-layout.css"><link rel="stylesheet" href="./reminder-review.css"><link rel="stylesheet" href="./home-universe.css"><link rel="stylesheet" href="./opportunity-map-layout.css"><link rel="stylesheet" href="./chart-inspector.css"><link rel="stylesheet" href="./stock-chart.css"><meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./market-home.css?v=1"><script type="module" src="./market-home.js?v=1"></script></head><body><section id="market-home" aria-labelledby="market-home-title">
-  <div class="market-mast"><a class="market-brand" href="./" aria-label="Allen 首页">Allen<span>.</span></a><span>股票研究</span><a class="market-nav" href="#research-desk">进入研究台 ↗</a></div>
-  <div class="market-lead">
-    <div class="market-caption">A 股交易首页</div>
-    <h1 id="market-home-title">今日交易计划</h1>
-    <p>在工作站查看入场条件、模拟账户余额和成交后的持仓。</p>
-    <div class="market-actions"><a id="open-desk" class="market-primary" href="#connect-desk" rel="noreferrer">打开我的模拟账户 →</a>
-      <a class="market-secondary" href="?view=library">我的股票池</a></div>
-  </div>
-  <div class="market-strip"><div><span>公开行情截至</span><strong id="public-date">读取中…</strong></div>
-    <div><span>可用股票 / 请求股票</span><strong id="public-coverage">—</strong></div>
-    <a href="./universe.html">A 股星图 ↗</a></div>
-  <details id="connect-desk"><summary>设置此设备的工作站入口</summary>
-    <form id="connect-form"><label for="desk-address">私有工作站 HTTPS 地址</label>
-      <div><input id="desk-address" type="url" required placeholder="https://…ts.net/" autocomplete="off" autocapitalize="none" spellcheck="false"><button>保存并打开</button></div>
-      <small>地址只保存在此浏览器。打开账户时，请连接工作站所在的 Tailscale 网络。</small>
-      <span id="connect-error" role="status"></span>
-    </form>
-  </details>
-</section>
-<div class="shell" id="research-desk"><header><div class="brand">Allen<span>机会演化研究台</span></div><nav aria-label="主要功能"><a class="universe-link" href="./#market-home">交易首页</a><button data-page="home">市场首页</button><button data-page="map">机会演化</button><a class="universe-link" href="./universe.html">A股星图</a><button data-page="dossier">个股档案</button><button data-page="library">股票池与跟踪</button><button data-page="validation">验证与限制</button><button data-page="tools">全部工具</button></nav><div class="demo">个人版 · 网页公开 · 记录留在平板</div></header><div id="notice" role="status" aria-live="polite" hidden></div><main id="app"><p class="muted">正在核对已发布数据…</p></main><footer>风险预算待设置，不自动下单。结构条件不是盈利保证；跳空、跌停、停牌与流动性不足可能使止损无法按条件价成交。</footer></div><dialog id="evidenceDialog" aria-label="研究证据"><button class="close" data-close>关闭 ×</button><div id="evidenceContent"></div></dialog><dialog id="stockChartFocus" class="stock-chart-focus" aria-labelledby="stockChartFocusTitle"><div class="stock-chart-focus-header"><h2 id="stockChartFocusTitle">K 线大图</h2><button type="button" data-close-chart autofocus>关闭大图</button></div><div class="stock-chart-focus-body"></div></dialog><script type="module" src="./personal-app.js"></script></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+  <title>Allen · 交易首页</title><link rel="stylesheet" href="./simple-home.css?v=3">
+  <script>
+    const legacy = ['view','stock','reminder'].some(k => new URLSearchParams(location.search).has(k)) ||
+      ['#dossier','#buyReminders','#reminderEvidence','#research-desk','#connect-desk'].includes(location.hash) || location.hash.startsWith('#connect=');
+    if (legacy) location.replace('./research.html'+location.search+location.hash);
+    
+  </script>
+</head>
+<body>
+  <header class="mast"><a class="wordmark" href="./" aria-label="Allen 首页">Allen<span>.</span></a><a href="./research.html">研究台 ↗</a></header>
+  <main id="market-home">
+    <section id="decision" data-state="loading" aria-labelledby="verdict">
+      <div class="line"><span>今日操作</span><span id="phase"></span></div>
+      <h1 id="verdict">正在核验…</h1><p id="reason"></p>
+      <div id="picks" hidden><div id="stock-list"></div></div>
+    </section>
+    <section id="sim-account" class="account" data-source="public-demo" aria-labelledby="account-title">
+      <div class="account-head"><h2 id="account-title">AI 模拟盘</h2><span id="account-state" role="status">正在读取账本…</span></div>
+      <div class="account-values">
+        <div><span>总资产（元）</span><strong id="account-equity">—</strong></div>
+        <div><span>盈亏（含费用）</span><b id="account-pnl">—</b></div>
+      </div>
+      <div class="account-details" id="account-details" hidden>
+        <h3 id="account-holdings-label">模拟持仓</h3>
+        <div id="account-positions"></div>
+        
+      </div>
+      <details class="account-more"><summary>账户明细</summary><div class="account-balances"><span>可用现金 <b id="account-cash">—</b></span><span>持仓市值 <b id="account-value">—</b></span></div>
+        <p id="account-costs"></p><div class="account-foot"><span id="account-date"></span><button type="button" id="account-refresh">刷新账户</button></div></details>
+    </section>
+  </main>
+  <script type="module" src="./public-plan.js?v=3"></script>
+  <script type="module" src="./paper-account.js?v=3"></script>
+  
+</body></html>
