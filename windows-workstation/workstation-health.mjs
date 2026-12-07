@@ -166,7 +166,7 @@ export async function workstationHealth(root, now = new Date()) {
   }:null;
   const peerProgress=peerDisclosure?.model==='peer-disclosure-bag-v1'?{
     state:peerDisclosure.state,completed:peerDisclosure.completedPasses,folds:peerDisclosure.foldsPerPass,
-    currentFold:peerDisclosure.currentFold??null,common:peerDisclosure.scores?.common??null,
+    currentFold:peerDisclosure.currentFold??null,common:peerDisclosure.scores?.common??null,recent:peerDisclosure.scores?.recent??null,
   }:null;
   const [cadence,vintage]=await Promise.all([
     readJson(join(privateDir,'model-audits','calendar-refit-frequency-v1','status.json')),
@@ -182,6 +182,26 @@ export async function workstationHealth(root, now = new Date()) {
     return report?.precision?.rows&&report.completeDates===report.requestedDates?
       {model,precision:report.precision,dates:report.completeDates,coverage:report.coverage}:null;
   }))).filter(Boolean);
+  const recovered=await readJson(join(privateDir,'direction-history','missing-price-reconciliation','receipt.json'));
+  const recoveryDesign=await readJson(join(privateDir,'direction-history','missing-price-reconciliation','design-v2.json'));
+  const recoverySummary=recovered?.outcomes&&recoveryDesign?.missing?{
+    enrolled:recoveryDesign.missing.length,
+    accepted:recoveryDesign.missing.filter(s=>recovered.outcomes[s]?.accepted).length,
+    controls:recoveryDesign.controls.length,passed:recoveryDesign.controls.filter(s=>recovered.outcomes[s]?.accepted).length,
+  }:null;
+  const recoveredModels=(await Promise.all([calendarVersion,'neural-breadth-shrink-v1'].map(async model=>{
+    const r=await readJson(join(privateDir,'model-audits','reconciled-historical-universe',model,'results.json'));
+    return r?.completed===r?.requested&&r?.scores?.all?.rows?{model,dates:r.completed,added:r.addedStocks,
+      precision:r.scores.all,newEquities:r.scores.recovered??null}:null;
+  }))).filter(Boolean);
+  const researchForward=await Promise.all(['paired-disclosure-five-','paired-neural-five-'].map(prefix=>pairedDirectionScores(privateDir,prefix)));
+  const temporalComparisons=(await Promise.all(['market-analog-pressure-v1','temporal-multihorizon-breadth-v1'].map(async model=>{
+    const groups=await Promise.all(['common','recent','annual'].map(async group=>{
+      const r=await readJson(join(privateDir,'model-audits',model,group+'-results.json'));
+      return Number.isInteger(r?.hits)&&r.rows>0?{group,rows:r.rows,hits:r.hits,netHits:r.netHits}:null;
+    }));
+    return {model,groups:groups.filter(Boolean)};
+  }))).filter(r=>r.groups.length);
   const freshStudies=await Promise.all(['conditional-stock-rank-v1','index-trend-rank-v1','purged-lambdarank-v1','matured-market-vote-v1',calendarVersion].map(async version=>{
     const r=await readJson(join(privateDir,'model-audits','historical-'+version+'.json'));
     if(r?.version!==version)return null;
@@ -209,6 +229,7 @@ export async function workstationHealth(root, now = new Date()) {
     pathStudy,pathDirectionScores:await pairedDirectionScores(privateDir,'paired-path-five-'),
     curveStudy,curveDirectionScores:await pairedDirectionScores(privateDir,'paired-if-five-'),
     rankStudy,trendStudy,boostStudy,voteStudy,calendarStudy,calendarForward,transferSummary,boltProgress,peerProgress,cadenceSummary,vintageSummary,disclosedSummary,
+    recoverySummary,recoveredModels,researchForward,temporalComparisons,
     neuralProgress:neuralProgress?.model==='neural-breadth-shrink-v1'?{
       state:neuralProgress.state,completedRefits:neuralProgress.completedRefits,totalRefits:neuralProgress.totalRefits,
       fullWindows:neuralProgress.fullWindows,plannedWindows:neuralProgress.plannedWindows,score:neuralProgress.fullWindowScores,

@@ -25,7 +25,7 @@ def seal_window(sessions,origin,now):
     return close<=now<next_open
 
 
-def build(data,status,calendar):
+def load_panel(data,status,calendar):
     today=status["dataThrough"]
     market=read(data/"market.json")
     if (market["generatedAt"]!=status["generatedAt"] or market["dataThrough"]!=today
@@ -45,6 +45,13 @@ def build(data,status,calendar):
     latest=days[-1]
     if latest.origin!=today:
         raise ValueError("Current eligible equity panel is missing")
+    return market,symbols,sessions,days
+
+
+def build(data,status,calendar):
+    today=status["dataThrough"]
+    market,symbols,sessions,days=load_panel(data,status,calendar)
+    latest=days[-1]
     study=CalendarBreadthStudy(days,sessions,len(symbols))
     cutoff=prospective_cutoff(calendar,today)
     fit,_,_,through,majority=study.fit_outer(days,cutoff,None)

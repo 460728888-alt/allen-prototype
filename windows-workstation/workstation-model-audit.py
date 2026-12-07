@@ -7,7 +7,7 @@ from datetime import datetime
 os.environ.setdefault("OPENBLAS_NUM_THREADS","1")
 from workstation_data import PRIVATE, ROOT, active_site
 from workstation_forecasts import CHRONOS_VERSION, LGB_VERSION, SEQUENCE_VERSION, direction_path, fit_path
-from workstation_forward import CHINA, TRACKED_STUDIES, freeze_direction, update_forward
+from workstation_forward import CHINA, SHADOW_STUDIES, TRACKED_STUDIES, freeze_direction, update_forward
 from workstation_direction_study import run as direction_study
 from workstation_crossmarket_study import run as crossmarket_study, generalization_receipt, source_receipt, verify_calls
 
@@ -43,6 +43,16 @@ def main():
     except (OSError,ValueError,RuntimeError) as exc:
         print("Fast paired close forecasts failed:",exc,flush=True)
         errors.append("paired close forecasts")
+    from workstation_calendar_live import seal_window
+    calendar=json.loads((active_site()/"data/calendar.json").read_bytes())["sessions"]
+    if seal_window(calendar,status["dataThrough"],datetime.now(CHINA)):
+        for version,runtime in zip(SHADOW_STUDIES,(cpu,gpu),strict=True):
+            try:
+                subprocess.run([runtime,ROOT/"workstation_shadow_live.py",version],check=True,timeout=1200,
+                               env=dict(os.environ,PYTHONIOENCODING="utf-8",OPENBLAS_NUM_THREADS="1"))
+            except (OSError,subprocess.SubprocessError) as exc:
+                print("Research close forecast failed:",version,exc,flush=True)
+                errors.append(version)
     for model, pattern in (("chronos", "chronos-*Z.json"), ("lightgbm", "lightgbm-*Z.summary.json")):
         version = CHRONOS_VERSION if model == "chronos" else LGB_VERSION
         if valid_report(folder, pattern, status["generatedAt"], version) and (model!="lightgbm" or fit_path(status["generatedAt"]).is_file()):

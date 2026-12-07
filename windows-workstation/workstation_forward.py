@@ -18,6 +18,7 @@ CROSS_STUDIES = (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERS
 EXPANDED_STUDIES = (*CROSS_STUDIES,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION)
 MACRO_STUDIES = (REGIME_VERSION,DISTRIBUTION_VERSION,FUND_VERSION,HIT_VERSION,EXPOSURE_VERSION)
 TRACKED_STUDIES = (*EXPANDED_STUDIES,*MACRO_STUDIES,FILING_VERSION,TRANSITION_VERSION,PATH_VERSION,FUTURES_VERSION,RANK_VERSION,CALENDAR_VERSION,TREND_VERSION,BOOST_VERSION,VOTE_VERSION)
+SHADOW_STUDIES = ("peer-disclosure-bag-v1","neural-breadth-shrink-v1")
 
 
 def read(path):
@@ -166,7 +167,7 @@ def freeze_direction(report, status, sessions, now):
     today = status["dataThrough"]
     i = sessions.index(today)
     version=report["version"]
-    if (version not in (DIRECTION_VERSION,*TRACKED_STUDIES) or report["origin"]!=today or report["batch"]!=status["generatedAt"]
+    if (version not in (DIRECTION_VERSION,*TRACKED_STUDIES,*SHADOW_STUDIES) or report["origin"]!=today or report["batch"]!=status["generatedAt"]
         or status.get("closingCheck",{}).get("date")!=today or i+5>=len(sessions)):
         return
     close = datetime.fromisoformat(today+"T15:05:00+08:00")
@@ -189,7 +190,7 @@ def update_forward(data):
     today = status["dataThrough"]
     freeze(data,status,today,read(data/"calendar.json")["sessions"])
     spans={}
-    for version in ("five-v2",DIRECTION_VERSION,*TRACKED_STUDIES):
+    for version in ("five-v2",DIRECTION_VERSION,*TRACKED_STUDIES,*SHADOW_STUDIES):
         settle_pending(data,today,version,spans)
     compare_settled_studies()
     compare_settled_studies(EXPANDED_STUDIES,"paired-expanded-five-")
@@ -201,6 +202,8 @@ def update_forward(data):
     compare_settled_studies((TRANSITION_VERSION,RANK_VERSION),"paired-rank-five-")
     compare_settled_studies((RANK_VERSION,VOTE_VERSION),"paired-vote-five-")
     compare_settled_studies((RANK_VERSION,CALENDAR_VERSION),"paired-calendar-five-")
+    compare_settled_studies((CALENDAR_VERSION,SHADOW_STUDIES[0]),"paired-disclosure-five-")
+    compare_settled_studies((RANK_VERSION,SHADOW_STUDIES[1]),"paired-neural-five-")
     compare_settled_studies((RANK_VERSION,BOOST_VERSION),"paired-boost-five-")
     compare_settled_studies((RANK_VERSION,BOOST_VERSION,VOTE_VERSION),"paired-learned-five-")
     compare_settled_studies((RANK_VERSION,TREND_VERSION),"paired-trend-five-")
