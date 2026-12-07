@@ -142,6 +142,21 @@ function crossmarketCard(data) {
       return [label+' · '+r.from+' 至 '+r.through,p.rows.toLocaleString(),pct(p.hits-p.netHits,p.rows),pct(p.hits,p.rows),pct(r.up,p.rows),pct(p.rows-r.up,p.rows)];
     })));
   }
+  if(data.cadenceSummary){
+    const c=data.cadenceSummary,note=document.createElement('p');
+    const rows=Object.entries(c.groups??{}).filter(([,g])=>g.windows===g.planned&&g.daily?.rows&&g.weekly?.rows)
+      .map(([label,g])=>[label==='common'?'共同历史窗口':'近期三个窗口',g.daily.rows.toLocaleString(),
+        pct(g.daily.hits-g.daily.netHits,g.daily.rows),pct(g.weekly.hits,g.weekly.rows),pct(g.daily.hits,g.daily.rows)]);
+    note.textContent='重训频率对照已复算 '+c.completed+' / '+(c.total??'—')+' 个预测日期。';
+    item.append(note);
+    if(rows.length) item.append(table('同一模型的重训间隔',['测试期','有效样本','35 日','5 日','每日'],rows));
+  }
+  if(data.vintageSummary?.length){
+    item.append(table('2013 年年报股票池 · 后续十个年度的独立检验',['模型','有行情 / 入选股票','有效样本','原模型','新模型'],
+      data.vintageSummary.map(v=>[v.model==='calendar-breadth-bag-v1'?'日历与市场宽度':'神经网络',
+        v.archived+' / '+v.selected,v.precision.rows.toLocaleString(),
+        pct(v.precision.hits-v.precision.netHits,v.precision.rows),pct(v.precision.hits,v.precision.rows)])));
+  }
   if(data.recentComparison?.length){
     item.append(table('近期新增日期 · 两个模型逐股对照',['预测日期','有效样本','原模型','分组学习排序','市场方向投票','恒涨','恒跌'],
       data.recentComparison.map(r=>[r.from+' 至 '+r.through,r.rows.toLocaleString(),pct(r.control,r.rows),pct(r.boost,r.rows),

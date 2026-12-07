@@ -168,6 +168,15 @@ export async function workstationHealth(root, now = new Date()) {
     state:peerDisclosure.state,completed:peerDisclosure.completedPasses,folds:peerDisclosure.foldsPerPass,
     currentFold:peerDisclosure.currentFold??null,common:peerDisclosure.scores?.common??null,
   }:null;
+  const [cadence,vintage]=await Promise.all([
+    readJson(join(privateDir,'model-audits','calendar-refit-frequency-v1','status.json')),
+    readJson(join(privateDir,'model-audits','vintage-etf-2013','summary.json')),
+  ]);
+  const cadenceSummary=cadence?.model==='calendar-refit-frequency-v1'?{
+    state:cadence.state,completed:cadence.completedDates??0,total:cadence.totalDates??null,groups:cadence.groups??null,
+  }:null;
+  const vintageSummary=vintage?.[calendarVersion]&&vintage?.['neural-breadth-shrink-v1']?
+    [calendarVersion,'neural-breadth-shrink-v1'].map(model=>({model,...vintage[model]})):null;
   const freshStudies=await Promise.all(['conditional-stock-rank-v1','index-trend-rank-v1','purged-lambdarank-v1','matured-market-vote-v1',calendarVersion].map(async version=>{
     const r=await readJson(join(privateDir,'model-audits','historical-'+version+'.json'));
     if(r?.version!==version)return null;
@@ -194,7 +203,7 @@ export async function workstationHealth(root, now = new Date()) {
     transitionStudy:transition,transitionDirectionScores:await pairedDirectionScores(privateDir,'paired-transition-five-'),
     pathStudy,pathDirectionScores:await pairedDirectionScores(privateDir,'paired-path-five-'),
     curveStudy,curveDirectionScores:await pairedDirectionScores(privateDir,'paired-if-five-'),
-    rankStudy,trendStudy,boostStudy,voteStudy,calendarStudy,calendarForward,transferSummary,boltProgress,peerProgress,
+    rankStudy,trendStudy,boostStudy,voteStudy,calendarStudy,calendarForward,transferSummary,boltProgress,peerProgress,cadenceSummary,vintageSummary,
     neuralProgress:neuralProgress?.model==='neural-breadth-shrink-v1'?{
       state:neuralProgress.state,completedRefits:neuralProgress.completedRefits,totalRefits:neuralProgress.totalRefits,
       fullWindows:neuralProgress.fullWindows,plannedWindows:neuralProgress.plannedWindows,score:neuralProgress.fullWindowScores,
