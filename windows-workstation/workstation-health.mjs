@@ -177,6 +177,11 @@ export async function workstationHealth(root, now = new Date()) {
   }:null;
   const vintageSummary=vintage?.[calendarVersion]&&vintage?.['neural-breadth-shrink-v1']?
     [calendarVersion,'neural-breadth-shrink-v1'].map(model=>({model,...vintage[model]})):null;
+  const disclosedSummary=(await Promise.all([calendarVersion,'neural-breadth-shrink-v1','calendar-daily'].map(async model=>{
+    const report=await readJson(join(privateDir,'model-audits','disclosed-universe-study',model,'results.json'));
+    return report?.precision?.rows&&report.completeDates===report.requestedDates?
+      {model,precision:report.precision,dates:report.completeDates,coverage:report.coverage}:null;
+  }))).filter(Boolean);
   const freshStudies=await Promise.all(['conditional-stock-rank-v1','index-trend-rank-v1','purged-lambdarank-v1','matured-market-vote-v1',calendarVersion].map(async version=>{
     const r=await readJson(join(privateDir,'model-audits','historical-'+version+'.json'));
     if(r?.version!==version)return null;
@@ -203,7 +208,7 @@ export async function workstationHealth(root, now = new Date()) {
     transitionStudy:transition,transitionDirectionScores:await pairedDirectionScores(privateDir,'paired-transition-five-'),
     pathStudy,pathDirectionScores:await pairedDirectionScores(privateDir,'paired-path-five-'),
     curveStudy,curveDirectionScores:await pairedDirectionScores(privateDir,'paired-if-five-'),
-    rankStudy,trendStudy,boostStudy,voteStudy,calendarStudy,calendarForward,transferSummary,boltProgress,peerProgress,cadenceSummary,vintageSummary,
+    rankStudy,trendStudy,boostStudy,voteStudy,calendarStudy,calendarForward,transferSummary,boltProgress,peerProgress,cadenceSummary,vintageSummary,disclosedSummary,
     neuralProgress:neuralProgress?.model==='neural-breadth-shrink-v1'?{
       state:neuralProgress.state,completedRefits:neuralProgress.completedRefits,totalRefits:neuralProgress.totalRefits,
       fullWindows:neuralProgress.fullWindows,plannedWindows:neuralProgress.plannedWindows,score:neuralProgress.fullWindowScores,

@@ -157,6 +157,15 @@ function crossmarketCard(data) {
         v.archived+' / '+v.selected,v.precision.rows.toLocaleString(),
         pct(v.precision.hits-v.precision.netHits,v.precision.rows),pct(v.precision.hits,v.precision.rows)])));
   }
+  if(data.disclosedSummary?.length){
+    const names={'calendar-breadth-bag-v1':'日历与市场宽度','neural-breadth-shrink-v1':'神经网络','calendar-daily':'每日重训'};
+    item.append(table('按各年已披露持仓重建股票池 · 五日方向检验',['模型','预测日期数','可评分 / 股票日期','对应对照','候选'],
+      data.disclosedSummary.map(v=>[names[v.model],v.dates.toLocaleString(),v.precision.rows.toLocaleString()+' / '+v.coverage.possible.toLocaleString(),
+        pct(v.precision.hits-v.precision.netHits,v.precision.rows),pct(v.precision.hits,v.precision.rows)])));
+    const note=document.createElement('p');
+    note.textContent='股票名单在各年基金年报公开后更新。可评分记录要求行情完整，且五日涨跌幅非零。每日重训与同一个模型每 35 个预测日重训的结果比较。';
+    item.append(note);
+  }
   if(data.recentComparison?.length){
     item.append(table('近期新增日期 · 两个模型逐股对照',['预测日期','有效样本','原模型','分组学习排序','市场方向投票','恒涨','恒跌'],
       data.recentComparison.map(r=>[r.from+' 至 '+r.through,r.rows.toLocaleString(),pct(r.control,r.rows),pct(r.boost,r.rows),
