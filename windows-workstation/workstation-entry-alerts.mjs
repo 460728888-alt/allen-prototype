@@ -6,6 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import {activeData} from './workstation-health.mjs';
 import {watchEvents} from './workstation-watch.mjs';
+import {paperTick,paperChat} from './workstation-paper.mjs';
 import {publicPayload} from './workstation-reminder-status.mjs';
 import {calendarExpectation} from './allen-prototype/allen-prototype-main/lib/data-contract.js';
 import {chinaMinute, minuteFeedStatus, timeAt} from './allen-prototype/allen-prototype-main/intraday-engine.js';
@@ -153,13 +154,19 @@ async function main([mode,...keys]) {
   try {
     if (mode==='--ack-chat') {
       for (const key of keys) {
-        if (!/^(?:(?:close|intraday|watchlive):(?:6\d{5}\.SS|[03]\d{5}\.SZ)@|watchlist:)\d{4}-\d{2}-\d{2}$/.test(key)) throw Error('Invalid signal key');
+        if (!/^(?:(?:close|intraday|watchlive):(?:6\d{5}\.SS|[03]\d{5}\.SZ)@|(?:watchlist|paperpending|paperclose):)\d{4}-\d{2}-\d{2}$/.test(key)) throw Error('Invalid signal key');
         db.mark('chat',key);
       }
       return;
     }
-    const check = await collect();
-    if(mode==='--desktop'||mode==='--chat')for(const event of check.events)if(event.expires>Date.now())db.record(event);
+    const [legacy,paper]=await Promise.allSettled([collect(),
+      mode==='--desktop'?paperTick():mode==='--chat'?paperChat():Promise.resolve([])]);
+    const check=legacy.status==='fulfilled'?legacy.value:{checkedAt:new Date().toISOString(),phase:'unknown',state:'data_unverified',events:[]};
+    if(paper.status==='rejected')check.paperState='unavailable';
+    if(mode==='--chat'&&paper.status==='fulfilled')check.events.push(...paper.value);
+    if(mode==='--desktop'||mode==='--chat')for(const event of check.events){
+      if(event.expires>Date.now()&&!/^paper(?:pending|close):/.test(event.key))db.record(event);
+    }
     if (mode==='--desktop') {
       const {events,...status}=check;
       await saveStatus('entry-monitor-status.json',{...status,active:events,recent:db.recent()});

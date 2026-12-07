@@ -122,6 +122,12 @@ ZIP 内的 `database/personal.sqlite3` 是通过 SQLite 在线备份接口生成
 
 `workstation_early_study.py --boost-rank --verify` 和 `workstation_early_study.py --market-vote --verify` 可从早期行情重算两组候选的逐股结果。`workstation_recent_challenge.py --verify` 复核两组候选共同参加的 2024、2025 年新增测试期。首次建立近期测试档案时运行 `workstation_recent_challenge.py`。以上命令使用工作站的 Python 环境。
 
+## 单次收盘模拟账户
+
+工作站的 `workstation-paper.mjs --start` 初始化单次五万元模拟，再次运行会沿用原账本。它使用盘前已封存的个股排名、盘中完整分钟量和有时间戳的卖一报价，每只股票最多买入一次，单只含费用预算一万元。参考价区间为昨收至上浮 2%，一分钟成交量至少达到前五分钟中位数的 1.3 倍。本轮持仓保留到收盘估值，买入费用按金额的 0.10% 计。委托量以显示量保守计数，只记录模拟买入。
+
+运行 `workstation-paper.mjs --status` 可读取现金、逐笔模拟买入和最新估值。交易日收盘后优先采用工作站已核验的收盘行情，也可使用同日带收盘时间戳且收盘价一致的腾讯、新浪两份报价。账本与收盘结果保存在本机 `workstation-private/paper-sim`，进入本地备份。原有 Chat 检查会发送这轮结算并独立去重。
+
 ## 旧 PostgreSQL
 
 工作站已安装 PostgreSQL 18.7 便携程序。直接运行下列命令会创建临时回环数据库，执行一张测试表的建库、真实转储、整事务还原、行数和 JSON 字段核对，随后关闭临时实例。该演练使用专用测试记录。

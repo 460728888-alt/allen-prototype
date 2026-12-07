@@ -88,7 +88,7 @@ def unpack(archive, destination):
             parts = item.filename.split("/")
             database = parts in (["database","personal.sqlite3"], ["database","entry-alerts.sqlite3"])
             history = historical_asset(item.filename)
-            if (len(parts) < 2 or (not database and not history and parts[0] not in {"browser-exports", "model-audits", "entry-plans", "data"}) or
+            if (len(parts) < 2 or (not database and not history and parts[0] not in {"browser-exports", "model-audits", "entry-plans", "paper-sim", "data"}) or
                     not all(SAFE_PART.fullmatch(p) and not p.endswith((".", " ")) and
                             p.split(".")[0].upper() not in RESERVED_NAMES for p in parts) or
                     (not database and not history and not parts[-1].endswith(".json")) or
@@ -250,7 +250,7 @@ def create():
                 with closing(sqlite3.connect(alerts.as_uri() + "?mode=ro", uri=True)) as live, closing(sqlite3.connect(snapshot)) as db:
                     live.backup(db)
                 bundle.write(snapshot, "database/" + alerts.name)
-            for base in (data, PRIVATE / "browser-exports", PRIVATE / "model-audits", PRIVATE / "entry-plans"):
+            for base in (data, PRIVATE / "browser-exports", PRIVATE / "model-audits", PRIVATE / "entry-plans", PRIVATE / "paper-sim"):
                 for file in sorted(base.rglob("*.json")):
                     relative = file.relative_to(base)
                     if base == data and relative.as_posix() in LIVE:
