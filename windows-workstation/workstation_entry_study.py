@@ -55,6 +55,8 @@ def freeze(data,market,calendar,day,model,symbols,now,clock=lambda:datetime.now(
     if status.get('closingCheck',{}).get('date')!=origin or status['generatedAt']!=market['generatedAt']:
         raise ValueError("Unverified release for watchlist")
     permitted={s['symbol']:s['price'] for s in market['stocks'] if verified_close(s,market)}
+    if not permitted:
+        raise ValueError("No independently verified closes for pre-opening selection")
     names={s['symbol']:s['name'] for s in market['stocks']}
     picks=[dict(**p,name=names[p['symbol']]) for _,p in shortlist(model,day,symbols,permitted)]
     stamp=clock()
@@ -62,6 +64,8 @@ def freeze(data,market,calendar,day,model,symbols,now,clock=lambda:datetime.now(
         return 'outside_sealing_window'
     universe={symbols[idx]:permitted[symbols[idx]] for idx,c in zip(day.ids,day.close,strict=True)
               if symbols[idx] in permitted and abs(c-permitted[symbols[idx]])<=.005}
+    if not universe:
+        raise ValueError("No matching features and verified prices for the frozen benchmark")
     create_once(path,dict(version=VERSION,batch=market['generatedAt'],origin=origin,entry=entry,due=due,
                           sealedAt=stamp.isoformat(),rules=RULE,fit=model[3],picks=picks,universe=universe))
     return 'sealed'

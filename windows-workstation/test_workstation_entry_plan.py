@@ -52,6 +52,8 @@ class EntryChecks(TestCase):
             deadline=datetime.fromisoformat('2026-12-07T09:15:00+08:00')
             with patch.object(study,'FOLDER',base),patch.object(study,'shortlist',return_value=[(0,pick)]):
                 args=(data,market,days,day,[None,None,None,{}],[sym,other],now)
+                with self.assertRaisesRegex(ValueError,"verified closes"):
+                    study.freeze(data,{**market,"stocks":[]},*args[2:],clock=lambda:now)
                 self.assertEqual(study.freeze(*args,clock=lambda:deadline),'outside_sealing_window')
                 self.assertEqual(study.freeze(*args,clock=lambda:now),'sealed')
                 path=base/('watch-'+first+'.json')
