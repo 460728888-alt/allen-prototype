@@ -30,6 +30,13 @@ def main():
     cpu = ROOT / "runtime/ml/Scripts/python.exe"
     gpu = ROOT / "runtime/ml-cuda/Scripts/python.exe"
     errors = []
+    from workstation_entry_study import run as entry_study
+    try:
+        _,entry_state=entry_study()
+        print("next-open watch",entry_state,flush=True)
+    except (OSError,ValueError,RuntimeError) as exc:
+        print("next-open watch failed",exc,flush=True)
+        errors.append("next-open watch")
     for model, pattern in (("chronos", "chronos-*Z.json"), ("lightgbm", "lightgbm-*Z.summary.json")):
         version = CHRONOS_VERSION if model == "chronos" else LGB_VERSION
         if valid_report(folder, pattern, status["generatedAt"], version) and (model!="lightgbm" or fit_path(status["generatedAt"]).is_file()):

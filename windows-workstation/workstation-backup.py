@@ -17,7 +17,7 @@ from pathlib import Path
 
 from workstation_data import PRIVATE, ROOT, SITE, active_site
 from workstation_direction_history import CACHE, LONG_CACHE
-from workstation_market_factors import FACTORDIR, FACTORS
+from workstation_market_factors import FACTORDIR, SOURCES
 from workstation_margin_factors import DIRECTORY as MARGIN_DIR
 from workstation_stock_margin import ROOT as STOCK_MARGIN_DIR, TABLE as STOCK_MARGIN_TABLE
 
@@ -58,12 +58,20 @@ def expected_hash(archive):
 
 
 def historical_asset(name):
-    stock=re.fullmatch(r"direction-history/(?:20120101-20231231|20240101-20251110)/(\d{6}\.(?:SS|SZ))\.json\.gz",name)
+    dated=r"(?:20120101-20231231|20240101-20251110|20231101-20251223|20060101-20120131|20000101-20060131)"
+    stock=re.fullmatch(r"direction-history/"+dated+r"/(?:indices/)?(\d{6}\.(?:SS|SZ))\.json\.gz",name)
     if stock:
         return ("chart",stock[1])
-    factor=re.fullmatch(r"direction-history/market-factors/\d{4}-\d{2}-\d{2}-([a-z_]+)\.json\.gz",name)
-    if factor and factor[1] in FACTORS:
-        return ("chart",FACTORS[factor[1]][0])
+    if re.fullmatch(r"direction-history/"+dated+r"/[0-9a-f]{20}\.(?:sources|protocol|listings)\.json",name):
+        return ("json",None)
+    if re.fullmatch(r"direction-history/cffex-if/(?:\d{6}\.zip|\d{8}\.xml)",name):
+        return ("exchange",None)
+    filing=re.fullmatch(r"direction-history/financial-statements/(\d{4}-\d{2}-\d{2})/[0-9a-f]{24}\.json\.gz",name)
+    if filing:
+        return ("filing",filing[1])
+    factor=re.fullmatch(r"direction-history/market-factors/\d{4}-\d{2}-\d{2}-([a-z_0-9]+)\.json\.gz",name)
+    if factor and factor[1] in SOURCES:
+        return ("chart",SOURCES[factor[1]][0])
     margin=re.fullmatch(r"direction-history/margin-factors/(\d{4}-\d{2}-\d{2})\.json\.gz",name)
     if margin:
         return ("margin",margin[1])
@@ -80,7 +88,7 @@ def unpack(archive, destination):
             parts = item.filename.split("/")
             database = parts in (["database","personal.sqlite3"], ["database","entry-alerts.sqlite3"])
             history = historical_asset(item.filename)
-            if (len(parts) < 2 or (not database and not history and parts[0] not in {"browser-exports", "model-audits", "data"}) or
+            if (len(parts) < 2 or (not database and not history and parts[0] not in {"browser-exports", "model-audits", "entry-plans", "data"}) or
                     not all(SAFE_PART.fullmatch(p) and not p.endswith((".", " ")) and
                             p.split(".")[0].upper() not in RESERVED_NAMES for p in parts) or
                     (not database and not history and not parts[-1].endswith(".json")) or
@@ -94,8 +102,21 @@ def unpack(archive, destination):
             with bundle.open(item) as source, file.open("xb") as target:
                 shutil.copyfileobj(source, target)
             if history:
+                if history[0]=="exchange":
+                    from xml.etree import ElementTree
+                    if file.suffix==".zip":
+                        if not zipfile.is_zipfile(file):
+                            raise ValueError("Invalid exchange archive")
+                    elif ElementTree.parse(file).getroot().tag!="dailydatas":
+                        raise ValueError("Invalid exchange daily file")
+                    continue
+                if history[0]=="json":
+                    json.loads(file.read_bytes())
+                    continue
                 with gzip.open(file,"rt",encoding="utf8") as stream:
                     payload=json.load(stream)
+                if history[0]=="filing" and (payload["through"]!=history[1] or not payload["symbols"]):
+                    raise ValueError("Filing archive identity mismatch")
                 if history[0]=="chart" and (payload["chart"]["meta"]["symbol"]!=history[1] or not payload["chart"]["timestamp"]):
                     raise ValueError("Archived symbol does not match its daily prices")
                 if history[0]=="margin" and (payload["through"]!=history[1] or
@@ -122,6 +143,16 @@ def unpack(archive, destination):
                 digests[asset]=sha(destination/asset)
             if digests[asset]!=digest:
                 raise ValueError("Research source digest mismatch")
+    plans=destination/"entry-plans"/"v2"
+    for report in [*plans.glob("audit-*.json"),*plans.glob("challenge-2023.json")]:
+        if report.name.endswith((".protocol.json",".calls.json")):
+            continue
+        info=json.loads(report.read_bytes())
+        if sha(report.with_suffix(".calls.json"))!=info["callsSha256"] or sha(report.with_suffix(".protocol.json"))!=info["protocolSha256"]:
+            raise ValueError("Opening-price watch audit proof mismatch")
+    for result in plans.glob("watch-*.scored.json"):
+        if sha(result.with_name(result.name.replace(".scored.json",".json")))!=json.loads(result.read_bytes())["planSha256"]:
+            raise ValueError("Restored future score is not linked to its frozen watchlist")
     alerts = destination / "database/entry-alerts.sqlite3"
     if alerts.is_file():
         with closing(sqlite3.connect(alerts.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
@@ -219,7 +250,7 @@ def create():
                 with closing(sqlite3.connect(alerts.as_uri() + "?mode=ro", uri=True)) as live, closing(sqlite3.connect(snapshot)) as db:
                     live.backup(db)
                 bundle.write(snapshot, "database/" + alerts.name)
-            for base in (data, PRIVATE / "browser-exports", PRIVATE / "model-audits"):
+            for base in (data, PRIVATE / "browser-exports", PRIVATE / "model-audits", PRIVATE / "entry-plans"):
                 for file in sorted(base.rglob("*.json")):
                     relative = file.relative_to(base)
                     if base == data and relative.as_posix() in LIVE:
@@ -231,11 +262,10 @@ def create():
                 file = SITE / "data" / name
                 if file.exists():
                     bundle.writestr("data/" + name, file.read_bytes())
-            for folder in (CACHE,LONG_CACHE,FACTORDIR,MARGIN_DIR,STOCK_MARGIN_DIR):
-                for source in sorted(folder.glob("*.json.gz")):
-                    relative=source.relative_to(PRIVATE).as_posix()
-                    if historical_asset(relative):
-                        bundle.write(source,relative,compress_type=zipfile.ZIP_STORED)
+            for source in sorted((PRIVATE/"direction-history").rglob("*")):
+                relative=source.relative_to(PRIVATE).as_posix()
+                if historical_asset(relative) and source.is_file():
+                    bundle.write(source,relative,compress_type=zipfile.ZIP_STORED)
         digest = sha(temp)
         count = verify(temp, digest)
         with sidecar.open("x", encoding="ascii") as stream:

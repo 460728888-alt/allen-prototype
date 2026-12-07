@@ -33,6 +33,8 @@ switch ($Job) {
         if ($auditTask) { Start-ScheduledTask -InputObject $auditTask }
     }
     'News' {
+        & $node (Join-Path $root 'workstation-watch.mjs') --news 2>&1 | Out-File -LiteralPath $log -Append -Encoding utf8
+        if ($LASTEXITCODE) { 'Watchlist issuer check unavailable.' | Out-File -LiteralPath $log -Append -Encoding utf8 }
         $feed = Join-Path $site 'data/local-news.json'
         $priorities = Join-Path $state 'public-news-priorities.json'
         try { Invoke-Build live-news-priorities @($priorities, $feed) }

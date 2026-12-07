@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {clientPattern, openPersonalArchive, validatePersonal} from './workstation-personal-db.mjs';
+import {watchView} from './workstation-watch.mjs';
 
 const root = fileURLToPath(new URL('./allen-prototype/allen-prototype-main/', import.meta.url));
 const types = {
@@ -86,6 +87,10 @@ async function serve(request, response) {
     return;
   }
   const url = new URL(request.url, 'http://127.0.0.1:8765');
+  if(url.pathname==='/workstation/watch-plan'&&request.method==='GET'){
+    const body=JSON.stringify(await watchView());
+    return response.writeHead(200,{'Content-Type':types['.json'],'Cache-Control':'no-store'}).end(body);
+  }
   if (url.pathname === '/workstation/entry-alerts' && request.method === 'GET') {
     const state = JSON.parse(await readFile(join(workspace,'workstation-private','entry-monitor-status.json'),'utf8'));
     const now=Date.now(), age=now-Date.parse(state.checkedAt);

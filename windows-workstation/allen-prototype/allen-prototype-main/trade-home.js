@@ -48,12 +48,13 @@ function guidance(plan) {
 }
 
 let displayKey = '';
+let modelWatch=null;
 function render(plan,now) {
   const {state,rows,session} = plan;
   const today = new Date(now);
   el('today').textContent = editionDate.format(today);
   el('today').dateTime = session.date || today.toISOString();
-  const key = JSON.stringify(plan);
+  const key = JSON.stringify([plan,modelWatch]);
   if (key === displayKey) return;
   displayKey = key;
   const live = rows.filter(r => r.quoteAt).length;
@@ -70,6 +71,10 @@ function render(plan,now) {
     state === 'finished' ? '本次名单的盘中复核时段已结束，收盘后重新筛选。' :
     plan.waitingChecks ? '有股票留下收盘确认记录，目前还没有通过全部买前核验的标的。' :
     '本次覆盖的股票中，没有符合全部买前条件的标的。';
+  if(state==='empty'&&modelWatch?.count&&modelWatch.origin===session.through&&modelWatch.entry===session.next){
+    el('verdict').textContent=modelWatch.live?'观察股盘中条件已触发。':modelWatch.count+' 只进入盘前观察。';
+    el('reason').textContent=modelWatch.live?'在下方观察名单核对报价时间、卖一价和失效价。':'下方名单已封存。等盘中价格、量能和公告核验后再看提醒。';
+  }
   const next = state === 'unavailable' ? session.through : session.next;
   el('cal-label').textContent = state === 'unavailable' ? '待核验收盘日' : rows.length ? '盘中复核日' : '收盘复核日';
   el('cal-day').textContent = next ? shortDate(next) : '—';
@@ -111,6 +116,7 @@ function paint() {
   try {render(tradePlan(data,now),now);}
   catch {render(tradePlan({},now),now);}
 }
+document.addEventListener('watch-plan-view',event=>{modelWatch=event.detail;paint()});
 async function refresh(force = false) {
   if (document.hidden) return;
   clearTimeout(pollTimer);

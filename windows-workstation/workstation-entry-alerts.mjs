@@ -5,6 +5,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import {activeData} from './workstation-health.mjs';
+import {watchEvents} from './workstation-watch.mjs';
 import {publicPayload} from './workstation-reminder-status.mjs';
 import {calendarExpectation} from './allen-prototype/allen-prototype-main/lib/data-contract.js';
 import {chinaMinute, minuteFeedStatus, timeAt} from './allen-prototype/allen-prototype-main/intraday-engine.js';
@@ -52,7 +53,7 @@ function signal(row, kind, feed, quote) {
     asOf:feed.asOf,newsCheckedAt:feed.newsCheckedAt,expires:Math.min(Date.parse(feed.validUntil),quote?.expires??Infinity)};
 }
 
-async function collect() {
+async function legacyCheck() {
   const dir = await activeData(root), calendar = await json(join(dir,'calendar.json'));
   const now = Date.now(), phase = sessionPhase(calendar,now);
   const result = {checkedAt:new Date(now).toISOString(),phase,state:phase,candidates:null,quoteFailures:0,events:[]};
@@ -97,6 +98,14 @@ async function collect() {
   return result;
 }
 
+async function collect(){
+  const calendar=await json(join(await activeData(root),'calendar.json')),phase=sessionPhase(calendar,Date.now());
+  const [legacy,watch]=await Promise.allSettled([legacyCheck(),watchEvents(phase,entryQuote)]);
+  const result=legacy.status==='fulfilled'?legacy.value:{checkedAt:new Date().toISOString(),phase,state:'data_unverified',candidates:null,quoteFailures:0,events:[]};
+  const {events,...status}=watch.status==='fulfilled'?watch.value:{state:'watch_unverified',events:[]};
+  return {...result,watch:status,events:[...result.events,...events].filter(e=>e.expires>Date.now())};
+}
+
 function toast(event) {
   const powershell = join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
   const input = {...event,tag:createHash('sha256').update(event.key).digest('hex').slice(0,16)};
@@ -115,7 +124,13 @@ export function openDeliveries(path) {
   db.exec('CREATE TABLE IF NOT EXISTS observations (signal TEXT PRIMARY KEY, first_seen TEXT NOT NULL, payload TEXT NOT NULL)');
   const record = db.prepare('INSERT OR IGNORE INTO observations VALUES (?,?,?)');
   const latest = db.prepare('SELECT first_seen, payload FROM observations ORDER BY first_seen DESC,signal LIMIT 12');
+  const recentTriggers=db.prepare("SELECT first_seen,payload FROM observations WHERE first_seen>=? AND signal LIKE 'watchlive:%' ORDER BY first_seen DESC");
   return {pending:(channel,events)=>events.filter(e=>Date.now()<e.expires && !seen.get(channel,e.key)),
+    missedWatch:(now=Date.now())=>recentTriggers.all(new Date(now-7*60000).toISOString()).flatMap(row=>{
+      const e=JSON.parse(row.payload),expires=Date.parse(row.first_seen)+7*60000;
+      if(now<e.expires||now>=expires||chinaMinute(now).date!==e.entrySession)return [];
+      return [{...e,key:e.key,title:'观察股触发记录 · 当时报价已过期',body:e.title+'。'+e.body+' 这是刚才的观察记录，当前价格需要重新核对。',expires}];
+    }),
     record:event=>record.run(event.key,new Date().toISOString(),JSON.stringify(event)),
     recent:()=>latest.all().map(row=>({firstSeen:row.first_seen,...JSON.parse(row.payload)})),
     mark:(channel,key)=>insert.run(channel,key,new Date().toISOString()),close:()=>db.close()};
@@ -138,14 +153,14 @@ async function main([mode,...keys]) {
   try {
     if (mode==='--ack-chat') {
       for (const key of keys) {
-        if (!/^(?:close|intraday):(?:6\d{5}\.SS|[03]\d{5}\.SZ)@\d{4}-\d{2}-\d{2}$/.test(key)) throw Error('Invalid signal key');
+        if (!/^(?:(?:close|intraday|watchlive):(?:6\d{5}\.SS|[03]\d{5}\.SZ)@|watchlist:)\d{4}-\d{2}-\d{2}$/.test(key)) throw Error('Invalid signal key');
         db.mark('chat',key);
       }
       return;
     }
     const check = await collect();
+    if(mode==='--desktop'||mode==='--chat')for(const event of check.events)if(event.expires>Date.now())db.record(event);
     if (mode==='--desktop') {
-      for (const event of check.events) if (event.expires>Date.now()) db.record(event);
       const {events,...status}=check;
       await saveStatus('entry-monitor-status.json',{...status,active:events,recent:db.recent()});
       for (const event of db.pending('desktop',check.events)) {
@@ -157,7 +172,10 @@ async function main([mode,...keys]) {
         db.mark('desktop',event.key);
       }
     } else {
-      if(mode==='--chat') check.events=db.pending('chat',check.events);
+      if(mode==='--chat'){
+        const keys=new Set(check.events.map(e=>e.key));
+        check.events=db.pending('chat',[...check.events,...db.missedWatch().filter(e=>!keys.has(e.key))]);
+      }
       console.log(JSON.stringify(check));
     }
   } finally {db.close();}

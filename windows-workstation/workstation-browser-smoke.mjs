@@ -12,6 +12,20 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   assert.equal((await page.goto(origin)).status(), 200);
   await page.locator('#decision[data-state]:not([data-state=loading])').waitFor();
+  await page.getByRole('heading',{name:'盘前观察名单'}).waitFor();
+  await page.getByText('查看次日开盘回测与到期结果').click();
+  await page.locator('#watch-performance').getByText(/按当前股票池回放/).waitFor();
+  const phone=await browser.newPage({viewport:{width:390,height:844}});
+  const liveView=await (await page.request.get(origin+'/workstation/watch-plan')).json();
+  // An isolated DOM fixture exercises a populated watchlist while the live batch is empty or pending.
+  const candidate={name:'测试标的',symbol:'600036.SS',breakout:41.1,maxAsk:41.6,invalidation:39.9};
+  const plan={origin:liveView.origin,entry:liveView.entry,due:liveView.entry,sealedAt:liveView.origin+'T17:00:00+08:00',picks:[candidate]};
+  await phone.route('**/workstation/watch-plan',r=>r.fulfill({json:{...liveView,state:'sealed',plan}}));
+  await phone.goto(origin);
+  await phone.locator('#watch-rows').getByText('测试标的 · 600036.SS').waitFor();
+  await phone.locator('#watch-rows').getByText(/41.10–41.60.*39.90/).waitFor();
+  assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  await phone.close();
   await page.getByRole('link', { name: '我的股票池' }).click();
   await page.getByRole('button', { name: '导出个人备份' }).waitFor();
   const download = page.waitForEvent('download');
