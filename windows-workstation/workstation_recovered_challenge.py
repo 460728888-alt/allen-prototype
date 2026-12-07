@@ -20,7 +20,6 @@ from base64 import b64decode
 
 
 WORK=FOLDER/"reconciled-historical-universe"
-DESIGN=WORK/"design.json"
 
 
 def fill_recovered(cube,prices,sessions,symbols,selected):
@@ -58,18 +57,19 @@ def counts(mask,up,call):
     return dict(rows=mask.bit_count(),up=(mask&up).bit_count(),hits=(mask&~(up^call)).bit_count())
 
 
-def verify(model,splits,labels,sessions,size):
+def verify(model,splits,labels,sessions,size,work):
+    design_hash=sha(work/"design.json")
     output={};expected=0;finished=0
     for year,chunk in splits:
         expected+=len(chunk)
         group=output.setdefault(year,dict(dates=[],full=[],rank=[],former=[],common=[],gain=[],gainRank=[]))
         group["dates"].extend(chunk)
-        path=WORK/model/(chunk[0]+".json")
+        path=work/model/(chunk[0]+".json")
         if not path.exists():
             continue
         prior=read(BASE/model/(chunk[0]+".calls.json"))
         current=read(path)
-        if (current["design"]!=sha(DESIGN) or current["origin"]!=chunk[0] or current["through"]>=chunk[0]
+        if (current["design"]!=design_hash or current["origin"]!=chunk[0] or current["through"]>=chunk[0]
                 or [d["origin"] for d in current["days"]]!=chunk or [d["origin"] for d in prior["days"]]!=chunk):
             raise ValueError("Historical comparison origins or training boundaries differ")
         for row,old in zip(current["days"],prior["days"],strict=True):
@@ -99,10 +99,14 @@ def verify(model,splits,labels,sessions,size):
     return dict(requested=expected,completed=finished,fullYears=len(full),scores=scores)
 
 
-def run(deadline,verify_only=False):
+def run(deadline,verify_only=False,multiplicative=False):
     from workstation_neural_breadth import NeuralBreadthStudy
     plan,receipt=prepare()
-    missing,recovery=recovered_inputs()
+    loader,supplement,work=recovered_inputs,RECEIPT,WORK
+    if multiplicative:
+        from workstation_factor_reconciliation import RECEIPT as factor_receipt,run as factor_inputs
+        loader,supplement,work=factor_inputs,factor_receipt,FOLDER/"reconciled-multiplicative-universe"
+    _,recovery=loader()
     if not all(recovery["outcomes"][s]["accepted"] for s in CONTROL):
         raise ValueError("Reconciliation failed at least one known-stock quality control")
     selected=sorted(s for s in receipt["missing"] if recovery["outcomes"][s]["accepted"])
@@ -112,8 +116,9 @@ def run(deadline,verify_only=False):
     names=receipt["symbols"]
     cohorts=membership(plan,names,sessions)
     specs=(CALENDAR_VERSION,NEURAL)
-    WORK.mkdir(exist_ok=True)
-    checked_write(DESIGN,dict(input=sha(INPUTS),original=sha(ORIGINAL),supplement=sha(RECEIPT),added=selected,
+    work.mkdir(exist_ok=True)
+    design=work/"design.json"
+    checked_write(design,dict(input=sha(INPUTS),original=sha(ORIGINAL),supplement=sha(supplement),added=selected,
                              missing=len(receipt["missing"]),rule="Add only independently reconciled, previously absent series. Refit at identical boundaries.",
                              models=list(specs),evaluator=sha(Path(__file__))))
     cube,prices=price_data(sessions,names,receipt["files"])
@@ -129,7 +134,7 @@ def run(deadline,verify_only=False):
         splits.extend((year,dates[i:i+35]) for i in range(0,len(dates),35))
     evidence={}
     for name,kind in zip(specs,(CalendarBreadthStudy,NeuralBreadthStudy),strict=True):
-        folder=WORK/name;folder.mkdir(exist_ok=True)
+        folder=work/name;folder.mkdir(exist_ok=True)
         summary=folder/"results.json"
         if not verify_only and not summary.exists():
             model=kind(history,sessions,len(names))
@@ -143,10 +148,10 @@ def run(deadline,verify_only=False):
                 if fit[-2]>=chunk[0]:
                     raise ValueError("Unsettled outcomes in augmented study")
                 rows=[score_day(days[s],fit[0],model,len(names),fit[-1])[0] for s in chunk]
-                checked_write(path,dict(design=sha(DESIGN),origin=chunk[0],through=fit[-2],days=rows))
+                checked_write(path,dict(design=sha(design),origin=chunk[0],through=fit[-2],days=rows))
                 print(name,i+1,"/",len(splits),chunk[-1],flush=True)
             del model
-        result=verify(name,splits,masks,sessions,len(names))
+        result=verify(name,splits,masks,sessions,len(names),work)
         result.update(addedStocks=len(selected),missingBefore=len(receipt["missing"]),**bars)
         if result["completed"]==result["requested"]:
             checked_write(summary,result)
@@ -154,7 +159,7 @@ def run(deadline,verify_only=False):
             evidence[name]=result
             break
         evidence[name]=result
-    output=WORK/"results.json"
+    output=work/"results.json"
     if not verify_only or output.exists():
         checked_write(output,evidence)
     return evidence
@@ -164,5 +169,6 @@ if __name__=="__main__":
     cli=argparse.ArgumentParser()
     cli.add_argument("--until",required=True,type=float)
     cli.add_argument("--verify",action="store_true")
+    cli.add_argument("--multiplicative",action="store_true")
     args=cli.parse_args()
-    print(run(args.until,args.verify))
+    print(run(args.until,args.verify,args.multiplicative))
