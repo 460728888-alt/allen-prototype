@@ -1,0 +1,26 @@
+.account { margin-top: clamp(18px, 3vw, 34px); padding: clamp(18px, 3vw, 32px); background: #fff; border: 1px solid var(--line); border-radius: 18px; }
+.account-head, .account-foot { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; }
+.account-head h2 { margin: 0; font-size: 23px; }
+.account-head span, .account-values span, .account-foot, .account-details p, .account-positions-note { color: var(--soft); font-size: 13px; }
+.account-values { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr; gap: 18px; margin: 16px 0; align-items: end; }
+.account-values span, .account-values b, .account-values strong { display: block; }
+.account-values strong { font: 600 clamp(36px, 4.6vw, 56px)/1.15 Georgia, serif; letter-spacing: -.04em; }
+.account-values b { margin-top: 6px; font-size: clamp(18px, 2.3vw, 26px); }
+.account-values, .account table { font-variant-numeric: tabular-nums; }
+.account-details { border-top: 1px solid var(--line); }
+.account-details summary { font-size: 14px; font-weight: 650; padding: 9px 0; cursor: pointer; }
+.account-balances { display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 0 0 8px; color: var(--soft); font-size: 13px; }
+.account table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.account th, .account td { text-align: right; padding: 6px 2px; }
+.account th { color: var(--soft); font-weight: 500; font-size: 12px; }
+.account th:first-child, .account td:first-child { text-align: left; }
+.account td small { margin-left: 7px; color: var(--soft); }
+.account td time { display: block; color: var(--soft); font-size: 11px; }
+.account-details p { margin: 10px 0; }
+.account-foot button { margin-left: auto; border: 0; padding: 8px 0 3px; color: var(--green); background: transparent; font: inherit; font-weight: 650; cursor: pointer; }
+@media(max-width: 640px) {
+  .account-values { grid-template-columns: 1.15fr 1fr; gap: 14px 8px; }
+  .account td small { display: block; margin-left: 0; font-size: 11px; }
+  .account th, .account td { padding-inline: 1px; }
+  .account table { font-size: 12px; }
+}

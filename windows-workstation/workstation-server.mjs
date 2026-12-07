@@ -7,6 +7,7 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {clientPattern, openPersonalArchive, validatePersonal} from './workstation-personal-db.mjs';
 import {watchView} from './workstation-watch.mjs';
+import {paperReport} from './workstation-paper.mjs';
 
 const root = fileURLToPath(new URL('./allen-prototype/allen-prototype-main/', import.meta.url));
 const types = {
@@ -87,6 +88,20 @@ async function serve(request, response) {
     return;
   }
   const url = new URL(request.url, 'http://127.0.0.1:8765');
+  if (url.pathname === '/workstation/paper-account' && request.method === 'GET') {
+    const report = await paperReport();
+    const snapshot = report && {
+      session: report.session, state: report.state, asOf: report.closedAt ?? report.markedAt ?? null,
+      initialCents: report.initialCents, cashCents: report.cashCents, feesCents: report.feesCents,
+      marketValueCents: report.marketValueCents, equityCents: report.equityCents, pnlCents: report.pnlCents,
+      positions: report.positions.map(p => ({
+        symbol: p.symbol, name: p.name, shares: p.shares, askCents: p.askCents,
+        grossCents: p.grossCents, feeCents: p.feeCents, priceCents: p.mark?.priceCents ?? null,
+        quoteAt: p.mark?.quoteAt ?? null
+      }))
+    };
+    return response.writeHead(200, {'Content-Type': types['.json'], 'Cache-Control': 'private, no-store'}).end(JSON.stringify(snapshot));
+  }
   if(url.pathname==='/workstation/watch-plan'&&request.method==='GET'){
     const body=JSON.stringify(await watchView());
     return response.writeHead(200,{'Content-Type':types['.json'],'Cache-Control':'no-store'}).end(body);

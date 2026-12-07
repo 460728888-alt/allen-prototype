@@ -12,6 +12,7 @@
     }
   </script>
   <link rel="stylesheet" href="./trade-home.css">
+  <link rel="stylesheet" href="./paper-account.css?v=1">
 </head>
 <body data-trade-home>
   <a class="skip" href="#decision">跳至今日交易计划</a>
@@ -21,6 +22,20 @@
     <nav aria-label="研究导航"><a href="./research.html?view=library">我的股票池</a><a href="./universe.html">A股星图</a><a class="research-link" href="./research.html">研究台 <span aria-hidden="true">↗</span></a></nav>
   </div></header>
   <main class="wrap">
+    <section id="sim-account" class="account" aria-labelledby="account-title">
+      <div class="account-head"><h2 id="account-title">模拟账户</h2><span id="account-state" role="status">正在读取账本…</span></div>
+      <div class="account-values">
+        <div><span>账户总资产（元）</span><strong id="account-equity">—</strong></div>
+        <div><span>累计盈亏（含费用）</span><b id="account-pnl">—</b></div>
+      </div>
+      <details class="account-details" id="account-details" hidden>
+        <summary id="account-holdings-label">查看模拟持仓</summary>
+        <div class="account-balances"><span>可用现金 <b id="account-cash">—</b></span><span>持仓市值 <b id="account-value">—</b></span></div>
+        <div id="account-positions"></div>
+        <p id="account-costs"></p>
+      </details>
+      <div class="account-foot"><span id="account-date"></span><button type="button" id="account-refresh">刷新账户</button></div>
+    </section>
     <div class="edition"><span>今日交易计划</span><time id="today"></time></div>
     <section id="decision" class="decision" data-state="loading" aria-labelledby="verdict">
       <div class="decision-copy">
@@ -33,19 +48,20 @@
       </aside>
     </section>
     <section id="picks" aria-label="入场计划" hidden><div class="section-title"><h2>个股入场计划</h2><span>价格单位 · 元</span></div><div id="stock-list"></div></section>
-    <section id="watch-five" aria-labelledby="watch-title" hidden>
-      <div class="section-title"><h2 id="watch-title">盘前观察名单</h2><span>最多五只</span></div>
-      <p id="watch-state"></p><div id="watch-rows"></div>
-      <details><summary>查看次日开盘回测与到期结果</summary><div id="watch-performance"></div></details>
-    </section>
     <section id="next-step" aria-labelledby="step-title">
       <div class="section-title"><h2 id="step-title">下一步怎么做</h2><a href="./research.html#buyReminders">买前记录 <span aria-hidden="true">↗</span></a></div>
       <div id="guidance" class="guide"><p>等候数据核验。</p></div>
+    </section>
+    <section id="watch-five" aria-labelledby="watch-title" hidden>
+      <div class="section-title"><h2 id="watch-title">盘前观察名单</h2><a href="#sim-account">查看模拟持仓 ↑</a></div>
+      <p id="watch-state"></p><div id="watch-rows"></div>
+      <details><summary>查看次日开盘回测与到期结果</summary><div id="watch-performance"></div></details>
     </section>
     <footer><span id="sources" role="status">正在连接工作站</span><button id="refresh" type="button">重新核验</button></footer>
     <noscript><p>请启用 JavaScript 以读取今天的交易计划。</p></noscript>
   </main>
   <script type="module" src="./trade-home.js"></script>
+  <script type="module" src="./paper-account.js?v=1"></script>
   <script type="module" src="./local-watch.js"></script>
   <script type="module" src="./local-browser-backup.js"></script>
 </body></html>

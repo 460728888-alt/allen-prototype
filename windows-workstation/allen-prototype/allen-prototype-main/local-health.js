@@ -76,6 +76,10 @@ function crossmarketCard(data) {
   }
   item.classList.add('model-comparison');
   item.id='model-accuracy';
+  const portfolio=document.createElement('a');
+  portfolio.href='./#sim-account';
+  portfolio.textContent='交易首页 · 查看模拟账户';
+  item.append(portfolio);
   function table(caption,headers,rows){
     const el=document.createElement('table');
     el.createCaption().textContent=caption;

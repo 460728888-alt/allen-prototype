@@ -1,0 +1,96 @@
+const byId = id => document.getElementById(id);
+const money = new Intl.NumberFormat('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const clock = new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'});
+const date = new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'});
+const amount = (cents, signed = false) => Number.isSafeInteger(cents)
+  ? (signed && cents > 0 ? '+' : '') + money.format(cents / 100) : '—';
+const fields = {'account-equity': 'equityCents', 'account-pnl': 'pnlCents', 'account-cash': 'cashCents', 'account-value': 'marketValueCents'};
+
+function renderPositions(positions, closed) {
+  const container = byId('account-positions');
+  container.replaceChildren();
+  if (!positions.length) {
+    container.textContent = '尚无模拟成交';
+    return;
+  }
+  const table = document.createElement('table');
+  const head = table.createTHead().insertRow();
+  for (const title of ['股票', '股数', '买入价', closed ? '收盘价' : '最近价', '净盈亏']) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = title;
+    head.append(th);
+  }
+  const body = table.createTBody();
+  for (const p of positions) {
+    const row = body.insertRow();
+    const stock = row.insertCell();
+    stock.textContent = p.name;
+    const ticker = document.createElement('small');
+    ticker.textContent = p.symbol.split('.')[0];
+    stock.append(ticker);
+    row.insertCell().textContent = String(p.shares);
+    row.insertCell().textContent = amount(p.askCents);
+    const price = row.insertCell();
+    price.textContent = amount(p.priceCents);
+    if (!closed && p.quoteAt) {
+      const tick = document.createElement('time');
+      tick.dateTime = p.quoteAt;
+      tick.textContent = clock.format(new Date(p.quoteAt));
+      price.append(tick);
+    }
+    const net = Number.isSafeInteger(p.priceCents) ? p.priceCents * p.shares - p.grossCents - p.feeCents : null;
+    row.insertCell().textContent = amount(net, true);
+  }
+  container.append(table);
+}
+
+function render(snapshot) {
+  for (const [id, field] of Object.entries(fields)) byId(id).textContent = amount(snapshot?.[field], field === 'pnlCents');
+  byId('account-details').hidden = !snapshot;
+  byId('account-date').textContent = '';
+  if (!snapshot) {
+    byId('account-state').textContent = '尚未建立模拟账户';
+    return;
+  }
+  const closed = snapshot.state === 'closed';
+  byId('account-state').textContent = snapshot.session + ' · ' + (closed ? '已收盘结算' :
+    snapshot.state === 'pending_close' ? '等待收盘核价' : snapshot.equityCents === null ? '等待持仓报价' : '模拟中');
+  renderPositions(snapshot.positions, closed);
+  byId('account-holdings-label').textContent = '模拟持仓 · ' + snapshot.positions.length + ' 只';
+  byId('account-costs').textContent = '初始资金 ' + amount(snapshot.initialCents) + ' 元 · 累计成交费用 ' + amount(snapshot.feesCents) + ' 元';
+  const asOf = snapshot.asOf && new Date(snapshot.asOf);
+  byId('account-date').textContent = asOf ? (closed ? '结算于 ' : '账本更新于 ') + date.format(asOf) + ' ' + clock.format(asOf) + '（北京）' : '等待首次行情核验';
+}
+
+let loading = false;
+async function refresh() {
+  if (loading) return;
+  loading = true;
+  const button = byId('account-refresh');
+  button.disabled = true;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const reply = await fetch('./workstation/paper-account', {cache: 'no-store', signal: controller.signal});
+    if (!reply.ok) throw Error(String(reply.status));
+    render(await reply.json());
+  } catch {
+    render(null);
+    byId('account-state').textContent = '暂时无法读取账户，请刷新重试';
+  } finally {
+    clearTimeout(timer);
+    button.disabled = false;
+    loading = false;
+  }
+}
+byId('account-refresh').addEventListener('click', refresh);
+function revealAccount() {
+  if (location.hash === '#sim-account') byId('account-details').open = true;
+}
+revealAccount();
+window.addEventListener('hashchange', revealAccount);
+window.addEventListener('pageshow', refresh);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+setInterval(() => { if (!document.hidden) refresh(); }, 15000);
+refresh();
