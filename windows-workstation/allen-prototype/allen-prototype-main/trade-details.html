@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#153d31">
+  <title>Allen · 交易依据</title>
+  <script>
+    if (location.search.match(/[?&](stock|reminder|view)=/) || ['#dossier','#buyReminders','#reminderEvidence'].includes(location.hash)) {
+      location.replace('./research.html' + location.search + location.hash);
+    }
+  </script>
+  <link rel="stylesheet" href="./trade-home.css">
+  <link rel="stylesheet" href="./paper-account.css?v=2">
+</head>
+<body data-trade-home>
+  <a class="skip" href="#decision">跳至今日交易计划</a>
+  <header class="mast"><div class="wrap mast-inner">
+    <a class="wordmark" href="./" aria-label="Allen 交易首页" lang="en">Allen<span>.</span></a>
+    <span class="mast-divider"></span><span class="mast-title">交易依据</span>
+    <nav aria-label="研究导航"><a href="./research.html?view=library">我的股票池</a><a href="./universe.html">A股星图</a><a class="research-link" href="./research.html">研究台 <span aria-hidden="true">↗</span></a></nav>
+  </div></header>
+  <main class="wrap">
+    <div class="edition"><span>今日交易计划</span><time id="today"></time></div>
+    <section id="decision" class="decision" data-state="loading" aria-labelledby="verdict">
+      <div class="decision-copy">
+        <div class="eyeline"><i class="status-dot"></i><span id="phase">正在读取交易日历</span></div>
+        <h1 id="verdict" aria-live="polite">正在核验…</h1>
+        <p id="reason">正在核对行情、买前提醒与个股公告。</p>
+      </div>
+      <aside class="calendar-leaf" aria-label="复核时间">
+        <span id="cal-label">复核日</span><strong id="cal-day">—</strong><span id="cal-note">北京时间</span>
+      </aside>
+    </section>
+    <section id="picks" aria-label="入场计划" hidden><div class="section-title"><h2>个股入场计划</h2><span>价格单位 · 元</span></div><div id="stock-list"></div></section>
+    <section id="next-step" aria-labelledby="step-title">
+      <div class="section-title"><h2 id="step-title">下一步怎么做</h2><a href="./research.html#buyReminders">买前记录 <span aria-hidden="true">↗</span></a></div>
+      <div id="guidance" class="guide"><p>等候数据核验。</p></div>
+    </section>
+    <section id="watch-five" aria-labelledby="watch-title" hidden>
+      <div class="section-title"><h2 id="watch-title">盘前观察名单</h2><a href="./#sim-account">查看模拟持仓 ↑</a></div>
+      <p id="watch-state"></p><div id="watch-rows"></div>
+      <details><summary>查看次日开盘回测与到期结果</summary><div id="watch-performance"></div></details>
+    </section>
+    <footer><span id="sources" role="status">正在连接工作站</span><button id="refresh" type="button">重新核验</button></footer>
+    <noscript><p>请启用 JavaScript 以读取今天的交易计划。</p></noscript>
+  </main>
+  <script type="module" src="./trade-home.js"></script>
+  
+  <script type="module" src="./local-watch.js"></script>
+  <script type="module" src="./local-browser-backup.js"></script>
+</body></html>

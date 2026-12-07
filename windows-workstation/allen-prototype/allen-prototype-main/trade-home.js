@@ -52,8 +52,10 @@ let modelWatch=null;
 function render(plan,now) {
   const {state,rows,session} = plan;
   const today = new Date(now);
-  el('today').textContent = editionDate.format(today);
-  el('today').dateTime = session.date || today.toISOString();
+  if (el('today')) {
+    el('today').textContent = editionDate.format(today);
+    el('today').dateTime = session.date || today.toISOString();
+  }
   const key = JSON.stringify([plan,modelWatch]);
   if (key === displayKey) return;
   displayKey = key;
@@ -73,13 +75,16 @@ function render(plan,now) {
     '本次覆盖的股票中，没有符合全部买前条件的标的。';
   if(state==='empty'&&modelWatch?.count&&modelWatch.origin===session.through&&modelWatch.entry===session.next){
     el('verdict').textContent=modelWatch.live?'观察股盘中条件已触发。':modelWatch.count+' 只进入盘前观察。';
-    el('reason').textContent=modelWatch.live?'在下方观察名单核对报价时间、卖一价和失效价。':'下方名单已封存。等盘中价格、量能和公告核验后再看提醒。';
+    el('reason').textContent=modelWatch.live?'先核对卖一价和失效价。':'等价格、量能和公告核验后再考虑入场。';
   }
+  if (el('watch-link')) el('watch-link').hidden = !(state==='empty' && modelWatch?.count && modelWatch.origin===session.through && modelWatch.entry===session.next);
   const next = state === 'unavailable' ? session.through : session.next;
+  if (el('cal-label')) {
   el('cal-label').textContent = state === 'unavailable' ? '待核验收盘日' : rows.length ? '盘中复核日' : '收盘复核日';
   el('cal-day').textContent = next ? shortDate(next) : '—';
   el('cal-note').textContent = next ? weekday.format(new Date(next+'T12:00:00+08:00'))+
     (state === 'unavailable' ? ' · 等工作站更新' : rows.length ? ' · 交易时段' : ' · 收盘更新后') : '等待日历更新';
+  }
   el('picks').hidden = !rows.length;
   const list = el('stock-list');
   const expanded = list.querySelector('details')?.open;
@@ -90,7 +95,7 @@ function render(plan,now) {
     more.append(summary,...rows.slice(3).map(row => stockCard(row,next)));
     list.append(more);
   }
-  el('guidance').replaceChildren(...guidance(plan).map(([title,body,url,label]) => {
+  el('guidance')?.replaceChildren(...guidance(plan).map(([title,body,url,label]) => {
     const row = node('div',null,'guide-row'), p = node('p',body);
     if (url) { const a = node('a',label+' ↗'); a.href = url; p.append(' ',a); }
     row.append(node('h3',title),p);
@@ -99,7 +104,7 @@ function render(plan,now) {
   const stamp = ['行情截至 '+session.through,
     Number.isInteger(plan.coverage) ? '收盘核价 '+plan.coverage.toLocaleString('zh-CN')+' 只' : null,
     plan.newsAt ? '公告核验 '+clock.format(Date.parse(plan.newsAt)) : null];
-  el('sources').replaceChildren(...(state === 'unavailable' ? ['核验未完成','自动重试中'] : stamp.filter(Boolean)).map(s => node('span',s)));
+  el('sources')?.replaceChildren(...(state === 'unavailable' ? ['核验未完成','自动重试中'] : stamp.filter(Boolean)).map(s => node('span',s)));
 }
 
 const sources = {calendar:'./data/calendar.json', status:'./data/status.json', daily:'./data/buy-reminders.json',
@@ -123,13 +128,13 @@ async function refresh(force = false) {
   const id = ++revision, now = Date.now();
   const full = force || now-lastFull >= 30000 || !lastFull;
   const files = full ? Object.entries(sources) : [['monitor',sources.monitor]];
-  el('refresh').disabled = true;
+  if (el('refresh')) el('refresh').disabled = true;
   const results = await Promise.allSettled(files.map(([,url]) => read(url)));
   if (id !== revision || document.hidden) return;
   files.forEach(([name],i) => { data[name] = results[i].status === 'fulfilled' ? results[i].value : null; });
   if (full) lastFull = now;
   paint();
-  el('refresh').disabled = false;
+  if (el('refresh')) el('refresh').disabled = false;
   const eligible = data.notice?.ready?.length;
   pollTimer = setTimeout(refresh,eligible ? 5000 : 30000);
 }
@@ -142,7 +147,7 @@ function resume() {
   paintTimer = setInterval(paint,1000);
   void refresh(true);
 }
-el('refresh').addEventListener('click',() => void refresh(true));
+el('refresh')?.addEventListener('click',() => void refresh(true));
 document.addEventListener('visibilitychange',resume);
 window.addEventListener('pageshow',event => {if (event.persisted) resume();});
 paintTimer = setInterval(() => {if (lastFull) paint();},1000);

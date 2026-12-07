@@ -1,67 +1,41 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
-  <meta name="theme-color" content="#153d31">
-  <title>Allen · 交易首页</title>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+  <title>Allen · 交易首页</title><link rel="stylesheet" href="./simple-home.css?v=3">
   <script>
-    if (location.search.match(/[?&](stock|reminder|view)=/) || ['#dossier','#buyReminders','#reminderEvidence'].includes(location.hash)) {
-      location.replace('./research.html' + location.search + location.hash);
-    }
+    const legacy = ['view','stock','reminder'].some(k => new URLSearchParams(location.search).has(k)) ||
+      ['#dossier','#buyReminders','#reminderEvidence','#research-desk','#connect-desk'].includes(location.hash) || location.hash.startsWith('#connect=');
+    if (legacy) location.replace('./research.html'+location.search+location.hash);
+    if(location.hash==='#watch-five') location.replace('./trade-details.html#watch-five');
   </script>
-  <link rel="stylesheet" href="./trade-home.css">
-  <link rel="stylesheet" href="./paper-account.css?v=1">
 </head>
-<body data-trade-home>
-  <a class="skip" href="#decision">跳至今日交易计划</a>
-  <header class="mast"><div class="wrap mast-inner">
-    <a class="wordmark" href="./" aria-label="Allen 交易首页" lang="en">Allen<span>.</span></a>
-    <span class="mast-divider"></span><span class="mast-title">交易首页</span>
-    <nav aria-label="研究导航"><a href="./research.html?view=library">我的股票池</a><a href="./universe.html">A股星图</a><a class="research-link" href="./research.html">研究台 <span aria-hidden="true">↗</span></a></nav>
-  </div></header>
-  <main class="wrap">
+<body>
+  <header class="mast"><a class="wordmark" href="./" aria-label="Allen 首页">Allen<span>.</span></a><a href="./research.html">研究台 ↗</a></header>
+  <main id="market-home">
+    <section id="decision" data-state="loading" aria-labelledby="verdict">
+      <div class="line"><span>今日操作</span><span id="phase"></span></div>
+      <h1 id="verdict">正在核验…</h1><p id="reason"></p>
+      <a id="watch-link" href="./trade-details.html#watch-five" hidden>看观察价格 →</a>
+      <div id="picks" hidden><div id="stock-list"></div></div>
+    </section>
     <section id="sim-account" class="account" aria-labelledby="account-title">
-      <div class="account-head"><h2 id="account-title">模拟账户</h2><span id="account-state" role="status">正在读取账本…</span></div>
+      <div class="account-head"><h2 id="account-title">AI 模拟盘</h2><span id="account-state" role="status">正在读取账本…</span></div>
       <div class="account-values">
-        <div><span>账户总资产（元）</span><strong id="account-equity">—</strong></div>
-        <div><span>累计盈亏（含费用）</span><b id="account-pnl">—</b></div>
+        <div><span>总资产（元）</span><strong id="account-equity">—</strong></div>
+        <div><span>盈亏（含费用）</span><b id="account-pnl">—</b></div>
       </div>
-      <details class="account-details" id="account-details" hidden>
-        <summary id="account-holdings-label">查看模拟持仓</summary>
-        <div class="account-balances"><span>可用现金 <b id="account-cash">—</b></span><span>持仓市值 <b id="account-value">—</b></span></div>
+      <div class="account-details" id="account-details" hidden>
+        <h3 id="account-holdings-label">模拟持仓</h3>
         <div id="account-positions"></div>
-        <p id="account-costs"></p>
-      </details>
-      <div class="account-foot"><span id="account-date"></span><button type="button" id="account-refresh">刷新账户</button></div>
-    </section>
-    <div class="edition"><span>今日交易计划</span><time id="today"></time></div>
-    <section id="decision" class="decision" data-state="loading" aria-labelledby="verdict">
-      <div class="decision-copy">
-        <div class="eyeline"><i class="status-dot"></i><span id="phase">正在读取交易日历</span></div>
-        <h1 id="verdict" aria-live="polite">正在核验…</h1>
-        <p id="reason">正在核对行情、买前提醒与个股公告。</p>
+        
       </div>
-      <aside class="calendar-leaf" aria-label="复核时间">
-        <span id="cal-label">复核日</span><strong id="cal-day">—</strong><span id="cal-note">北京时间</span>
-      </aside>
+      <details class="account-more"><summary>账户明细</summary><div class="account-balances"><span>可用现金 <b id="account-cash">—</b></span><span>持仓市值 <b id="account-value">—</b></span></div>
+        <p id="account-costs"></p><div class="account-foot"><span id="account-date"></span><button type="button" id="account-refresh">刷新账户</button></div></details>
     </section>
-    <section id="picks" aria-label="入场计划" hidden><div class="section-title"><h2>个股入场计划</h2><span>价格单位 · 元</span></div><div id="stock-list"></div></section>
-    <section id="next-step" aria-labelledby="step-title">
-      <div class="section-title"><h2 id="step-title">下一步怎么做</h2><a href="./research.html#buyReminders">买前记录 <span aria-hidden="true">↗</span></a></div>
-      <div id="guidance" class="guide"><p>等候数据核验。</p></div>
-    </section>
-    <section id="watch-five" aria-labelledby="watch-title" hidden>
-      <div class="section-title"><h2 id="watch-title">盘前观察名单</h2><a href="#sim-account">查看模拟持仓 ↑</a></div>
-      <p id="watch-state"></p><div id="watch-rows"></div>
-      <details><summary>查看次日开盘回测与到期结果</summary><div id="watch-performance"></div></details>
-    </section>
-    <footer><span id="sources" role="status">正在连接工作站</span><button id="refresh" type="button">重新核验</button></footer>
-    <noscript><p>请启用 JavaScript 以读取今天的交易计划。</p></noscript>
   </main>
-  <script type="module" src="./trade-home.js"></script>
-  <script type="module" src="./paper-account.js?v=1"></script>
-  <script type="module" src="./local-watch.js"></script>
-  <script type="module" src="./local-browser-backup.js"></script>
+  <script type="module" src="./trade-home.js?v=3"></script>
+  <script type="module" src="./paper-account.js?v=3"></script>
+  <script type="module" src="./local-watch.js?v=3"></script><script type="module" src="./local-browser-backup.js"></script>
 </body></html>

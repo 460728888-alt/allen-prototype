@@ -17,21 +17,21 @@ try {
     await page.setViewportSize({width, height: 1000});
     const [reply] = await Promise.all([
       page.waitForResponse(r => r.url() === url + 'workstation/paper-account'),
-      page.goto(width === 810 ? url + '#sim-account' : url, {waitUntil:'domcontentloaded'}),
+      page.goto(url, {waitUntil:'domcontentloaded'}),
     ]);
     const s = await reply.json();
     assert.match(reply.headers()['cache-control'], /no-store/);
     assert.ok(s && Array.isArray(s.positions));
     await page.waitForFunction(value => document.querySelector('#account-equity')?.textContent === value, fmt(s.equityCents));
-    if (width === 390) await page.locator('#account-holdings-label').click();
-    assert.ok(await page.locator('#account-details').evaluate(el => el.open));
-    assert.equal(await page.locator('#account-cash').innerText(), fmt(s.cashCents));
+    assert.ok(await page.locator('#account-holdings-label').isVisible());
+    assert.equal(await page.locator('#account-cash').textContent(), fmt(s.cashCents));
     assert.equal(await page.locator('#account-positions tbody tr').count(), s.positions.length);
-    assert.ok((await page.locator('#account-title').boundingBox()).y < 200);
+    assert.ok((await page.locator('#account-title').boundingBox()).y < 390);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.ok(!('checks' in s) && s.positions.every(p => !('displayedDepth' in p)));
   }
   await page.route('**/workstation/paper-account', route => route.fulfill({status:503,body:''}));
+  await page.getByText('账户明细',{exact:true}).click();
   await page.locator('#account-refresh').click();
   await page.getByText('暂时无法读取账户，请刷新重试').waitFor();
   assert.equal(await page.locator('#account-equity').innerText(),'—');
@@ -40,24 +40,62 @@ try {
 
   const pub = await ctx.newPage();
   if (!args.has('--published')) {
-    for (const [path, file, type] of [['','index.html','text/html'],['market-home.js','market-home.js','application/javascript'],['market-home.css','market-home.css','text/css']]) {
+    const paths = {'':'public-entry/index.html'};
+    for (const name of ['research.html','public-plan.js','market-home.js','market-home.css','paper-quotes.js','paper-demo.json']) paths[name]='public-entry/'+name;
+    for (const name of ['paper-account.js','simple-home.css']) paths[name]='allen-prototype/allen-prototype-main/'+name;
+    for (const [path,file] of Object.entries(paths)) {
+      const type = file.endsWith('.html')?'text/html':file.endsWith('.js')?'application/javascript':file.endsWith('.json')?'application/json':'text/css';
       await pub.route(url => url.origin + url.pathname === publicSite + path, async route => {
-        const body = await readFile(new URL('./public-entry/' + file, import.meta.url));
+        const body = await readFile(new URL('./' + file, import.meta.url));
         await route.fulfill({body,contentType:type+'; charset=utf-8'});
       });
     }
   }
   const privateRequests = [];
   pub.on('request', r => { if (r.url().includes('/workstation/') || r.url().includes('.ts.net/')) privateRequests.push(r.url()); });
-  await pub.goto(publicSite + '?release=trade-home', {waitUntil:'domcontentloaded'});
-  await pub.getByRole('heading',{name:'今日交易计划', exact:true}).waitFor({timeout:10000});
-  await pub.waitForFunction(() => /^\d{4}-\d{2}-\d{2}$/.test(document.querySelector('#public-date').textContent));
-  assert.ok((await pub.locator('#market-home-title').boundingBox()).y < 290);
-  assert.ok(await pub.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await pub.goto(publicSite + '?release=paper-live', {waitUntil:'domcontentloaded'});
+  await pub.locator('#decision:not([data-state=loading])').waitFor();
+  assert.equal(await pub.locator('main > section').count(),2);
+  assert.equal(await pub.locator('#app, #connect-form').count(),0);
+  assert.ok(await pub.getByRole('link',{name:'研究台'}).isVisible());
+  const feed = args.has('--published')
+    ? await (await pub.request.get(publicSite+'paper-demo.json?test='+Date.now())).json()
+    : JSON.parse(await readFile(new URL('./public-entry/paper-demo.json', import.meta.url),'utf8'));
+  assert.equal(feed.kind, 'allen-paper-demo-v1');
+  await pub.locator('#account-holdings-label').waitFor();
+  assert.equal(await pub.locator('#account-cash').textContent(),fmt(feed.cashCents));
+  if (args.has('--live-quotes') && feed.state==='running' && feed.positions.length) {
+    const requests = feed.positions.map(p => {
+      const raw = (p.symbol.endsWith('.SS')?'sh':'sz')+p.symbol.slice(0,6);
+      return pub.waitForResponse(r=>r.url().startsWith('https://proxy.finance.qq.com/') && r.url().includes(raw),{timeout:45000})
+        .then(async r => {
+          const q=(await r.json()).data[raw].qt[raw];
+          assert.equal(q[2],p.symbol.slice(0,6));
+          return {code:q[2],cents:Math.round(Number(q[3])*100),time:q[30].slice(8).match(/../g).join(':'),shares:p.shares};
+        });
+    });
+    const ticks=await Promise.all(requests);
+    await pub.waitForFunction(wanted => wanted.every(q => Array.from(document.querySelectorAll('#account-positions tbody tr')).some(row =>
+      row.cells[0].textContent.includes(q.code) && row.cells[3].textContent === (q.cents/100).toFixed(2)+q.time)),ticks,{timeout:12000});
+    assert.equal(await pub.locator('#account-equity').innerText(),fmt(feed.cashCents+ticks.reduce((sum,q)=>sum+q.cents*q.shares,0)));
+    console.log('Verified provider quote time, price and marked equity after an automatic refresh.');
+  }
+  for (const width of [810,390]) {
+    await pub.setViewportSize({width,height:844});
+    for (const pos of feed.positions) {
+      const row = pub.locator('#account-positions tbody tr').filter({hasText:pos.name});
+      assert.equal(await row.locator('td').nth(1).innerText(),String(pos.shares));
+      const rect = await row.boundingBox();
+      assert.ok(rect && rect.y+rect.height<=844, 'Open the homepage and see each holding without scrolling');
+    }
+    assert.ok(await pub.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await pub.getByRole('link',{name:'研究台'}).click();
+  await pub.waitForURL('**/research.html');
   await pub.locator('#open-desk').click();
   assert.ok(await pub.locator('#connect-desk').evaluate(el => el.open));
   await pub.goto(publicSite + '?stock=600000.SS#dossier', {waitUntil:'domcontentloaded'});
-  await pub.locator('#market-home').waitFor({state:'hidden'});
+  await pub.waitForURL('**/research.html?stock=600000.SS#dossier');
   assert.equal(await pub.locator('[data-page=dossier]').count(), 1);
   assert.deepEqual(privateRequests, []);
   await pub.goto(publicSite+'?release=trade-home#connect='+encodeURIComponent(tablet),{waitUntil:'domcontentloaded'});
@@ -66,7 +104,7 @@ try {
   await pub.locator('#connect-form button').click();
   await pub.waitForURL(tablet+'#sim-account');
   await pub.locator('#account-title').waitFor();
-  await pub.goto(publicSite+'?release=trade-home',{waitUntil:'domcontentloaded'});
+  await pub.goto(publicSite+'research.html',{waitUntil:'domcontentloaded'});
   await pub.waitForFunction(target => document.querySelector('#open-desk')?.href === target, tablet+'#sim-account');
   console.log('Public market date, first screen, research bookmark and device-only account link passed.');
 } finally {

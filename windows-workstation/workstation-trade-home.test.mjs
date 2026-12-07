@@ -75,9 +75,9 @@ test('normal entry, phone and tablet layouts, stock evidence links and fail-clos
       page.on('pageerror',error => errors.push(error.message));
       await page.goto(origin);
       await page.locator('#decision:not([data-state=loading])').waitFor();
-      assert.ok(await page.getByRole('heading',{name:'下一步怎么做'}).isVisible());
+      assert.ok(await page.getByRole('heading',{name:'AI 模拟盘'}).isVisible());
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      assert.ok(await page.locator('#guidance').evaluate(e => e.getBoundingClientRect().top < innerHeight));
+      assert.ok(await page.locator('#account-positions').evaluate(e => e.getBoundingClientRect().top < innerHeight));
       assert.deepEqual(errors,[]);
       await page.close();
     }
@@ -97,7 +97,8 @@ test('normal entry, phone and tablet layouts, stock evidence links and fail-clos
     await phone.locator('#decision[data-state=watch]').waitFor();
     assert.doesNotMatch(await phone.locator('#stock-list').innerText(),/10\.20 元/);
     data.notice.state='unavailable';
-    await phone.getByRole('button',{name:'重新核验'}).click();
+    await phone.clock.fastForward(31000);
+    await phone.reload();
     await phone.locator('#decision[data-state=unavailable]').waitFor();
     assert.equal(await phone.locator('#picks').isVisible(),false);
     await phone.close();

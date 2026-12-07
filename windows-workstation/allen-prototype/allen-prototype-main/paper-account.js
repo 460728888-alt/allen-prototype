@@ -1,4 +1,5 @@
 const byId = id => document.getElementById(id);
+const publicDemo = byId('sim-account')?.dataset.source === 'public-demo';
 const money = new Intl.NumberFormat('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const clock = new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'});
 const date = new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'});
@@ -54,17 +55,18 @@ function render(snapshot) {
     return;
   }
   const closed = snapshot.state === 'closed';
-  byId('account-state').textContent = snapshot.session + ' · ' + (closed ? '已收盘结算' :
-    snapshot.state === 'pending_close' ? '等待收盘核价' : snapshot.equityCents === null ? '等待持仓报价' : '模拟中');
+  const delayed = snapshot.positions.some(p => !p.quoteAt || Date.now()-Date.parse(p.quoteAt)>90000);
+  byId('account-state').textContent = snapshot.session + ' · ' + (snapshot.displayState ?? (closed ? '已收盘结算' :
+    snapshot.state === 'pending_close' ? '等待收盘核价' : snapshot.equityCents === null || delayed ? '等待最新报价' : '模拟中'));
   renderPositions(snapshot.positions, closed);
   byId('account-holdings-label').textContent = '模拟持仓 · ' + snapshot.positions.length + ' 只';
   byId('account-costs').textContent = '初始资金 ' + amount(snapshot.initialCents) + ' 元 · 累计成交费用 ' + amount(snapshot.feesCents) + ' 元';
   const asOf = snapshot.asOf && new Date(snapshot.asOf);
-  byId('account-date').textContent = asOf ? (closed ? '结算于 ' : '账本更新于 ') + date.format(asOf) + ' ' + clock.format(asOf) + '（北京）' : '等待首次行情核验';
+  byId('account-date').textContent = asOf ? (closed ? '结算于 ' : publicDemo ? '成交记录截至 ' : '账本更新于 ') + date.format(asOf) + ' ' + clock.format(asOf) + '（北京）' : '等待首次行情核验';
 }
 
 let loading = false;
-async function refresh() {
+async function refresh(force = false) {
   if (loading) return;
   loading = true;
   const button = byId('account-refresh');
@@ -72,9 +74,14 @@ async function refresh() {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const reply = await fetch('./workstation/paper-account', {cache: 'no-store', signal: controller.signal});
-    if (!reply.ok) throw Error(String(reply.status));
-    render(await reply.json());
+    if (publicDemo) {
+      const {loadPublicPaper} = await import('./paper-quotes.js?v=2');
+      render(await loadPublicPaper(controller.signal, force === true, render));
+    } else {
+      const reply = await fetch('./workstation/paper-account', {cache: 'no-store', signal: controller.signal});
+      if (!reply.ok) throw Error(String(reply.status));
+      render(await reply.json());
+    }
   } catch {
     render(null);
     byId('account-state').textContent = '暂时无法读取账户，请刷新重试';
@@ -84,13 +91,10 @@ async function refresh() {
     loading = false;
   }
 }
-byId('account-refresh').addEventListener('click', refresh);
-function revealAccount() {
-  if (location.hash === '#sim-account') byId('account-details').open = true;
+if (!publicDemo || !byId('market-home').hidden) {
+  byId('account-refresh').addEventListener('click', () => refresh(true));
+  window.addEventListener('pageshow', () => refresh());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  setInterval(() => { if (!document.hidden) refresh(); }, 15000);
+  refresh();
 }
-revealAccount();
-window.addEventListener('hashchange', revealAccount);
-window.addEventListener('pageshow', refresh);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-setInterval(() => { if (!document.hidden) refresh(); }, 15000);
-refresh();
