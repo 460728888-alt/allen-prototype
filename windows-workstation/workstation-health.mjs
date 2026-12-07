@@ -189,12 +189,18 @@ export async function workstationHealth(root, now = new Date()) {
     accepted:recoveryDesign.missing.filter(s=>recovered.outcomes[s]?.accepted).length,
     controls:recoveryDesign.controls.length,passed:recoveryDesign.controls.filter(s=>recovered.outcomes[s]?.accepted).length,
   }:null;
+  const factorRecovery=await readJson(join(privateDir,'direction-history','missing-price-reconciliation','sina-multiplicative','receipt-v2.json'));
+  const factorSummary=factorRecovery?.outcomes&&recoveryDesign?.missing?{
+    enrolled:recoveryDesign.missing.length,accepted:recoveryDesign.missing.filter(s=>factorRecovery.outcomes[s]?.accepted).length,
+    controls:recoveryDesign.controls.length,passed:recoveryDesign.controls.filter(s=>factorRecovery.outcomes[s]?.accepted).length,
+  }:null;
   const recoveredModels=(await Promise.all([calendarVersion,'neural-breadth-shrink-v1'].map(async model=>{
-    const r=await readJson(join(privateDir,'model-audits','reconciled-historical-universe',model,'results.json'));
+    const r=await readJson(join(privateDir,'model-audits','reconciled-multiplicative-universe',model,'results.json'));
     return r?.completed===r?.requested&&r?.scores?.all?.rows?{model,dates:r.completed,added:r.addedStocks,
       precision:r.scores.all,newEquities:r.scores.recovered??null}:null;
   }))).filter(Boolean);
-  const researchForward=await Promise.all(['paired-disclosure-five-','paired-neural-five-'].map(prefix=>pairedDirectionScores(privateDir,prefix)));
+  const expandedTransfer=await readJson(join(privateDir,'model-audits','reconciled-etf-transfer','results.json'));
+  const researchForward=await Promise.all(['paired-disclosure-five-','paired-neural-five-','paired-stable-peer-five-'].map(prefix=>pairedDirectionScores(privateDir,prefix)));
   const temporalComparisons=(await Promise.all(['market-analog-pressure-v1','temporal-multihorizon-breadth-v1'].map(async model=>{
     const groups=await Promise.all(['common','recent','annual'].map(async group=>{
       const r=await readJson(join(privateDir,'model-audits',model,group+'-results.json'));
@@ -202,6 +208,15 @@ export async function workstationHealth(root, now = new Date()) {
     }));
     return {model,groups:groups.filter(Boolean)};
   }))).filter(r=>r.groups.length);
+  const joint=await readJson(join(privateDir,'model-audits','joint-model-validation','results.json'));
+  const jointValidation=joint?.windows===18&&joint.models?.rank?.hits?{
+    windows:joint.windows,origins:joint.origins,rows:joint.rows,models:joint.models,
+  }:null;
+  const stableDir=join(privateDir,'model-audits','stable-peer-disclosure-v2');
+  const [stableCommon,stableRecent,stableRuntime]=await Promise.all(['common-results.json','recent-results.json','cross-runtime.json'].map(f=>readJson(join(stableDir,f))));
+  const stablePeer=stableCommon?.control?.rows||stableRecent?.control?.rows?{
+    common:stableCommon?.control??null,recent:stableRecent?.control??null,crossRuntime:Object.keys(stableRuntime?.folds??{}).length,
+  }:null;
   const freshStudies=await Promise.all(['conditional-stock-rank-v1','index-trend-rank-v1','purged-lambdarank-v1','matured-market-vote-v1',calendarVersion].map(async version=>{
     const r=await readJson(join(privateDir,'model-audits','historical-'+version+'.json'));
     if(r?.version!==version)return null;
@@ -229,7 +244,7 @@ export async function workstationHealth(root, now = new Date()) {
     pathStudy,pathDirectionScores:await pairedDirectionScores(privateDir,'paired-path-five-'),
     curveStudy,curveDirectionScores:await pairedDirectionScores(privateDir,'paired-if-five-'),
     rankStudy,trendStudy,boostStudy,voteStudy,calendarStudy,calendarForward,transferSummary,boltProgress,peerProgress,cadenceSummary,vintageSummary,disclosedSummary,
-    recoverySummary,recoveredModels,researchForward,temporalComparisons,
+    recoverySummary,factorSummary,recoveredModels,expandedTransfer:expandedTransfer?.cohorts??null,researchForward,temporalComparisons,jointValidation,stablePeer,
     neuralProgress:neuralProgress?.model==='neural-breadth-shrink-v1'?{
       state:neuralProgress.state,completedRefits:neuralProgress.completedRefits,totalRefits:neuralProgress.totalRefits,
       fullWindows:neuralProgress.fullWindows,plannedWindows:neuralProgress.plannedWindows,score:neuralProgress.fullWindowScores,

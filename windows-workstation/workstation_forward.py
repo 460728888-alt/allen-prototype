@@ -18,7 +18,7 @@ CROSS_STUDIES = (CROSS_VERSION,MARGIN_VERSION,STOCK_MARGIN_VERSION,ADAPTIVE_VERS
 EXPANDED_STUDIES = (*CROSS_STUDIES,PEER_VERSION,FLOW_VERSION,ONLINE_VERSION,SEQUENCE_VERSION)
 MACRO_STUDIES = (REGIME_VERSION,DISTRIBUTION_VERSION,FUND_VERSION,HIT_VERSION,EXPOSURE_VERSION)
 TRACKED_STUDIES = (*EXPANDED_STUDIES,*MACRO_STUDIES,FILING_VERSION,TRANSITION_VERSION,PATH_VERSION,FUTURES_VERSION,RANK_VERSION,CALENDAR_VERSION,TREND_VERSION,BOOST_VERSION,VOTE_VERSION)
-SHADOW_STUDIES = ("peer-disclosure-bag-v1","neural-breadth-shrink-v1")
+SHADOW_STUDIES = ("peer-disclosure-bag-v1","neural-breadth-shrink-v1","stable-peer-disclosure-v2")
 
 
 def read(path):
@@ -204,6 +204,7 @@ def update_forward(data):
     compare_settled_studies((RANK_VERSION,CALENDAR_VERSION),"paired-calendar-five-")
     compare_settled_studies((CALENDAR_VERSION,SHADOW_STUDIES[0]),"paired-disclosure-five-")
     compare_settled_studies((RANK_VERSION,SHADOW_STUDIES[1]),"paired-neural-five-")
+    compare_settled_studies((CALENDAR_VERSION,SHADOW_STUDIES[2]),"paired-stable-peer-five-")
     compare_settled_studies((RANK_VERSION,BOOST_VERSION),"paired-boost-five-")
     compare_settled_studies((RANK_VERSION,BOOST_VERSION,VOTE_VERSION),"paired-learned-five-")
     compare_settled_studies((RANK_VERSION,TREND_VERSION),"paired-trend-five-")

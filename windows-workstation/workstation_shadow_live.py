@@ -23,15 +23,19 @@ from workstation_forecasts import CALENDAR_VERSION,RANK_VERSION
 from workstation_forward import CHINA,FOLDER,SHADOW_STUDIES,create_once,freeze_direction,read,verified_close
 
 
-PEER,NEURAL=SHADOW_STUDIES
-CONTROL={PEER:CALENDAR_VERSION,NEURAL:RANK_VERSION}
+PEER,NEURAL,STABLE=SHADOW_STUDIES
+CONTROL={PEER:CALENDAR_VERSION,NEURAL:RANK_VERSION,STABLE:CALENDAR_VERSION}
 
 
 def certificate(version):
-    name="workstation_peer_disclosure.py" if version==PEER else "workstation_neural_breadth.py"
+    name={PEER:"workstation_peer_disclosure.py",NEURAL:"workstation_neural_breadth.py",STABLE:"workstation_stable_peers.py"}[version]
     from importlib.metadata import version as package_version
     libraries=["numpy","scipy","lightgbm"]+(["torch"] if version==NEURAL else [])
+    dependencies=["workstation_relative_rank.py","workstation_calendar_breadth.py","workstation_transition_study.py"]
+    if version!=NEURAL:
+        dependencies+=["workstation_peer_disclosure.py","workstation_filing_history.py"]
     return dict(runner=sha(Path(__file__)),estimator=sha(Path(__file__).with_name(name)),version=version,
+                dependencies={p:sha(Path(__file__).with_name(p)) for p in dependencies},
                 blasThreads=os.environ.get("OPENBLAS_NUM_THREADS"),
                 packages={name:package_version(name) for name in libraries})
 
@@ -52,22 +56,34 @@ def estimate(version,history,sessions,symbols,through,day,cutoff,check_members=F
         return values[:,-1],values[:,0],trained,majority
     from workstation_filing_history import snapshot
     from workstation_peer_disclosure import PROTOCOL,PeerDisclosure
-    receipt=read(FOLDER/PEER/"results.json")
-    if receipt["completePasses"]!=PROTOCOL["maxMembers"]:
-        raise ValueError("Incomplete historical ensemble")
+    if version==STABLE:
+        from workstation_stable_peers import PROTOCOL as stable,StablePeerDisclosure
+        folder=FOLDER/STABLE
+        runtime=read(folder/"cross-runtime.json")
+        if (runtime["design"]!=sha(folder/"design.json") or len(runtime["folds"])!=2
+                or any(sha(folder/(s+".json"))!=digest for s,digest in runtime["folds"].items())
+                or read(folder/"common-results.json")["control"]["periods"]!=18
+                or read(folder/"recent-results.json")["control"]["periods"]!=3):
+            raise ValueError("Stable peer implementation has not passed the full historical replay")
+        members=stable["members"];kind=StablePeerDisclosure
+    else:
+        receipt=read(FOLDER/PEER/"results.json")
+        if receipt["completePasses"]!=PROTOCOL["maxMembers"]:
+            raise ValueError("Incomplete historical ensemble")
+        members=receipt["completePasses"];kind=PeerDisclosure
     snapshot(symbols,through)
     parent=CalendarBreadthStudy(history,sessions,len(symbols))
     fit,_,_,trained,majority=parent.fit_outer(history,cutoff,None)
     control=parent.components(fit,day)[:,-1]
     del parent,fit
-    model=PeerDisclosure(history,sessions,symbols,through)
+    model=kind(history,sessions,symbols,through)
     total=np.zeros_like(control,dtype=np.float64)
-    for k in range(receipt["completePasses"]):
+    for k in range(members):
         member=model.fit(cutoff,PROTOCOL["seedStart"]+k)
         if member[2]!=trained:
             raise ValueError("Unmatched peer and calendar training periods")
         scores=model.predict(member,day,control).astype(np.float32)
-        if check_members:
+        if check_members and version==PEER:
             evidence=FOLDER/PEER/(f"seed-{k:03}-"+cutoff+".npz")
             if read(evidence.with_suffix(".json"))["digest"]!=sha(evidence):
                 raise ValueError("Stored historical member digest mismatch")
@@ -75,7 +91,7 @@ def estimate(version,history,sessions,symbols,through,day,cutoff,check_members=F
                 if not np.array_equal(scores,archive["p"][:len(scores)]):
                     raise ValueError("Historical peer probabilities differ for member "+str(k))
         total+=scores
-    return total/receipt["completePasses"],control,trained,majority
+    return total/members,control,trained,majority
 
 
 def verified_rows(market,symbols,day,values,control,baseline):
@@ -137,6 +153,9 @@ def replay(version):
         stored=read(FOLDER/NEURAL/(origin+".json"))
         row=stored["calls"][0]
         through=stored["trainThrough"]
+    elif version==STABLE:
+        stored=read(FOLDER/STABLE/(origin+".json"))
+        row=stored["days"][0];through=stored["trained"]
     else:
         status=read(FOLDER/PEER/"results.json")
         rows=read(FOLDER/PEER/("ensemble-%03d.calls.json"%status["completePasses"]))["days"]

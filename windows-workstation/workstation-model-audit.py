@@ -46,7 +46,7 @@ def main():
     from workstation_calendar_live import seal_window
     calendar=json.loads((active_site()/"data/calendar.json").read_bytes())["sessions"]
     if seal_window(calendar,status["dataThrough"],datetime.now(CHINA)):
-        for version,runtime in zip(SHADOW_STUDIES,(cpu,gpu),strict=True):
+        for version,runtime in zip(SHADOW_STUDIES,(cpu,gpu,cpu),strict=True):
             try:
                 subprocess.run([runtime,ROOT/"workstation_shadow_live.py",version],check=True,timeout=1200,
                                env=dict(os.environ,PYTHONIOENCODING="utf-8",OPENBLAS_NUM_THREADS="1"))

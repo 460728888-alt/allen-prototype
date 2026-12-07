@@ -100,7 +100,6 @@ def verify(model,splits,labels,sessions,size,work):
 
 
 def run(deadline,verify_only=False,multiplicative=False):
-    from workstation_neural_breadth import NeuralBreadthStudy
     plan,receipt=prepare()
     loader,supplement,work=recovered_inputs,RECEIPT,WORK
     if multiplicative:
@@ -133,11 +132,15 @@ def run(deadline,verify_only=False,multiplicative=False):
         dates=[s for s in origins if s[:4]==year]
         splits.extend((year,dates[i:i+35]) for i in range(0,len(dates),35))
     evidence={}
-    for name,kind in zip(specs,(CalendarBreadthStudy,NeuralBreadthStudy),strict=True):
+    for name in specs:
         folder=work/name;folder.mkdir(exist_ok=True)
         summary=folder/"results.json"
         if not verify_only and not summary.exists():
-            model=kind(history,sessions,len(names))
+            if name==NEURAL:
+                from workstation_neural_breadth import NeuralBreadthStudy
+                model=NeuralBreadthStudy(history,sessions,len(names))
+            else:
+                model=CalendarBreadthStudy(history,sessions,len(names))
             for i,(_,chunk) in enumerate(splits):
                 path=folder/(chunk[0]+".json")
                 if path.exists():
@@ -160,7 +163,7 @@ def run(deadline,verify_only=False,multiplicative=False):
             break
         evidence[name]=result
     output=work/"results.json"
-    if not verify_only or output.exists():
+    if all(name in evidence and evidence[name]["completed"]==evidence[name]["requested"] for name in specs):
         checked_write(output,evidence)
     return evidence
 

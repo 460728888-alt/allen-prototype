@@ -139,7 +139,12 @@ function crossmarketCard(data) {
 
   if(data.recoverySummary){
     const r=data.recoverySummary,note=document.createElement('p');
-    note.textContent='缺失历史行情双源核验通过 '+r.accepted+' / '+r.enrolled+' 只，已知行情对照通过 '+r.passed+' / '+r.controls+' 只。';
+    note.textContent='直接比较两家行情源的复权数据，缺失股票通过 '+r.accepted+' / '+r.enrolled+' 只，已知股票对照通过 '+r.passed+' / '+r.controls+' 只。';
+    item.append(note);
+  }
+  if(data.factorSummary){
+    const r=data.factorSummary,note=document.createElement('p');
+    note.textContent='用腾讯原始收盘价和新浪已生效复权因子重新计算，再与 BaoStock 核对，缺失股票通过 '+r.accepted+' / '+r.enrolled+' 只，已知股票对照通过 '+r.passed+' / '+r.controls+' 只。';
     item.append(note);
   }
   if(data.recoveredModels?.length){
@@ -149,9 +154,15 @@ function crossmarketCard(data) {
         r.newEquities?pct(r.newEquities.hits,r.newEquities.rows):'—'])));
   }
   if(data.researchForward?.some(r=>r.rows)){
-    const models=['peer-disclosure-bag-v1','neural-breadth-shrink-v1'];
+    const models=['peer-disclosure-bag-v1','neural-breadth-shrink-v1','stable-peer-disclosure-v2'];
+    const labels=['股票联动与财报','神经网络','股票联动与财报第二版'];
     item.append(table('研究模型 · 收盘封存后的五日实测',['模型','已结算批次','共同有效记录','方向命中率'],
-      data.researchForward.flatMap((r,i)=>r.rows?[[i===0?'股票联动与财报':'神经网络',r.batches,r.rows.toLocaleString(),pct(r.hits[models[i]],r.rows)]]:[])));
+      data.researchForward.flatMap((r,i)=>r.rows?[[labels[i],r.batches,r.rows.toLocaleString(),pct(r.hits[models[i]],r.rows)]]:[])));
+  }
+  if(data.expandedTransfer){
+    item.append(table('补齐行情后 · 未参与训练的 ETF 股票池',['股票池','有行情 / 入选股票','有效记录','对照','日历模型'],
+      Object.entries(data.expandedTransfer).map(([name,v])=>[name,v.covered+' / '+v.selected,v.metrics.overall.rows.toLocaleString(),
+        pct(v.metrics.overall.hits-v.metrics.overall.netHits,v.metrics.overall.rows),pct(v.metrics.overall.hits,v.metrics.overall.rows)])));
   }
   if(data.temporalComparisons?.length){
     const details=document.createElement('details'),title=document.createElement('summary');
@@ -162,6 +173,25 @@ function crossmarketCard(data) {
       data.temporalComparisons.flatMap(m=>m.groups.map(g=>[m.model==='market-analog-pressure-v1'?'市场相似日':'多周期时序网络',
         groups[g.group],g.rows.toLocaleString(),pct(g.hits-g.netHits,g.rows),pct(g.hits,g.rows)]))));
     item.append(details);
+  }
+  if(data.jointValidation){
+    const j=data.jointValidation,details=document.createElement('details'),title=document.createElement('summary');
+    title.textContent='五个候选模型与原模型的共同样本比较';
+    details.append(title);
+    const labels={rank:'原模型',calendar:'日历与市场宽度',peer:'股票联动与财报',neural:'神经网络',analog:'市场相似日',calibration:'方向信号校准'};
+    details.append(table(j.origins.toLocaleString()+' 个预测日 · '+j.rows.toLocaleString()+' 条记录',
+      ['模型','方向命中率','看涨时命中率','相对原模型的同时 95% 区间（百分点）'],
+      Object.entries(j.models).map(([name,m])=>[labels[name]??name,pct(m.hits,j.rows),pct(m.upHits,m.upCalls),
+        m.simultaneousDelta?.map(v=>(100*v).toFixed(2)).join(' 至 ')??'基准'])));
+    const note=document.createElement('p');note.textContent='区间按预测日期分块抽样，同时比较表中的五个候选。其他试过的模型未计入这项校正。';
+    details.append(note);item.append(details);
+  }
+  if(data.stablePeer){
+    const s=data.stablePeer,note=document.createElement('p'),parts=[];
+    if(s.common) parts.push('共同历史窗口 '+pct(s.common.hits,s.common.rows));
+    if(s.recent) parts.push('近期三个窗口 '+pct(s.recent.hits,s.recent.rows));
+    parts.push('通过跨线程逐股复算的窗口 '+s.crossRuntime+' / 2');
+    note.textContent='股票联动与财报模型第二版在'+parts.join('，')+'。';item.append(note);
   }
   if(data.freshStudies?.length){
     item.append(table('新增测试期的五日方向命中率',['模型及测试期','有效样本','对照模型','新模型','恒涨','恒跌'],data.freshStudies.map(r=>{
