@@ -2,22 +2,19 @@
   "symbol": "000408.SZ",
   "code": "000408",
   "name": "藏格矿业",
-  "price": 60.470001220703125,
-  "changePct": -3.0929491313800073,
+  "price": 61.599998474121094,
+  "changePct": 1.8686906409902448,
   "currency": "CNY",
   "exchange": "SHZ",
   "industry": null,
-  "dataThrough": "2026-12-04",
+  "dataThrough": "2026-12-07",
   "data": {
     "version": "daily-contract-1",
-    "state": "insufficient",
-    "reasons": [
-      "日线价格关系异常",
-      "同源批次开盘价疑似复制：2026-12-04 开盘价与 2026-11-27 一致，583/584 只（99.8%）。暂停判断，等待独立行情核对。"
-    ],
-    "dataThrough": "2026-12-04",
-    "fetchedAt": "2026-12-04T15:54:42.984Z",
-    "expectedThrough": "2026-12-04",
+    "state": "ok",
+    "reasons": [],
+    "dataThrough": "2026-12-07",
+    "fetchedAt": "2026-12-07T21:50:56.387Z",
+    "expectedThrough": "2026-12-07",
     "corporateActions": [
       {
         "type": "dividends",
@@ -32,28 +29,153 @@
         "date": "2026-09-04"
       }
     ],
-    "historyStart": "2025-06-03",
+    "historyStart": "2025-06-06",
     "unfinishedBars": 0,
     "calendarSource": "SSE/SZSE official annual holiday notices, 2024-2026",
     "calendarVersion": "cn-equities-2024-2026-v1",
     "calendarValidThrough": "2026-12-31",
-    "sessionState": "completed",
+    "sessionState": "not_completed",
     "priceBasis": "judgment_day_raw",
     "anchorFactor": 1,
     "volumeBasis": "source_volume",
-    "judgmentAsOf": "2026-12-04T15:54:11.556Z",
-    "complete": false,
-    "sourceIntegrity": {
-      "state": "quarantined",
-      "code": "repeated_open_batch",
-      "comparedThrough": "2026-11-27",
-      "matches": 583,
-      "checked": 584
-    }
+    "judgmentAsOf": "2026-12-07T21:50:40.753Z",
+    "complete": true
   },
-  "levels": null,
-  "structure": null,
-  "profile": null,
+  "levels": {
+    "version": "range20-1",
+    "state": "ok",
+    "reason": null,
+    "planType": "breakout",
+    "priceBasis": "judgment_day_raw",
+    "tick": 0.01,
+    "dataThrough": "2026-12-07",
+    "entry": 68.4,
+    "stop": 57.82,
+    "target1": 78.38,
+    "target2": 88.57,
+    "rr1": 0.9432892249527396,
+    "rr2": 1.9064272211720206,
+    "upper": 68.19000244140625,
+    "lower": 58,
+    "width": 10.19000244140625,
+    "breakout": 68.4,
+    "invalidation": 57.82,
+    "rounding": "入场向上；止损及目标向下；仅展示时四舍五入比值"
+  },
+  "structure": {
+    "stage": "回调观察",
+    "tone": "orange",
+    "action": "等待止跌",
+    "summary": "价格处于结构下部或短期均价仍弱，尚未形成向上确认。",
+    "levels": {
+      "version": "range20-1",
+      "state": "ok",
+      "reason": null,
+      "planType": "breakout",
+      "priceBasis": "judgment_day_raw",
+      "tick": 0.01,
+      "dataThrough": "2026-12-07",
+      "entry": 68.4,
+      "stop": 57.82,
+      "target1": 78.38,
+      "target2": 88.57,
+      "rr1": 0.9432892249527396,
+      "rr2": 1.9064272211720206,
+      "upper": 68.19000244140625,
+      "lower": 58,
+      "width": 10.19000244140625,
+      "breakout": 68.4,
+      "invalidation": 57.82,
+      "rounding": "入场向上；止损及目标向下；仅展示时四舍五入比值"
+    },
+    "strategy": {
+      "version": "range20-t1-review-1",
+      "target": "T1",
+      "threshold": 1.5,
+      "state": "incompatible",
+      "qualified": null,
+      "t2Enabled": false,
+      "reason": "风险收益筛选配置不兼容：T1与1.5门槛冲突；正式策略待定，合格候选未判定"
+    },
+    "currentPrice": 61.6,
+    "windowDays": 20,
+    "range": {
+      "lower": 58,
+      "upper": 68.19,
+      "midpoint": 63.1,
+      "widthPct": 16.2
+    },
+    "prices": {
+      "confirm": 68.4,
+      "invalidation": 57.82,
+      "target1": 78.38,
+      "target2": 88.57
+    },
+    "volume": {
+      "current": 7396255,
+      "average20": 11386287,
+      "ratio": 0.65,
+      "recentRatio": 0.78,
+      "label": "当日缩量"
+    },
+    "evidence": {
+      "compression": false,
+      "lowsRising": false,
+      "highsTightening": true,
+      "nearUpper": false,
+      "nearLower": false,
+      "aboveMa20": false,
+      "ma5": 61.87,
+      "ma20": 62.6,
+      "position": "区间下半部"
+    },
+    "riskReward": 0.9432892249527396,
+    "riskReward2": 1.9064272211720206,
+    "confirmation": "收盘不低于 68.4，且当日成交量达到20日均量的1.5倍以上",
+    "invalidation": "收盘不高于 57.82，不等待放量；实际成交可能受跳空、跌停或停牌影响",
+    "note": "结构判断只使用已完成的日线和成交量；盘中突破、单日脉冲或无量上涨不视为确认。"
+  },
+  "profile": {
+    "levels": {
+      "version": "range20-1",
+      "state": "ok",
+      "reason": null,
+      "planType": "breakout",
+      "priceBasis": "judgment_day_raw",
+      "tick": 0.01,
+      "dataThrough": "2026-12-07",
+      "entry": 68.4,
+      "stop": 57.82,
+      "target1": 78.38,
+      "target2": 88.57,
+      "rr1": 0.9432892249527396,
+      "rr2": 1.9064272211720206,
+      "upper": 68.19000244140625,
+      "lower": 58,
+      "width": 10.19000244140625,
+      "breakout": 68.4,
+      "invalidation": 57.82,
+      "rounding": "入场向上；止损及目标向下；仅展示时四舍五入比值"
+    },
+    "strategy": {
+      "version": "range20-t1-review-1",
+      "target": "T1",
+      "threshold": 1.5,
+      "state": "incompatible",
+      "qualified": null,
+      "t2Enabled": false,
+      "reason": "风险收益筛选配置不兼容：T1与1.5门槛冲突；正式策略待定，合格候选未判定"
+    },
+    "priorHigh": 79.22,
+    "pullbackPct": -26.8,
+    "usefulPullback": true,
+    "volumeDryRatio": 0.74,
+    "volumeDriedUp": true,
+    "priceTight": false,
+    "lowsStoppedFalling": false,
+    "riskReward": 0.9432892249527396,
+    "riskReward2": 1.9064272211720206
+  },
   "strategy": {
     "version": "range20-t1-review-1",
     "target": "T1",
@@ -63,19 +185,12 @@
     "t2Enabled": false,
     "reason": "风险收益筛选配置不兼容：T1与1.5门槛冲突；正式策略待定，合格候选未判定"
   },
-  "stage": "暂停核验",
+  "stage": "回调观察",
   "observation": false,
   "qualified": null,
   "probability": null,
   "detailPath": "data/stocks/000408.SZ.json",
   "miniHistory": [
-    {
-      "date": "2026-11-09",
-      "close": 66.41000366210938,
-      "volume": 7118725,
-      "complete": true,
-      "missingSession": false
-    },
     {
       "date": "2026-11-10",
       "close": 66,
@@ -208,11 +323,18 @@
       "volume": 10919684,
       "complete": true,
       "missingSession": false
+    },
+    {
+      "date": "2026-12-07",
+      "close": 61.599998474121094,
+      "volume": 7396255,
+      "complete": true,
+      "missingSession": false
     }
   ],
   "source": {
     "provider": "Yahoo Finance / query1.finance.yahoo.com",
-    "fetchedAt": "2026-12-04T15:54:42.984Z",
+    "fetchedAt": "2026-12-07T21:50:56.387Z",
     "quoteBasis": "provider_daily_quote_anchored_at_judgment_day",
     "historicalQuoteScaleVerified": false,
     "note": "提供方可能修订历史报价；严格历史报价尺度未独立核验",
@@ -220,22 +342,10 @@
       {
         "host": "query1.finance.yahoo.com",
         "requested": true,
-        "checkedAt": "2026-12-04T15:54:42.986Z",
-        "state": "insufficient",
-        "dataThrough": "2026-12-04",
-        "reasons": [
-          "日线价格关系异常"
-        ]
-      },
-      {
-        "host": "query2.finance.yahoo.com",
-        "requested": true,
-        "checkedAt": "2026-12-04T15:54:43.112Z",
-        "state": "insufficient",
-        "dataThrough": "2026-12-04",
-        "reasons": [
-          "日线价格关系异常"
-        ]
+        "checkedAt": "2026-12-07T21:50:56.389Z",
+        "state": "ok",
+        "dataThrough": "2026-12-07",
+        "reasons": []
       }
     ],
     "selectedHost": "query1.finance.yahoo.com",
@@ -244,18 +354,6 @@
     "retrySkipped": null
   },
   "history": [
-    {
-      "time": 1762824600,
-      "date": "2025-11-11",
-      "complete": true,
-      "open": 56.657005375888275,
-      "high": 57.307006897599685,
-      "low": 55.065949418057286,
-      "close": 55.52192306518555,
-      "volume": 8865368,
-      "adjustmentFactor": 0.9701541762936726,
-      "scaleFactor": 0.9701541762936726
-    },
     {
       "time": 1762911000,
       "date": "2025-11-12",
@@ -272,37 +370,37 @@
       "time": 1762997400,
       "date": "2025-11-13",
       "complete": true,
-      "open": 55.327895115403685,
-      "high": 58.95627360088181,
-      "low": 55.327895115403685,
-      "close": 58.40328598022461,
+      "open": 55.32789150158013,
+      "high": 58.95626975006534,
+      "low": 55.32789150158013,
+      "close": 58.403282165527344,
       "volume": 20812218,
-      "adjustmentFactor": 0.9701542398680343,
-      "scaleFactor": 0.9701542398680343
+      "adjustmentFactor": 0.9701541765009709,
+      "scaleFactor": 0.9701541765009709
     },
     {
       "time": 1763083800,
       "date": "2025-11-14",
       "complete": true,
-      "open": 57.82118858767662,
-      "high": 59.354033993401856,
-      "low": 57.31671166261836,
-      "close": 58.577911376953125,
+      "open": 57.82118482225849,
+      "high": 59.354030128162115,
+      "low": 57.31670793005266,
+      "close": 58.57790756225586,
       "volume": 12174687,
-      "adjustmentFactor": 0.9701541957720544,
-      "scaleFactor": 0.9701541957720544
+      "adjustmentFactor": 0.9701541325938962,
+      "scaleFactor": 0.9701541325938962
     },
     {
       "time": 1763343000,
       "date": "2025-11-17",
       "complete": true,
-      "open": 59.082392529817206,
-      "high": 60.89657985585537,
-      "low": 58.69432936770939,
-      "close": 59.11149597167969,
+      "open": 59.0823887169981,
+      "high": 60.89657592595963,
+      "low": 58.69432557993353,
+      "close": 59.11149215698242,
       "volume": 18281406,
-      "adjustmentFactor": 0.9701542044249486,
-      "scaleFactor": 0.9701542044249486
+      "adjustmentFactor": 0.9701541418170831,
+      "scaleFactor": 0.9701541418170831
     },
     {
       "time": 1763429400,
@@ -416,25 +514,25 @@
       "time": 1764552600,
       "date": "2025-12-01",
       "complete": true,
-      "open": 61.614493961566545,
-      "high": 63.24435707658773,
-      "low": 60.285383693154735,
-      "close": 61.0421028137207,
+      "open": 61.6144901110989,
+      "high": 63.244353124265245,
+      "low": 60.28537992574703,
+      "close": 61.04209899902344,
       "volume": 30878012,
-      "adjustmentFactor": 0.970154236969583,
-      "scaleFactor": 0.970154236969583
+      "adjustmentFactor": 0.9701541763418434,
+      "scaleFactor": 0.9701541763418434
     },
     {
       "time": 1764639000,
       "date": "2025-12-02",
       "complete": true,
-      "open": 61.051804887397786,
-      "high": 61.47867140858467,
-      "low": 59.91672253435765,
-      "close": 61.187625885009766,
+      "open": 61.05180108116818,
+      "high": 61.478667575742385,
+      "low": 59.91671879889392,
+      "close": 61.1876220703125,
       "volume": 14374570,
-      "adjustmentFactor": 0.970154212479425,
-      "scaleFactor": 0.970154212479425
+      "adjustmentFactor": 0.9701541519958784,
+      "scaleFactor": 0.9701541519958784
     },
     {
       "time": 1764725400,
@@ -548,25 +646,25 @@
       "time": 1765848600,
       "date": "2025-12-16",
       "complete": true,
-      "open": 70.54961125284554,
-      "high": 72.10185641868105,
-      "low": 69.80258840942892,
-      "close": 70.5205078125,
+      "open": 70.54961888538868,
+      "high": 72.10186421915678,
+      "low": 69.802595961154,
+      "close": 70.52051544189453,
       "volume": 13241824,
-      "adjustmentFactor": 0.9701541538582966,
-      "scaleFactor": 0.9701541538582966
+      "adjustmentFactor": 0.9701542588162589,
+      "scaleFactor": 0.9701542588162589
     },
     {
       "time": 1765935000,
       "date": "2025-12-17",
       "complete": true,
-      "open": 70.60782468289726,
-      "high": 73.42127347039077,
-      "low": 70.14215479079692,
-      "close": 72.9458999633789,
+      "open": 70.60781729804147,
+      "high": 73.42126579127702,
+      "low": 70.14214745464542,
+      "close": 72.94589233398438,
       "volume": 16325242,
-      "adjustmentFactor": 0.9701542438467652,
-      "scaleFactor": 0.9701542438467652
+      "adjustmentFactor": 0.9701541423785608,
+      "scaleFactor": 0.9701541423785608
     },
     {
       "time": 1766021400,
@@ -608,13 +706,13 @@
       "time": 1766453400,
       "date": "2025-12-23",
       "complete": true,
-      "open": 77.54441888539368,
-      "high": 79.03845711411378,
-      "low": 75.6332140902018,
-      "close": 77.38919067382812,
+      "open": 77.54442653009134,
+      "high": 79.03846490610084,
+      "low": 75.63322154648381,
+      "close": 77.38919830322266,
       "volume": 14842138,
-      "adjustmentFactor": 0.9701541172191435,
-      "scaleFactor": 0.9701541172191435
+      "adjustmentFactor": 0.970154212861551,
+      "scaleFactor": 0.970154212861551
     },
     {
       "time": 1766539800,
@@ -632,25 +730,25 @@
       "time": 1766626200,
       "date": "2025-12-25",
       "complete": true,
-      "open": 76.68098308577108,
-      "high": 77.94217900984951,
-      "low": 75.18694484199841,
-      "close": 77.23397064208984,
+      "open": 76.68099066053989,
+      "high": 77.9421867092029,
+      "low": 75.18695226918182,
+      "close": 77.23397827148438,
       "volume": 12301048,
-      "adjustmentFactor": 0.9701541269935279,
-      "scaleFactor": 0.9701541269935279
+      "adjustmentFactor": 0.9701542228281526,
+      "scaleFactor": 0.9701542228281526
     },
     {
       "time": 1766712600,
       "date": "2025-12-26",
       "complete": true,
-      "open": 78.61159791282711,
-      "high": 83.24893405651095,
-      "low": 77.91308566660553,
-      "close": 82.78326416015625,
+      "open": 78.61159066789781,
+      "high": 83.24892638419976,
+      "low": 77.91307848605187,
+      "close": 82.78325653076172,
       "volume": 17675285,
-      "adjustmentFactor": 0.9701542527100757,
-      "scaleFactor": 0.9701542527100757
+      "adjustmentFactor": 0.9701541632996178,
+      "scaleFactor": 0.9701541632996178
     },
     {
       "time": 1766971800,
@@ -668,13 +766,13 @@
       "time": 1767058200,
       "date": "2025-12-30",
       "complete": true,
-      "open": 78.9414452849944,
-      "high": 81.85190771415944,
-      "low": 78.25263673162799,
-      "close": 81.38623046875,
+      "open": 78.94145268520728,
+      "high": 81.85191538720798,
+      "low": 78.25264406726984,
+      "close": 81.38623809814453,
       "volume": 13710592,
-      "adjustmentFactor": 0.9701541430550137,
-      "scaleFactor": 0.9701541430550137
+      "adjustmentFactor": 0.9701542340002346,
+      "scaleFactor": 0.9701542340002346
     },
     {
       "time": 1767144600,
@@ -692,25 +790,25 @@
       "time": 1767576600,
       "date": "2026-01-05",
       "complete": true,
-      "open": 82.47281245187494,
-      "high": 87.87657117019708,
-      "low": 82.24967372416044,
-      "close": 87.3041763305664,
+      "open": 82.47280524468681,
+      "high": 87.87656349078173,
+      "low": 82.24966653647209,
+      "close": 87.30416870117188,
       "volume": 20363370,
-      "adjustmentFactor": 0.9701542216139506,
-      "scaleFactor": 0.9701542216139506
+      "adjustmentFactor": 0.9701541368334782,
+      "scaleFactor": 0.9701541368334782
     },
     {
       "time": 1767663000,
       "date": "2026-01-06",
       "complete": true,
-      "open": 88.4392566912719,
-      "high": 90.78702797975332,
-      "low": 86.7705903534458,
-      "close": 89.2735824584961,
+      "open": 88.43926424936424,
+      "high": 90.78703573848816,
+      "low": 86.77059776893255,
+      "close": 89.27359008789062,
       "volume": 18050514,
-      "adjustmentFactor": 0.970154159044112,
-      "scaleFactor": 0.970154159044112
+      "adjustmentFactor": 0.9701542419542925,
+      "scaleFactor": 0.9701542419542925
     },
     {
       "time": 1767749400,
@@ -740,25 +838,25 @@
       "time": 1767922200,
       "date": "2026-01-09",
       "complete": true,
-      "open": 83.43326151851811,
-      "high": 86.29521345876834,
-      "low": 83.43326151851811,
-      "close": 84.60714721679688,
+      "open": 83.43325399497795,
+      "high": 86.29520567715353,
+      "low": 83.43325399497795,
+      "close": 84.60713958740234,
       "volume": 17693352,
-      "adjustmentFactor": 0.9701542037036989,
-      "scaleFactor": 0.9701542037036989
+      "adjustmentFactor": 0.9701541162206738,
+      "scaleFactor": 0.9701541162206738
     },
     {
       "time": 1768181400,
       "date": "2026-01-12",
       "complete": true,
-      "open": 87.21686046740862,
-      "high": 87.31387440307427,
-      "low": 81.74519159695107,
-      "close": 82.86087036132812,
+      "open": 87.21686849787989,
+      "high": 87.31388244247806,
+      "low": 81.74519912361976,
+      "close": 82.86087799072266,
       "volume": 22058459,
-      "adjustmentFactor": 0.9701541600341586,
-      "scaleFactor": 0.9701541600341586
+      "adjustmentFactor": 0.9701542493608674,
+      "scaleFactor": 0.9701542493608674
     },
     {
       "time": 1768267800,
@@ -788,13 +886,13 @@
       "time": 1768440600,
       "date": "2026-01-15",
       "complete": true,
-      "open": 86.35343150726713,
-      "high": 90.41837276477985,
-      "low": 86.14970000381379,
-      "close": 87.8959732055664,
+      "open": 86.35342401176563,
+      "high": 90.41836491644034,
+      "low": 86.14969252599626,
+      "close": 87.89596557617188,
       "volume": 15888226,
-      "adjustmentFactor": 0.9701542459812837,
-      "scaleFactor": 0.9701542459812837
+      "adjustmentFactor": 0.9701541617716296,
+      "scaleFactor": 0.9701541617716296
     },
     {
       "time": 1768527000,
@@ -896,13 +994,13 @@
       "time": 1769563800,
       "date": "2026-01-28",
       "complete": true,
-      "open": 87.31387346150488,
-      "high": 88.1870136764577,
-      "low": 84.40341101278806,
-      "close": 86.82879638671875,
+      "open": 87.31388113352173,
+      "high": 88.18702142519484,
+      "low": 84.40341842907101,
+      "close": 86.82880401611328,
       "volume": 25720472,
-      "adjustmentFactor": 0.9701541495722765,
-      "scaleFactor": 0.9701541495722765
+      "adjustmentFactor": 0.9701542348169082,
+      "scaleFactor": 0.9701542348169082
     },
     {
       "time": 1769650200,
@@ -944,13 +1042,13 @@
       "time": 1770082200,
       "date": "2026-02-03",
       "complete": true,
-      "open": 81.97802349923347,
-      "high": 84.7817683261846,
-      "low": 80.38697132759646,
-      "close": 84.6944580078125,
+      "open": 81.97803088392781,
+      "high": 84.78177596344416,
+      "low": 80.3869785689666,
+      "close": 84.69446563720703,
       "volume": 18209100,
-      "adjustmentFactor": 0.9701541242512838,
-      "scaleFactor": 0.9701541242512838
+      "adjustmentFactor": 0.9701542116441161,
+      "scaleFactor": 0.9701542116441161
     },
     {
       "time": 1770168600,
@@ -1004,13 +1102,13 @@
       "time": 1770687000,
       "date": "2026-02-10",
       "complete": true,
-      "open": 82.63772833345516,
-      "high": 82.9190739167839,
-      "low": 81.63847077296707,
-      "close": 82.50190734863281,
+      "open": 82.6377359754098,
+      "high": 82.91908158475607,
+      "low": 81.63847832251498,
+      "close": 82.50191497802734,
       "volume": 8466021,
-      "adjustmentFactor": 0.9701541211245318,
-      "scaleFactor": 0.9701541211245318
+      "adjustmentFactor": 0.9701542108398946,
+      "scaleFactor": 0.9701542108398946
     },
     {
       "time": 1770773400,
@@ -1028,13 +1126,13 @@
       "time": 1770859800,
       "date": "2026-02-12",
       "complete": true,
-      "open": 82.34669030542298,
-      "high": 84.50043393070969,
-      "low": 81.9004202373791,
-      "close": 82.78326416015625,
+      "open": 82.34668271626357,
+      "high": 84.50042614305893,
+      "low": 81.9004126893484,
+      "close": 82.78325653076172,
       "volume": 14107963,
-      "adjustmentFactor": 0.9701542527100757,
-      "scaleFactor": 0.9701542527100757
+      "adjustmentFactor": 0.9701541632996178,
+      "scaleFactor": 0.9701541632996178
     },
     {
       "time": 1770946200,
@@ -1064,13 +1162,13 @@
       "time": 1771983000,
       "date": "2026-02-25",
       "complete": true,
-      "open": 81.4735549484985,
-      "high": 83.23923533924915,
-      "low": 80.63922172413056,
-      "close": 82.26908111572266,
+      "open": 81.47354739287874,
+      "high": 83.23922761988536,
+      "low": 80.63921424588445,
+      "close": 82.26907348632812,
       "volume": 16360403,
-      "adjustmentFactor": 0.9701542235264967,
-      "scaleFactor": 0.9701542235264967
+      "adjustmentFactor": 0.9701541335572249,
+      "scaleFactor": 0.9701541335572249
     },
     {
       "time": 1772069400,
@@ -1208,37 +1306,37 @@
       "time": 1773365400,
       "date": "2026-03-13",
       "complete": true,
-      "open": 80.5325084157111,
-      "high": 80.87206093151981,
-      "low": 77.12726483902446,
-      "close": 77.36009979248047,
+      "open": 80.53250047344784,
+      "high": 80.87205295576925,
+      "low": 77.12725723259253,
+      "close": 77.36009216308594,
       "volume": 18963488,
-      "adjustmentFactor": 0.9701542747047102,
-      "scaleFactor": 0.9701542747047102
+      "adjustmentFactor": 0.9701541790263212,
+      "scaleFactor": 0.9701541790263212
     },
     {
       "time": 1773624600,
       "date": "2026-03-16",
       "complete": true,
-      "open": 79.06757146833489,
-      "high": 80.11533983597721,
-      "low": 75.87576309386439,
-      "close": 78.23323822021484,
+      "open": 79.06756375757523,
+      "high": 80.11533202303798,
+      "low": 75.87575569437352,
+      "close": 78.23323059082031,
       "volume": 24674180,
-      "adjustmentFactor": 0.9701542511452134,
-      "scaleFactor": 0.9701542511452134
+      "adjustmentFactor": 0.9701541565346654,
+      "scaleFactor": 0.9701541565346654
     },
     {
       "time": 1773711000,
       "date": "2026-03-17",
       "complete": true,
-      "open": 78.28173612617535,
-      "high": 81.78399299374804,
-      "low": 77.8354661316352,
-      "close": 78.09740447998047,
+      "open": 78.28174377357738,
+      "high": 81.7840009832882,
+      "low": 77.83547373544077,
+      "close": 78.097412109375,
       "volume": 24394878,
-      "adjustmentFactor": 0.970154092919012,
-      "scaleFactor": 0.970154092919012
+      "adjustmentFactor": 0.9701541876940993,
+      "scaleFactor": 0.9701541876940993
     },
     {
       "time": 1773797400,
@@ -1256,13 +1354,13 @@
       "time": 1773883800,
       "date": "2026-03-19",
       "complete": true,
-      "open": 72.56753375840431,
-      "high": 73.71231595743069,
-      "low": 70.24886591997027,
-      "close": 70.27796936035156,
+      "open": 72.56754163635455,
+      "high": 73.71232395965878,
+      "low": 70.24887354620533,
+      "close": 70.2779769897461,
       "volume": 37792487,
-      "adjustmentFactor": 0.9701541550498501,
-      "scaleFactor": 0.9701541550498501
+      "adjustmentFactor": 0.9701542603700362,
+      "scaleFactor": 0.9701542603700362
     },
     {
       "time": 1773970200,
@@ -1304,13 +1402,13 @@
       "time": 1774402200,
       "date": "2026-03-25",
       "complete": true,
-      "open": 76.08919068672128,
-      "high": 76.96233090671974,
-      "low": 75.01231898233799,
-      "close": 75.79814147949219,
+      "open": 76.0891983454111,
+      "high": 76.96233865329471,
+      "low": 75.01232653263624,
+      "close": 75.79814910888672,
       "volume": 26350159,
-      "adjustmentFactor": 0.9701541551785506,
-      "scaleFactor": 0.9701541551785506
+      "adjustmentFactor": 0.9701542528285544,
+      "scaleFactor": 0.9701542528285544
     },
     {
       "time": 1774488600,
@@ -1328,13 +1426,13 @@
       "time": 1774575000,
       "date": "2026-03-27",
       "complete": true,
-      "open": 74.46903024493609,
-      "high": 79.37800758656603,
-      "low": 74.46903024493609,
-      "close": 78.09740447998047,
+      "open": 74.469037519872,
+      "high": 79.37801534106364,
+      "low": 74.469037519872,
+      "close": 78.097412109375,
       "volume": 19089076,
-      "adjustmentFactor": 0.970154092919012,
-      "scaleFactor": 0.970154092919012
+      "adjustmentFactor": 0.9701541876940993,
+      "scaleFactor": 0.9701541876940993
     },
     {
       "time": 1774834200,
@@ -1364,13 +1462,13 @@
       "time": 1775007000,
       "date": "2026-04-01",
       "complete": true,
-      "open": 79.35860851011756,
-      "high": 80.37726587627951,
-      "low": 78.58248226778505,
-      "close": 79.72726440429688,
+      "open": 79.35861610423404,
+      "high": 80.37727356787506,
+      "low": 78.58248978763119,
+      "close": 79.7272720336914,
       "volume": 17922927,
-      "adjustmentFactor": 0.9701541020714205,
-      "scaleFactor": 0.9701541020714205
+      "adjustmentFactor": 0.970154194909027,
+      "scaleFactor": 0.970154194909027
     },
     {
       "time": 1775093400,
@@ -1388,13 +1486,13 @@
       "time": 1775179800,
       "date": "2026-04-03",
       "complete": true,
-      "open": 79.56235285665579,
-      "high": 80.03772637111418,
-      "low": 78.38846709141554,
-      "close": 78.9705581665039,
+      "open": 79.56234517008761,
+      "high": 80.03771863861986,
+      "low": 78.38845951825719,
+      "close": 78.97055053710938,
       "volume": 7988300,
-      "adjustmentFactor": 0.9701542590438081,
-      "scaleFactor": 0.9701542590438081
+      "adjustmentFactor": 0.9701541653166044,
+      "scaleFactor": 0.9701541653166044
     },
     {
       "time": 1775525400,
@@ -1472,13 +1570,13 @@
       "time": 1776216600,
       "date": "2026-04-15",
       "complete": true,
-      "open": 82.93847615508015,
-      "high": 85.3735651424104,
-      "low": 81.5899624796249,
-      "close": 81.95862579345703,
+      "open": 82.93848387568735,
+      "high": 85.37357308969604,
+      "low": 81.58997007470117,
+      "close": 81.95863342285156,
       "volume": 14631362,
-      "adjustmentFactor": 0.9701541493455726,
-      "scaleFactor": 0.9701541493455726
+      "adjustmentFactor": 0.9701542396556369,
+      "scaleFactor": 0.9701542396556369
     },
     {
       "time": 1776303000,
@@ -3356,11 +3454,23 @@
       "time": 1796347800,
       "date": "2026-12-04",
       "complete": true,
-      "open": 60.0099983215332,
+      "open": 62.650001525878906,
       "high": 62.790000915527344,
       "low": 60.15999984741211,
       "close": 60.470001220703125,
       "volume": 10919684,
+      "adjustmentFactor": 1,
+      "scaleFactor": 1
+    },
+    {
+      "time": 1796607000,
+      "date": "2026-12-07",
+      "complete": true,
+      "open": 60.5,
+      "high": 61.68000030517578,
+      "low": 60.5,
+      "close": 61.599998474121094,
+      "volume": 7396255,
       "adjustmentFactor": 1,
       "scaleFactor": 1
     }
@@ -3379,5 +3489,5 @@
     "items": [],
     "message": "尚未自动采集公告正文；事件不等于价格确认"
   },
-  "generatedAt": "2026-12-04T15:54:59.961Z"
+  "generatedAt": "2026-12-07T21:51:03.130Z"
 }

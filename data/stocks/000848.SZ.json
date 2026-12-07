@@ -2,54 +2,172 @@
   "symbol": "000848.SZ",
   "code": "000848",
   "name": "承德露露",
-  "price": 7.610000133514404,
-  "changePct": 2.6990592472433628,
+  "price": 7.869999885559082,
+  "changePct": 4.793603804334978,
   "currency": "CNY",
   "exchange": "SHZ",
   "industry": null,
-  "dataThrough": "2026-12-02",
+  "dataThrough": "2026-12-07",
   "data": {
     "version": "daily-contract-1",
-    "state": "insufficient",
-    "reasons": [
-      "日线价格关系异常",
-      "同源批次开盘价疑似复制：2026-12-02 开盘价与 2026-11-27 一致，639/640 只（99.8%）。暂停判断，等待独立行情核对。"
-    ],
-    "dataThrough": "2026-12-02",
-    "fetchedAt": "2026-12-02T07:26:08.659Z",
-    "expectedThrough": "2026-12-02",
+    "state": "ok",
+    "reasons": [],
+    "dataThrough": "2026-12-07",
+    "fetchedAt": "2026-12-07T21:51:01.293Z",
+    "expectedThrough": "2026-12-07",
     "corporateActions": [
-      {
-        "type": "dividends",
-        "date": "2025-06-04"
-      },
       {
         "type": "dividends",
         "date": "2026-05-29"
       }
     ],
-    "historyStart": "2025-06-03",
+    "historyStart": "2025-06-06",
     "unfinishedBars": 0,
     "calendarSource": "SSE/SZSE official annual holiday notices, 2024-2026",
     "calendarVersion": "cn-equities-2024-2026-v1",
     "calendarValidThrough": "2026-12-31",
-    "sessionState": "completed",
+    "sessionState": "not_completed",
     "priceBasis": "judgment_day_raw",
     "anchorFactor": 1,
     "volumeBasis": "source_volume",
-    "judgmentAsOf": "2026-12-02T07:25:46.226Z",
-    "complete": false,
-    "sourceIntegrity": {
-      "state": "quarantined",
-      "code": "repeated_open_batch",
-      "comparedThrough": "2026-11-27",
-      "matches": 639,
-      "checked": 640
-    }
+    "judgmentAsOf": "2026-12-07T21:50:40.753Z",
+    "complete": true
   },
-  "levels": null,
-  "structure": null,
-  "profile": null,
+  "levels": {
+    "version": "range20-1",
+    "state": "ok",
+    "reason": null,
+    "planType": "breakout",
+    "priceBasis": "judgment_day_raw",
+    "tick": 0.01,
+    "dataThrough": "2026-12-07",
+    "entry": 8.46,
+    "stop": 7.18,
+    "target1": 9.65,
+    "target2": 10.87,
+    "rr1": 0.9296874999999988,
+    "rr2": 1.8828124999999971,
+    "upper": 8.430000305175781,
+    "lower": 7.210000038146973,
+    "width": 1.2200002670288086,
+    "breakout": 8.46,
+    "invalidation": 7.18,
+    "rounding": "入场向上；止损及目标向下；仅展示时四舍五入比值"
+  },
+  "structure": {
+    "stage": "回调观察",
+    "tone": "orange",
+    "action": "等待止跌",
+    "summary": "价格处于结构下部或短期均价仍弱，尚未形成向上确认。",
+    "levels": {
+      "version": "range20-1",
+      "state": "ok",
+      "reason": null,
+      "planType": "breakout",
+      "priceBasis": "judgment_day_raw",
+      "tick": 0.01,
+      "dataThrough": "2026-12-07",
+      "entry": 8.46,
+      "stop": 7.18,
+      "target1": 9.65,
+      "target2": 10.87,
+      "rr1": 0.9296874999999988,
+      "rr2": 1.8828124999999971,
+      "upper": 8.430000305175781,
+      "lower": 7.210000038146973,
+      "width": 1.2200002670288086,
+      "breakout": 8.46,
+      "invalidation": 7.18,
+      "rounding": "入场向上；止损及目标向下；仅展示时四舍五入比值"
+    },
+    "strategy": {
+      "version": "range20-t1-review-1",
+      "target": "T1",
+      "threshold": 1.5,
+      "state": "incompatible",
+      "qualified": null,
+      "t2Enabled": false,
+      "reason": "风险收益筛选配置不兼容：T1与1.5门槛冲突；正式策略待定，合格候选未判定"
+    },
+    "currentPrice": 7.87,
+    "windowDays": 20,
+    "range": {
+      "lower": 7.21,
+      "upper": 8.43,
+      "midpoint": 7.82,
+      "widthPct": 15.6
+    },
+    "prices": {
+      "confirm": 8.46,
+      "invalidation": 7.18,
+      "target1": 9.65,
+      "target2": 10.87
+    },
+    "volume": {
+      "current": 39064722,
+      "average20": 21702746,
+      "ratio": 1.8,
+      "recentRatio": 1.63,
+      "label": "明显放量"
+    },
+    "evidence": {
+      "compression": false,
+      "lowsRising": false,
+      "highsTightening": true,
+      "nearUpper": false,
+      "nearLower": false,
+      "aboveMa20": true,
+      "ma5": 7.59,
+      "ma20": 7.77,
+      "position": "区间上半部"
+    },
+    "riskReward": 0.9296874999999988,
+    "riskReward2": 1.8828124999999971,
+    "confirmation": "收盘不低于 8.46，且当日成交量达到20日均量的1.5倍以上",
+    "invalidation": "收盘不高于 7.18，不等待放量；实际成交可能受跳空、跌停或停牌影响",
+    "note": "结构判断只使用已完成的日线和成交量；盘中突破、单日脉冲或无量上涨不视为确认。"
+  },
+  "profile": {
+    "levels": {
+      "version": "range20-1",
+      "state": "ok",
+      "reason": null,
+      "planType": "breakout",
+      "priceBasis": "judgment_day_raw",
+      "tick": 0.01,
+      "dataThrough": "2026-12-07",
+      "entry": 8.46,
+      "stop": 7.18,
+      "target1": 9.65,
+      "target2": 10.87,
+      "rr1": 0.9296874999999988,
+      "rr2": 1.8828124999999971,
+      "upper": 8.430000305175781,
+      "lower": 7.210000038146973,
+      "width": 1.2200002670288086,
+      "breakout": 8.46,
+      "invalidation": 7.18,
+      "rounding": "入场向上；止损及目标向下；仅展示时四舍五入比值"
+    },
+    "strategy": {
+      "version": "range20-t1-review-1",
+      "target": "T1",
+      "threshold": 1.5,
+      "state": "incompatible",
+      "qualified": null,
+      "t2Enabled": false,
+      "reason": "风险收益筛选配置不兼容：T1与1.5门槛冲突；正式策略待定，合格候选未判定"
+    },
+    "priorHigh": 8.71,
+    "pullbackPct": -17.2,
+    "usefulPullback": true,
+    "volumeDryRatio": 1.91,
+    "volumeDriedUp": false,
+    "priceTight": false,
+    "lowsStoppedFalling": false,
+    "riskReward": 0.9296874999999988,
+    "riskReward2": 1.8828124999999971
+  },
   "strategy": {
     "version": "range20-t1-review-1",
     "target": "T1",
@@ -59,33 +177,12 @@
     "t2Enabled": false,
     "reason": "风险收益筛选配置不兼容：T1与1.5门槛冲突；正式策略待定，合格候选未判定"
   },
-  "stage": "暂停核验",
+  "stage": "回调观察",
   "observation": false,
   "qualified": null,
   "probability": null,
   "detailPath": "data/stocks/000848.SZ.json",
   "miniHistory": [
-    {
-      "date": "2026-11-05",
-      "close": 7.880000114440918,
-      "volume": 16383497,
-      "complete": true,
-      "missingSession": false
-    },
-    {
-      "date": "2026-11-06",
-      "close": 7.909999847412109,
-      "volume": 10659432,
-      "complete": true,
-      "missingSession": false
-    },
-    {
-      "date": "2026-11-09",
-      "close": 7.920000076293945,
-      "volume": 10107058,
-      "complete": true,
-      "missingSession": false
-    },
     {
       "date": "2026-11-10",
       "close": 7.909999847412109,
@@ -201,14 +298,35 @@
     {
       "date": "2026-12-02",
       "close": 7.610000133514404,
-      "volume": 53235652,
+      "volume": 52685152,
+      "complete": true,
+      "missingSession": false
+    },
+    {
+      "date": "2026-12-03",
+      "close": 7.539999961853027,
+      "volume": 26675673,
+      "complete": true,
+      "missingSession": false
+    },
+    {
+      "date": "2026-12-04",
+      "close": 7.510000228881836,
+      "volume": 22406329,
+      "complete": true,
+      "missingSession": false
+    },
+    {
+      "date": "2026-12-07",
+      "close": 7.869999885559082,
+      "volume": 39064722,
       "complete": true,
       "missingSession": false
     }
   ],
   "source": {
     "provider": "Yahoo Finance / query1.finance.yahoo.com",
-    "fetchedAt": "2026-12-02T07:26:08.659Z",
+    "fetchedAt": "2026-12-07T21:51:01.293Z",
     "quoteBasis": "provider_daily_quote_anchored_at_judgment_day",
     "historicalQuoteScaleVerified": false,
     "note": "提供方可能修订历史报价；严格历史报价尺度未独立核验",
@@ -216,22 +334,10 @@
       {
         "host": "query1.finance.yahoo.com",
         "requested": true,
-        "checkedAt": "2026-12-02T07:26:08.661Z",
-        "state": "insufficient",
-        "dataThrough": "2026-12-02",
-        "reasons": [
-          "日线价格关系异常"
-        ]
-      },
-      {
-        "host": "query2.finance.yahoo.com",
-        "requested": true,
-        "checkedAt": "2026-12-02T07:26:08.733Z",
-        "state": "insufficient",
-        "dataThrough": "2026-12-02",
-        "reasons": [
-          "日线价格关系异常"
-        ]
+        "checkedAt": "2026-12-07T21:51:01.295Z",
+        "state": "ok",
+        "dataThrough": "2026-12-07",
+        "reasons": []
       }
     ],
     "selectedHost": "query1.finance.yahoo.com",
@@ -240,42 +346,6 @@
     "retrySkipped": null
   },
   "history": [
-    {
-      "time": 1762479000,
-      "date": "2025-11-07",
-      "complete": true,
-      "open": 8.3537019355857,
-      "high": 8.419627143442298,
-      "low": 8.344283792130874,
-      "close": 8.363120079040527,
-      "volume": 13169083,
-      "adjustmentFactor": 0.9417927895564072,
-      "scaleFactor": 0.9417927895564072
-    },
-    {
-      "time": 1762738200,
-      "date": "2025-11-10",
-      "complete": true,
-      "open": 8.372538368586296,
-      "high": 8.485553397525413,
-      "low": 8.334866692273257,
-      "close": 8.47613525390625,
-      "volume": 23453647,
-      "adjustmentFactor": 0.9417928059895834,
-      "scaleFactor": 0.9417928059895834
-    },
-    {
-      "time": 1762824600,
-      "date": "2025-11-11",
-      "complete": true,
-      "open": 8.476135276435128,
-      "high": 8.513806952848297,
-      "low": 8.429045456377766,
-      "close": 8.504388809204102,
-      "volume": 19355629,
-      "adjustmentFactor": 0.9417928084927921,
-      "scaleFactor": 0.9417928084927921
-    },
     {
       "time": 1762911000,
       "date": "2025-11-12",
@@ -3352,11 +3422,47 @@
       "time": 1796175000,
       "date": "2026-12-02",
       "complete": true,
-      "open": 7.389999866485596,
+      "open": 7.829999923706055,
       "high": 7.900000095367432,
       "low": 7.510000228881836,
       "close": 7.610000133514404,
-      "volume": 53235652,
+      "volume": 52685152,
+      "adjustmentFactor": 1,
+      "scaleFactor": 1
+    },
+    {
+      "time": 1796261400,
+      "date": "2026-12-03",
+      "complete": true,
+      "open": 7.599999904632568,
+      "high": 7.699999809265137,
+      "low": 7.519999980926514,
+      "close": 7.539999961853027,
+      "volume": 26675673,
+      "adjustmentFactor": 1,
+      "scaleFactor": 1
+    },
+    {
+      "time": 1796347800,
+      "date": "2026-12-04",
+      "complete": true,
+      "open": 7.539999961853027,
+      "high": 7.619999885559082,
+      "low": 7.46999979019165,
+      "close": 7.510000228881836,
+      "volume": 22406329,
+      "adjustmentFactor": 1,
+      "scaleFactor": 1
+    },
+    {
+      "time": 1796607000,
+      "date": "2026-12-07",
+      "complete": true,
+      "open": 7.519999980926514,
+      "high": 7.900000095367432,
+      "low": 7.510000228881836,
+      "close": 7.869999885559082,
+      "volume": 39064722,
       "adjustmentFactor": 1,
       "scaleFactor": 1
     }
@@ -3375,5 +3481,5 @@
     "items": [],
     "message": "尚未自动采集公告正文；事件不等于价格确认"
   },
-  "generatedAt": "2026-12-02T07:26:13.030Z"
+  "generatedAt": "2026-12-07T21:51:03.130Z"
 }
