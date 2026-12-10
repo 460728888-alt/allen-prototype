@@ -1,8 +1,9 @@
 import {chinaMinute, terminalMinute, timeAt, validMinute} from './intraday-engine.js';
 
-export function minuteEndpoints(symbol) {
-  if(!/^(?:6\d{5}\.SS|[03]\d{5}\.SZ)$/.test(symbol))throw Error('Unsupported A-share symbol');
-  const sh=symbol.endsWith('.SS'), code=symbol.slice(0,6), raw=(sh?'sh':'sz')+code;
+export function minuteEndpoints(symbol,includeBeijing=false) {
+  const beijing=includeBeijing&&/^920\d{3}\.BJ$/.test(symbol);
+  if(!beijing&&!/^(?:6\d{5}\.SS|[03]\d{5}\.SZ)$/.test(symbol))throw Error('Unsupported A-share symbol');
+  const sh=symbol.endsWith('.SS'), code=symbol.slice(0,6), raw=(beijing?'bj':sh?'sh':'sz')+code;
   const em=new URLSearchParams({fields1:'f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13',
     fields2:'f51,f52,f53,f54,f55,f56,f57,f58',ut:'7eea3edcaed734bea9cbfc24409ed989',ndays:'5',iscr:'0',secid:(sh?'1.':'0.')+code});
   const tx=new URLSearchParams({param:raw+',m1,,320'});

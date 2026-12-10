@@ -1,3 +1,4 @@
+import {beijingDay,describeRecap,settledRecap} from './paper-recap.js?v=1';
 const byId = id => document.getElementById(id);
 const publicDemo = byId('sim-account')?.dataset.source === 'public-demo';
 const money = new Intl.NumberFormat('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -6,6 +7,41 @@ const date = new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', year: 
 const amount = (cents, signed = false) => Number.isSafeInteger(cents)
   ? (signed && cents > 0 ? '+' : '') + money.format(cents / 100) : '—';
 const fields = {'account-equity': 'equityCents', 'account-pnl': 'pnlCents', 'account-cash': 'cashCents', 'account-value': 'marketValueCents'};
+let storyKey='';
+function renderReview(s){
+  const section=byId('paper-review');
+  if(!section)return;
+  const now=Date.now(),today=beijingDay(now),china=new Date(now+8*3600000);
+  const evening=china.getUTCHours()>=15||[0,6].includes(china.getUTCDay());
+  const recap=evening?describeRecap(s,now):null;
+  const signals=byId('review-signals'),decision=byId('decision');
+  const account=byId('sim-account'),ledger=account.querySelector('.account-more'),holder=byId('closed-book');
+  const details=byId('account-details'),values=account.querySelector('.account-values');
+  const fold=s?.state==='closed'||Boolean(recap);
+  if(fold&&values.parentNode!==holder)holder.append(values,details);
+  else if(!fold&&values.parentNode===holder)ledger.before(values,details);
+  byId('account-title').textContent=fold?'模拟账本':'AI 模拟盘';
+  ledger.querySelector('summary').textContent=fold?'查看资产与逐笔成交':'账户明细';
+  if(recap&&decision.parentNode!==signals)signals.append(decision);
+  else if(!recap&&decision.parentNode===signals)signals.before(decision);
+  section.hidden=signals.hidden=!recap;
+  document.body.classList.toggle('recap-mode',Boolean(recap));
+  if(!recap){storyKey='';return}
+  const old=s.session!==recap.date?settledRecap(s):null;
+  const key=JSON.stringify([recap,old]);if(key===storyKey)return;storyKey=key;
+  byId('review-date').textContent=recap.date+(recap.date===today?' · 北京时间':' · 最近有记录的交易日');
+  byId('review-date').dateTime=recap.date;
+  byId('review-title').textContent=recap.title;
+  byId('review-story').replaceChildren(...recap.items.map(([label,body])=>{
+    const article=document.createElement('article'),h=document.createElement('h2'),p=document.createElement('p');
+    h.textContent=label;p.textContent=body;article.append(h,p);return article;
+  }));
+  const prev=byId('review-previous');prev.hidden=!old;
+  if(old){
+    prev.querySelector('summary').textContent='回看 '+s.session+' 的模拟结算';
+    prev.querySelector('p').textContent=(old.candidates!=null?'我当时观察 '+old.candidates+' 只。':'')+old.line+old.source+old.lesson;
+  }
+}
 
 function renderPositions(positions, closed) {
   const container = byId('account-positions');
@@ -47,6 +83,7 @@ function renderPositions(positions, closed) {
 }
 
 function render(snapshot) {
+  renderReview(snapshot);
   for (const [id, field] of Object.entries(fields)) byId(id).textContent = amount(snapshot?.[field], field === 'pnlCents');
   byId('account-details').hidden = !snapshot;
   byId('account-date').textContent = '';
@@ -75,7 +112,7 @@ async function refresh(force = false) {
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
     if (publicDemo) {
-      const {loadPublicPaper} = await import('./paper-quotes.js?v=2');
+      const {loadPublicPaper} = await import('./paper-quotes.js?v=3');
       render(await loadPublicPaper(controller.signal, force === true, render));
     } else {
       const reply = await fetch('./workstation/paper-account', {cache: 'no-store', signal: controller.signal});

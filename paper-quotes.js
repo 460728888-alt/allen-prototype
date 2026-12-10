@@ -1,4 +1,4 @@
-import {minuteEndpoints} from './intraday-source.js';
+import {minuteEndpoints} from './intraday-source.js?v=2';
 
 let book, checkedAt = 0, lastQuoteRequest = 0;
 const marks = new Map();
@@ -17,7 +17,7 @@ function phase(session, now) {
   return '收盘待核价';
 }
 async function quote(p, session, signal) {
-  const ep = minuteEndpoints(p.symbol);
+  const ep = minuteEndpoints(p.symbol,true);
   const r = await fetch(ep.tencent+'&_='+Date.now(),{signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
   if (!r.ok) throw Error('Quote unavailable');
   const payload = await r.json();
