@@ -1,29 +1,29 @@
 {
   "schema": 1,
   "state": "partial",
-  "attemptedAt": "2026-12-09T22:22:53.483Z",
-  "generatedAt": "2026-12-09T22:23:08.393Z",
-  "dataThrough": "2026-12-09",
-  "expectedThrough": "2026-12-09",
-  "codeSourceCommit": "3ec708a145ecd7b56d9f7c7b2030722c8e0b2f66",
+  "attemptedAt": "2026-12-11T00:02:58.796Z",
+  "generatedAt": "2026-12-11T00:03:14.635Z",
+  "dataThrough": "2026-12-10",
+  "expectedThrough": "2026-12-10",
+  "codeSourceCommit": "bff2b6fc245b80a8cc3602265b2b1ddf77a97250",
   "coverage": {
     "targetRequested": 1200,
     "poolSize": 1200,
     "requested": 1200,
     "returned": 1200,
-    "usable": 1168,
+    "usable": 1169,
     "failed": 0,
     "stale": 0,
-    "insufficient": 32,
-    "observations": 26,
+    "insufficient": 31,
+    "observations": 20,
     "qualified": null,
     "poolSource": "sina_current_amount_rank_filtered",
     "fallback": false,
     "notRequested": 0
   },
   "acquisition": {
-    "httpRequests": 1232,
-    "secondaryRequests": 32,
+    "httpRequests": 1231,
+    "secondaryRequests": 31,
     "recovered": 0,
     "skippedRetries": 0,
     "requestErrors": 0,
@@ -31,35 +31,6 @@
     "batchChecks": []
   },
   "failures": [
-    {
-      "symbol": "301661.SZ",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "至少需要60根连续完整日线",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:22:57.969Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "至少需要60根连续完整日线"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:22:58.048Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "至少需要60根连续完整日线"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
     {
       "symbol": "001309.SZ",
       "state": "insufficient",
@@ -69,9 +40,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:22:58.222Z",
+          "checkedAt": "2026-12-11T00:03:04.236Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "观察窗口含拆合股，成交量口径尚未核验"
           ]
@@ -79,11 +50,40 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:22:58.270Z",
+          "checkedAt": "2026-12-11T00:03:04.308Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "观察窗口含拆合股，成交量口径尚未核验"
+          ]
+        }
+      ],
+      "retrySkipped": null
+    },
+    {
+      "symbol": "301661.SZ",
+      "state": "insufficient",
+      "code": "insufficient",
+      "message": "至少需要60根连续完整日线",
+      "attempts": [
+        {
+          "host": "query1.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:04.345Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "至少需要60根连续完整日线"
+          ]
+        },
+        {
+          "host": "query2.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:04.393Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "至少需要60根连续完整日线"
           ]
         }
       ],
@@ -98,9 +98,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:22:58.919Z",
+          "checkedAt": "2026-12-11T00:03:04.753Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "观察窗口含拆合股，成交量口径尚未核验"
           ]
@@ -108,156 +108,11 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:22:58.961Z",
+          "checkedAt": "2026-12-11T00:03:04.795Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "观察窗口含拆合股，成交量口径尚未核验"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
-    {
-      "symbol": "000831.SZ",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:22:59.206Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:22:59.266Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
-    {
-      "symbol": "688801.SS",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "至少需要60根连续完整日线",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:22:59.625Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "至少需要60根连续完整日线"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:22:59.664Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "至少需要60根连续完整日线"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
-    {
-      "symbol": "301660.SZ",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "至少需要60根连续完整日线",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:22:59.872Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "至少需要60根连续完整日线"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:22:59.910Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "至少需要60根连续完整日线"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
-    {
-      "symbol": "300366.SZ",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:00.169Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:00.214Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
-    {
-      "symbol": "603030.SS",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:00.367Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:00.410Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
         }
       ],
@@ -272,9 +127,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:00.435Z",
+          "checkedAt": "2026-12-11T00:03:05.014Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -282,9 +137,67 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:00.483Z",
+          "checkedAt": "2026-12-11T00:03:05.070Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        }
+      ],
+      "retrySkipped": null
+    },
+    {
+      "symbol": "301660.SZ",
+      "state": "insufficient",
+      "code": "insufficient",
+      "message": "至少需要60根连续完整日线",
+      "attempts": [
+        {
+          "host": "query1.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:05.156Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "至少需要60根连续完整日线"
+          ]
+        },
+        {
+          "host": "query2.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:05.194Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "至少需要60根连续完整日线"
+          ]
+        }
+      ],
+      "retrySkipped": null
+    },
+    {
+      "symbol": "000831.SZ",
+      "state": "insufficient",
+      "code": "insufficient",
+      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
+      "attempts": [
+        {
+          "host": "query1.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:05.312Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        },
+        {
+          "host": "query2.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:05.370Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -301,9 +214,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:00.886Z",
+          "checkedAt": "2026-12-11T00:03:05.555Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "观察窗口含拆合股，成交量口径尚未核验"
           ]
@@ -311,9 +224,9 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:00.943Z",
+          "checkedAt": "2026-12-11T00:03:05.610Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "观察窗口含拆合股，成交量口径尚未核验"
           ]
@@ -322,36 +235,7 @@
       "retrySkipped": null
     },
     {
-      "symbol": "600825.SS",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:01.045Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:01.120Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
-    {
-      "symbol": "301689.SZ",
+      "symbol": "688801.SS",
       "state": "insufficient",
       "code": "insufficient",
       "message": "至少需要60根连续完整日线",
@@ -359,9 +243,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:01.528Z",
+          "checkedAt": "2026-12-11T00:03:06.187Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "至少需要60根连续完整日线"
           ]
@@ -369,9 +253,9 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:01.567Z",
+          "checkedAt": "2026-12-11T00:03:06.225Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "至少需要60根连续完整日线"
           ]
@@ -388,9 +272,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:01.585Z",
+          "checkedAt": "2026-12-11T00:03:06.322Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "观察窗口含拆合股，成交量口径尚未核验"
           ]
@@ -398,9 +282,9 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:01.637Z",
+          "checkedAt": "2026-12-11T00:03:06.401Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "观察窗口含拆合股，成交量口径尚未核验"
           ]
@@ -417,9 +301,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:01.934Z",
+          "checkedAt": "2026-12-11T00:03:06.628Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "观察窗口含拆合股，成交量口径尚未核验"
           ]
@@ -427,9 +311,9 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:01.973Z",
+          "checkedAt": "2026-12-11T00:03:06.672Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "观察窗口含拆合股，成交量口径尚未核验"
           ]
@@ -438,7 +322,7 @@
       "retrySkipped": null
     },
     {
-      "symbol": "002872.SZ",
+      "symbol": "300366.SZ",
       "state": "insufficient",
       "code": "insufficient",
       "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
@@ -446,9 +330,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:02.570Z",
+          "checkedAt": "2026-12-11T00:03:07.641Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -456,9 +340,9 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:02.608Z",
+          "checkedAt": "2026-12-11T00:03:07.690Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -467,7 +351,7 @@
       "retrySkipped": null
     },
     {
-      "symbol": "605577.SS",
+      "symbol": "600825.SS",
       "state": "insufficient",
       "code": "insufficient",
       "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
@@ -475,9 +359,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:02.974Z",
+          "checkedAt": "2026-12-11T00:03:07.701Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -485,9 +369,9 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:03.028Z",
+          "checkedAt": "2026-12-11T00:03:07.762Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -504,9 +388,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:03.489Z",
+          "checkedAt": "2026-12-11T00:03:08.063Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "观察窗口含拆合股，成交量口径尚未核验"
           ]
@@ -514,9 +398,9 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:03.545Z",
+          "checkedAt": "2026-12-11T00:03:08.121Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "观察窗口含拆合股，成交量口径尚未核验"
           ]
@@ -525,36 +409,7 @@
       "retrySkipped": null
     },
     {
-      "symbol": "301718.SZ",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "至少需要60根连续完整日线",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:03.539Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "至少需要60根连续完整日线"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:03.622Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "至少需要60根连续完整日线"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
-    {
-      "symbol": "300773.SZ",
+      "symbol": "603030.SS",
       "state": "insufficient",
       "code": "insufficient",
       "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
@@ -562,9 +417,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:03.698Z",
+          "checkedAt": "2026-12-11T00:03:08.172Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -572,154 +427,9 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:03.743Z",
+          "checkedAt": "2026-12-11T00:03:08.220Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
-    {
-      "symbol": "601995.SS",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:03.918Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:03.959Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
-    {
-      "symbol": "302132.SZ",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:04.485Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:04.534Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
-    {
-      "symbol": "002122.SZ",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:04.516Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:04.566Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
-    {
-      "symbol": "688845.SS",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "至少需要60根连续完整日线",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:04.951Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "至少需要60根连续完整日线"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:04.989Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "至少需要60根连续完整日线"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
-    {
-      "symbol": "688059.SS",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:05.279Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:05.324Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -736,9 +446,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:05.449Z",
+          "checkedAt": "2026-12-11T00:03:08.719Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "至少需要60根连续完整日线"
           ]
@@ -746,9 +456,9 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:05.484Z",
+          "checkedAt": "2026-12-11T00:03:08.757Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "至少需要60根连续完整日线"
           ]
@@ -757,7 +467,7 @@
       "retrySkipped": null
     },
     {
-      "symbol": "600301.SS",
+      "symbol": "302132.SZ",
       "state": "insufficient",
       "code": "insufficient",
       "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
@@ -765,9 +475,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:06.423Z",
+          "checkedAt": "2026-12-11T00:03:08.832Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -775,9 +485,9 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:06.476Z",
+          "checkedAt": "2026-12-11T00:03:08.883Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -786,7 +496,7 @@
       "retrySkipped": null
     },
     {
-      "symbol": "002388.SZ",
+      "symbol": "300773.SZ",
       "state": "insufficient",
       "code": "insufficient",
       "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
@@ -794,9 +504,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:06.492Z",
+          "checkedAt": "2026-12-11T00:03:08.894Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -804,9 +514,9 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:06.538Z",
+          "checkedAt": "2026-12-11T00:03:08.946Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -815,7 +525,65 @@
       "retrySkipped": null
     },
     {
-      "symbol": "601091.SS",
+      "symbol": "605577.SS",
+      "state": "insufficient",
+      "code": "insufficient",
+      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
+      "attempts": [
+        {
+          "host": "query1.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:09.709Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        },
+        {
+          "host": "query2.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:09.756Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        }
+      ],
+      "retrySkipped": null
+    },
+    {
+      "symbol": "601995.SS",
+      "state": "insufficient",
+      "code": "insufficient",
+      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
+      "attempts": [
+        {
+          "host": "query1.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:10.009Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        },
+        {
+          "host": "query2.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:10.064Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        }
+      ],
+      "retrySkipped": null
+    },
+    {
+      "symbol": "688845.SS",
       "state": "insufficient",
       "code": "insufficient",
       "message": "至少需要60根连续完整日线",
@@ -823,9 +591,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:06.575Z",
+          "checkedAt": "2026-12-11T00:03:10.820Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "至少需要60根连续完整日线"
           ]
@@ -833,9 +601,9 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:06.614Z",
+          "checkedAt": "2026-12-11T00:03:10.868Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "至少需要60根连续完整日线"
           ]
@@ -852,9 +620,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:06.705Z",
+          "checkedAt": "2026-12-11T00:03:11.016Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -862,9 +630,270 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:06.757Z",
+          "checkedAt": "2026-12-11T00:03:11.076Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        }
+      ],
+      "retrySkipped": null
+    },
+    {
+      "symbol": "002872.SZ",
+      "state": "insufficient",
+      "code": "insufficient",
+      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
+      "attempts": [
+        {
+          "host": "query1.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:11.096Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        },
+        {
+          "host": "query2.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:11.146Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        }
+      ],
+      "retrySkipped": null
+    },
+    {
+      "symbol": "301718.SZ",
+      "state": "insufficient",
+      "code": "insufficient",
+      "message": "至少需要60根连续完整日线",
+      "attempts": [
+        {
+          "host": "query1.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:11.173Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "至少需要60根连续完整日线"
+          ]
+        },
+        {
+          "host": "query2.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:11.228Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "至少需要60根连续完整日线"
+          ]
+        }
+      ],
+      "retrySkipped": null
+    },
+    {
+      "symbol": "600185.SS",
+      "state": "insufficient",
+      "code": "insufficient",
+      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
+      "attempts": [
+        {
+          "host": "query1.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:11.947Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        },
+        {
+          "host": "query2.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:12.000Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        }
+      ],
+      "retrySkipped": null
+    },
+    {
+      "symbol": "002623.SZ",
+      "state": "insufficient",
+      "code": "insufficient",
+      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
+      "attempts": [
+        {
+          "host": "query1.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:12.947Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        },
+        {
+          "host": "query2.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:13.014Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        }
+      ],
+      "retrySkipped": null
+    },
+    {
+      "symbol": "600381.SS",
+      "state": "insufficient",
+      "code": "insufficient",
+      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
+      "attempts": [
+        {
+          "host": "query1.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:13.051Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        },
+        {
+          "host": "query2.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:13.096Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        }
+      ],
+      "retrySkipped": null
+    },
+    {
+      "symbol": "002122.SZ",
+      "state": "insufficient",
+      "code": "insufficient",
+      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
+      "attempts": [
+        {
+          "host": "query1.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:13.209Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        },
+        {
+          "host": "query2.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:13.266Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        }
+      ],
+      "retrySkipped": null
+    },
+    {
+      "symbol": "601091.SS",
+      "state": "insufficient",
+      "code": "insufficient",
+      "message": "至少需要60根连续完整日线",
+      "attempts": [
+        {
+          "host": "query1.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:13.235Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "至少需要60根连续完整日线"
+          ]
+        },
+        {
+          "host": "query2.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:13.305Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "至少需要60根连续完整日线"
+          ]
+        }
+      ],
+      "retrySkipped": null
+    },
+    {
+      "symbol": "688827.SS",
+      "state": "insufficient",
+      "code": "insufficient",
+      "message": "至少需要60根连续完整日线",
+      "attempts": [
+        {
+          "host": "query1.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:13.650Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "至少需要60根连续完整日线"
+          ]
+        },
+        {
+          "host": "query2.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:13.689Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "至少需要60根连续完整日线"
+          ]
+        }
+      ],
+      "retrySkipped": null
+    },
+    {
+      "symbol": "002388.SZ",
+      "state": "insufficient",
+      "code": "insufficient",
+      "message": "成交量为零，停牌或交易状态待核验，暂停量能判断",
+      "attempts": [
+        {
+          "host": "query1.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:14.033Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
+          "reasons": [
+            "成交量为零，停牌或交易状态待核验，暂停量能判断"
+          ]
+        },
+        {
+          "host": "query2.finance.yahoo.com",
+          "requested": true,
+          "checkedAt": "2026-12-11T00:03:14.095Z",
+          "state": "insufficient",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -881,9 +910,9 @@
         {
           "host": "query1.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:07.060Z",
+          "checkedAt": "2026-12-11T00:03:14.316Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
           ]
@@ -891,69 +920,11 @@
         {
           "host": "query2.finance.yahoo.com",
           "requested": true,
-          "checkedAt": "2026-12-09T22:23:07.103Z",
+          "checkedAt": "2026-12-11T00:03:14.372Z",
           "state": "insufficient",
-          "dataThrough": "2026-12-09",
+          "dataThrough": "2026-12-10",
           "reasons": [
             "成交量为零，停牌或交易状态待核验，暂停量能判断"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
-    {
-      "symbol": "688827.SS",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "至少需要60根连续完整日线",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:07.378Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "至少需要60根连续完整日线"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:07.414Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "至少需要60根连续完整日线"
-          ]
-        }
-      ],
-      "retrySkipped": null
-    },
-    {
-      "symbol": "603596.SS",
-      "state": "insufficient",
-      "code": "insufficient",
-      "message": "观察窗口含拆合股，成交量口径尚未核验",
-      "attempts": [
-        {
-          "host": "query1.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:08.075Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "观察窗口含拆合股，成交量口径尚未核验"
-          ]
-        },
-        {
-          "host": "query2.finance.yahoo.com",
-          "requested": true,
-          "checkedAt": "2026-12-09T22:23:08.126Z",
-          "state": "insufficient",
-          "dataThrough": "2026-12-09",
-          "reasons": [
-            "观察窗口含拆合股，成交量口径尚未核验"
           ]
         }
       ],
