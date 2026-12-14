@@ -1,6 +1,17 @@
 import {beijingDay,describeRecap,settledRecap} from './paper-recap.js?v=1';
 const byId = id => document.getElementById(id);
 const publicDemo = byId('sim-account')?.dataset.source === 'public-demo';
+const inRoom = location.pathname.endsWith('/paper-room.html');
+const five = inRoom && new URLSearchParams(location.search).get('book') !== 'wide';
+const overview = document.createElement('p');
+if (inRoom) {
+  const section=byId('sim-account'), nav=document.createElement('div'), link=document.createElement('a');
+  link.href=five?'./paper-room.html?book=wide#sim-account':'./paper-room.html#sim-account';
+  link.textContent=five?'查看旧模拟盘 ↗':'返回精选五只模拟盘 ↗';
+  nav.className='account-foot';nav.style.marginTop='16px';nav.append(link);
+  overview.style.cssText='color:var(--muted);font-size:13px;line-height:1.7;margin:9px 0';
+  section.querySelector('.account-head').after(overview);section.append(nav);
+}
 const money = new Intl.NumberFormat('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const clock = new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'});
 const date = new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'});
@@ -84,6 +95,17 @@ function renderPositions(positions, closed) {
 
 function render(snapshot) {
   renderReview(snapshot);
+  if (inRoom) {
+    byId('account-title').textContent=five?'精选五只 · 模拟盘':'旧模拟盘 · 对照';
+    const facts=snapshot?.reviewFacts;
+    if (!five) overview.textContent='旧策略继续单独记账，资金和盈亏不并入精选五只。';
+    else if (snapshot) {
+      const time=facts.firstFill?clock.format(new Date(facts.firstFill)):'待核';
+      const blocked=facts.locked?'其中 '+facts.locked+' 只涨停无卖盘。':'';
+      overview.textContent='S5-P1 · '+time+' 起模拟成交 '+snapshot.positions.length+' / 5 只。'+blocked+
+        '独立 5 万元，仅计模拟买入后的盈亏，未卖出。';
+    } else overview.textContent='精选账本待核。';
+  }
   for (const [id, field] of Object.entries(fields)) byId(id).textContent = amount(snapshot?.[field], field === 'pnlCents');
   byId('account-details').hidden = !snapshot;
   byId('account-date').textContent = '';
@@ -120,9 +142,9 @@ async function refresh(force = false) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    if (publicDemo) {
-      const {loadPublicPaper} = await import('./paper-quotes.js?v=3');
-      render(await loadPublicPaper(controller.signal, force === true, render));
+    if (publicDemo || five) {
+      const {loadPublicPaper} = await import('./paper-quotes.js?v=4');
+      render(await loadPublicPaper(controller.signal, force === true, render, five));
     } else {
       const reply = await fetch('./workstation/paper-account', {cache: 'no-store', signal: controller.signal});
       if (!reply.ok) throw Error(String(reply.status));
