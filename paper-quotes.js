@@ -32,22 +32,34 @@ async function quote(p, session, signal) {
       !/^\d+(\.\d{1,3})?$/.test(String(q[3])) || !(price>0)) throw Error('Invalid simulated mark');
   saveMark(p.symbol, Math.round(price*100), new Date(ts).toISOString());
 }
-export async function loadPublicPaper(signal, force, preview) {
+export async function loadPublicPaper(signal, force, preview, five=false) {
+  const expected = five ? 'S5-P1' : null;
+  if (book && (book.reviewFacts?.strategy === 'S5-P1') !== five) {
+    book = null; checkedAt = 0; lastQuoteRequest = 0; marks.clear();
+  }
   let ledgerFailed = false;
   if (!book || force || Date.now()-checkedAt >= 60000) {
     try {
-      const r = await fetch('./paper-demo.json?minute='+Math.floor(Date.now()/60000),{signal,cache:'no-store'});
+      const file = five ? './paper-five.json' : './paper-demo.json';
+      const r = await fetch(file+'?minute='+Math.floor(Date.now()/60000),{signal,cache:'no-store'});
       if (!r.ok) throw Error('Simulation unavailable');
       const next = await r.json();
       if (next.kind !== 'allen-paper-demo-v1' || next.initialCents !== 5000000 ||
           !/^\d{4}-\d\d-\d\d$/.test(next.session) || !Array.isArray(next.positions) ||
           !['running','pending_close','closed'].includes(next.state)) throw Error('Invalid simulation');
+      if (five && (next.reviewFacts?.strategy !== expected || next.positions.length > 5 ||
+          new Set(next.positions.map(p => p.symbol)).size !== next.positions.length ||
+          !next.positions.every(p => [p.shares,p.askCents,p.feeCents,p.grossCents].every(Number.isSafeInteger) &&
+             p.shares>0 && p.askCents>0 && p.grossCents===p.shares*p.askCents && p.feeCents===Math.ceil(p.grossCents/1000) &&
+             p.grossCents+p.feeCents<=1000000) ||
+          next.positions.reduce((a,p)=>a+p.grossCents+p.feeCents,next.cashCents)!==next.initialCents ||
+          next.positions.reduce((a,p)=>a+p.feeCents,0)!==next.feesCents)) throw Error('Invalid S5 book');
       if (book?.session !== next.session) { marks.clear(); lastQuoteRequest = 0; }
       if (!book || book.session !== next.session || Date.parse(next.asOf) >= Date.parse(book.asOf)) book = next;
       checkedAt = Date.now();
     } catch (error) { if (!book) throw error; ledgerFailed = true; }
   }
-  if (book.state === 'closed') return book;
+  if (book.state === 'closed' || (five && book.state === 'pending_close')) return book;
   const market = phase(book.session, Date.now());
   for (const p of book.positions) saveMark(p.symbol,p.priceCents,p.quoteAt);
   function estimate() {
