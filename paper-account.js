@@ -93,13 +93,22 @@ function render(snapshot) {
   }
   const closed = snapshot.state === 'closed';
   const delayed = snapshot.positions.some(p => !p.quoteAt || Date.now()-Date.parse(p.quoteAt)>90000);
-  byId('account-state').textContent = snapshot.session + ' · ' + (snapshot.displayState ?? (closed ? '已收盘结算' :
-    snapshot.state === 'pending_close' ? '等待收盘核价' : snapshot.equityCents === null || delayed ? '等待最新报价' : '模拟中'));
+  const asOf = snapshot.asOf && new Date(snapshot.asOf);
+  const empty = snapshot.state === 'running' && snapshot.positions.length === 0;
+  let status = snapshot.displayState ?? (closed ? '已收盘结算' :
+    snapshot.state === 'pending_close' ? '等待收盘核价' : snapshot.equityCents === null || delayed ? '等待最新报价' : '模拟中');
+  // An empty simulated book has no position quote to wait for. Keep sync and session warnings.
+  if (empty && status === '模拟中') status = '空仓';
+  if (empty) status = status.replace(/^等待最新报价/, '空仓');
+  byId('account-state').textContent = snapshot.session + ' · ' + status;
   renderPositions(snapshot.positions, closed);
+  if (empty && asOf && Number.isFinite(asOf.getTime()) && beijingDay(asOf.getTime()) === snapshot.session) {
+    byId('account-positions').textContent = (publicDemo ? '公开账本' : '本机账本') +
+      '截至 ' + clock.format(asOf) + '，暂无模拟成交，资金仍为现金。';
+  }
   byId('account-holdings-label').textContent = '模拟持仓 · ' + snapshot.positions.length + ' 只';
   byId('account-costs').textContent = '初始资金 ' + amount(snapshot.initialCents) + ' 元 · 累计成交费用 ' + amount(snapshot.feesCents) + ' 元';
-  const asOf = snapshot.asOf && new Date(snapshot.asOf);
-  byId('account-date').textContent = asOf ? (closed ? '结算于 ' : publicDemo ? '成交记录截至 ' : '账本更新于 ') + date.format(asOf) + ' ' + clock.format(asOf) + '（北京）' : '等待首次行情核验';
+  byId('account-date').textContent = asOf && Number.isFinite(asOf.getTime()) ? (closed ? '结算于 ' : publicDemo ? '成交记录截至 ' : '账本更新于 ') + date.format(asOf) + ' ' + clock.format(asOf) + '（北京）' : '等待首次行情核验';
 }
 
 let loading = false;
