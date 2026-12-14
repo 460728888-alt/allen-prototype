@@ -110,8 +110,68 @@ function renderPositions(positions, closed) {
   container.append(table);
 }
 
+// Client-side exercise on published synthetic fills only. The typed number stays on the page.
+const estimateBox=document.createElement('div');
+let estimateKey='';
+function fullExit(p,unit) {
+  const gross=unit*p.shares;
+  return gross-Math.ceil(gross/1000)-Math.ceil(gross/2000)-p.grossCents-p.feeCents;
+}
+function exitFloor(p) {
+  let px=p.askCents;
+  while(fullExit(p,px)<0)px++;
+  return px;
+}
+function renderWorksheet(s) {
+  if(!five)return;
+  if(!s||s.reviewFacts?.strategy!=='S5-P1'||!s.positions.length){
+    estimateBox.hidden=true;estimateBox.replaceChildren();estimateKey='';return;
+  }
+  if(!estimateBox.isConnected)byId('sim-account').querySelector('.account-more').before(estimateBox);
+  estimateBox.hidden=false;
+  const key=JSON.stringify([s.state,s.session,s.positions.map(p=>[p.symbol,p.shares,p.askCents,p.feeCents])]);
+  if(estimateKey===key)return;
+  estimateKey=key;estimateBox.replaceChildren();
+  const make=(parent,tag,t)=>{const el=document.createElement(tag);el.textContent=t;parent.append(el);return el};
+  const body=make(estimateBox,'details','');body.style.cssText='margin:12px 0;border-block:1px solid var(--rule);padding:12px 0';
+  body.open=publicDemo&&s.state==='closed';
+  const summary=make(body,'summary','逐股看买入价、保本价和卖出试算');summary.style.cssText='font-weight:650;color:var(--ink);cursor:pointer';
+  const table=make(body,'table','');table.style.cssText='width:100%;margin-top:8px;font-variant-numeric:tabular-nums';
+  const titles=table.createTHead().insertRow();
+  for(const title of ['模拟仓','股数','买入','卖出保本'])make(titles,'th',title).scope='col';
+  const rows=table.createTBody();
+  for(const p of s.positions){
+    const row=rows.insertRow();
+    for(const v of [p.name,p.shares,amount(p.askCents),amount(exitFloor(p))])row.insertCell().textContent=String(v);
+  }
+  const form=make(body,'div','');form.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 6px';
+  const list=make(form,'select','');list.setAttribute('aria-label','选择模拟持仓');
+  s.positions.forEach((p,i)=>{make(list,'option',p.name).value=String(i)});
+  const label=make(form,'label','若卖价为 ');
+  const input=make(label,'input','');input.type='number';input.min='0.01';input.max='99999.99';input.step='0.01';input.inputMode='decimal';
+  input.autocomplete='off';input.setAttribute('aria-label','假设卖出价，单位元');
+  label.append(' 元');
+  for(const e of [list,input])e.style.cssText='border:1px solid var(--rule);font:inherit;color:var(--ink);border-radius:6px;background:white;padding:7px 8px;max-width:115px';
+  const result=make(body,'div','');result.setAttribute('role','status');result.style.cssText='font-size:15px;font-weight:650;line-height:1.65';
+  const describe=()=>{
+    const p=s.positions[list.selectedIndex];const value=input.value;
+    if(!p||!/^\d{1,5}(?:\.\d{1,2})?$/.test(value)||Number(value)<=0){result.textContent='请填写正数，最多两位小数。';return}
+    const unit=Math.round(100*Number(value)),n=fullExit(p,unit);
+    result.textContent='假设卖出 '+p.shares+' 股，扣费后'+(n===0?'持平':n>0?'净赚 '+amount(n)+' 元':'净亏 '+amount(-n)+' 元')+'。';
+  };
+  const reset=()=>{input.value=(exitFloor(s.positions[list.selectedIndex])/100).toFixed(2);describe()};
+  list.addEventListener('change',reset);input.addEventListener('input',describe);reset();
+  const note=make(body,'p','默认填入含买卖费用的最低保本价。卖出试算按 0.10% 和 0.05% 两项分别向上取分，不校验可成交性。当日买入不卖出，未记入卖款。不会下单。');
+  note.style.cssText='color:var(--muted);font-size:12px;line-height:1.7;margin:6px 0';
+  if(!publicDemo){
+    const a=make(body,'a','按每只股票的历史走势看价格空间 ↗');a.href='./next-five.html#nf-range';
+  }else{
+    const hint=make(body,'p','逐只股票的价格空间分析只在授权设备的「精选与板块」页展示。');hint.style.cssText=note.style.cssText;
+  }
+}
 function render(snapshot) {
   renderReview(snapshot);
+  renderWorksheet(snapshot);
   if (inRoom) {
     byId('account-title').textContent=five?'精选五只 · 模拟盘':'旧模拟盘 · 对照';
     const facts=snapshot?.reviewFacts;
