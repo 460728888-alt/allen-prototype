@@ -288,6 +288,7 @@ function render(snapshot) {
 }
 
 let loading = false, fiveSettledDay = '';
+let lastReceipt='';
 async function refresh(force = false) {
   if (!force && five && fiveSettledDay===beijingDay(Date.now())) return;
   if (loading) return;
@@ -301,7 +302,14 @@ async function refresh(force = false) {
       const {loadPublicPaper} = await import('./paper-quotes.js?v=5');
       const snapshot=await loadPublicPaper(controller.signal, force === true, render, five, five && !publicDemo);
       render(snapshot);
-      if (five && snapshot.state==='closed') fiveSettledDay=beijingDay(Date.now());
+      if (five) {
+        // A previous session's close must never suppress the next trading day's receipts.
+        fiveSettledDay=snapshot.state==='closed'?snapshot.session:'';
+        if(!publicDemo&&snapshot.asOf!==lastReceipt){
+          if(lastReceipt)document.dispatchEvent(new Event('paper-receipt-changed'));
+          lastReceipt=snapshot.asOf;
+        }
+      }
     } else {
       const reply = await fetch('./workstation/paper-account', {cache: 'no-store', signal: controller.signal});
       if (!reply.ok) throw Error(String(reply.status));
