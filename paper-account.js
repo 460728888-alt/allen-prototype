@@ -11,6 +11,15 @@ if (inRoom) {
   nav.className='account-foot';nav.style.marginTop='16px';nav.append(link);
   overview.style.cssText='color:var(--muted);font-size:13px;line-height:1.7;margin:9px 0';
   section.querySelector('.account-head').after(overview);section.append(nav);
+  if (five) {
+    document.title='Allen · 精选五只模拟盘';
+    // Keep the independent entry alerts visible, away from the S5 book and its valuation.
+    const decision=byId('decision'), signals=byId('review-signals');
+    section.after(decision,signals);
+    decision.querySelector('.line span').textContent='原买前提醒 · 单独跟踪';
+    byId('verdict').style.fontSize='1.3rem';
+    signals.querySelector('summary').textContent='查看原买前提醒与核验状态';
+  }
 }
 const money = new Intl.NumberFormat('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const clock = new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'});
@@ -25,6 +34,14 @@ function renderReview(s){
   const now=Date.now(),today=beijingDay(now),china=new Date(now+8*3600000);
   const evening=china.getUTCHours()>=15||[0,6].includes(china.getUTCDay());
   const recap=evening?describeRecap(s,now):null;
+  if (five && recap && s?.state==='closed' && s.reviewFacts?.strategy==='S5-P1') {
+    const n=s.positions.length, up=s.positions.filter(p=>p.shares*p.priceCents>p.grossCents+p.feeCents).length;
+    const gross=s.pnlCents+s.feesCents;
+    recap.items[recap.items.length-1]=['我的复盘',
+      '持仓按模拟买价到收盘计算，扣费前合计 '+amount(gross,true)+' 元。扣买入费用后 '+up+' / '+n+' 笔浮盈。'+
+      (s.reviewFacts.locked?'核对时有 '+s.reviewFacts.locked+' 只涨停无卖盘，保留现金。':'')+
+      '盘中才切换到这组股票，切换前的涨跌和未买到的股票都不计入盈亏。'];
+  }
   const signals=byId('review-signals'),decision=byId('decision');
   const account=byId('sim-account'),ledger=account.querySelector('.account-more'),holder=byId('closed-book');
   const details=byId('account-details'),values=account.querySelector('.account-values');
@@ -133,8 +150,9 @@ function render(snapshot) {
   byId('account-date').textContent = asOf && Number.isFinite(asOf.getTime()) ? (closed ? '结算于 ' : publicDemo ? '成交记录截至 ' : '账本更新于 ') + date.format(asOf) + ' ' + clock.format(asOf) + '（北京）' : '等待首次行情核验';
 }
 
-let loading = false;
+let loading = false, fiveSettledDay = '';
 async function refresh(force = false) {
+  if (!force && five && fiveSettledDay===beijingDay(Date.now())) return;
   if (loading) return;
   loading = true;
   const button = byId('account-refresh');
@@ -144,7 +162,9 @@ async function refresh(force = false) {
   try {
     if (publicDemo || five) {
       const {loadPublicPaper} = await import('./paper-quotes.js?v=4');
-      render(await loadPublicPaper(controller.signal, force === true, render, five));
+      const snapshot=await loadPublicPaper(controller.signal, force === true, render, five);
+      render(snapshot);
+      if (five && snapshot.state==='closed') fiveSettledDay=beijingDay(Date.now());
     } else {
       const reply = await fetch('./workstation/paper-account', {cache: 'no-store', signal: controller.signal});
       if (!reply.ok) throw Error(String(reply.status));
