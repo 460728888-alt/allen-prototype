@@ -28,12 +28,28 @@ const amount = (cents, signed = false) => Number.isSafeInteger(cents)
   ? (signed && cents > 0 ? '+' : '') + money.format(cents / 100) : '—';
 const fields = {'account-equity': 'equityCents', 'account-pnl': 'pnlCents', 'account-cash': 'cashCents', 'account-value': 'marketValueCents'};
 let storyKey='';
+function secondDayRecap(s,now) {
+  const f=s.reviewFacts;
+  const sold=f.fills.filter(v=>v.side==='sell'),gross=s.equityCents;
+  const known=s.state==='closed'&&Number.isSafeInteger(gross);
+  const open=known?s.pnlCents-f.realized:null;
+  const parts=sold.reduce((n,v)=>n+v.realizedCents,0);
+  if(parts!==f.realized)return null;
+  return {date:s.session,title:s.session===beijingDay(now)?'我的收盘复盘':s.session.slice(5)+' 的收盘复盘',items:[
+    ['我的执行','今天记下 '+sold.length+' 笔模拟卖出、'+f.entries+' 笔模拟买入，剩余 '+s.positions.length+' 只持仓。'],
+    ['钱从哪里来','卖出已实现 '+amount(f.realized,true)+' 元。'+(known?'剩余持仓浮动 '+amount(open,true)+' 元。与上次收盘相比，总资产变化 '+amount(gross-f.prior,true)+' 元。':'收盘估值待核，未卖出部分不计为已实现。')],
+    ['我的复盘',(sold.length?'卖出只按当时可核实的买盘计入。':'没有可核实的卖出，未按收盘价强制平仓。')+
+        (f.entries?'新仓只从实际模拟买入后计盈亏。':'没有新买入回单，没成交的股票不计盈亏。')+
+        '累计费用 '+amount(s.feesCents)+' 元。单个交易日不足以证明策略有效。']
+  ]};
+}
 function renderReview(s){
   const section=byId('paper-review');
   if(!section)return;
   const now=Date.now(),today=beijingDay(now),china=new Date(now+8*3600000);
   const evening=china.getUTCHours()>=15||[0,6].includes(china.getUTCDay());
-  const recap=evening?describeRecap(s,now):null;
+  const continuing=five&&s?.reviewFacts?.strategy==='S5-P2';
+  const recap=evening?(continuing?(['closed','pending_close'].includes(s.state)?secondDayRecap(s,now):null):describeRecap(s,now)):null;
   if (five && recap && s?.state==='closed' && s.reviewFacts?.strategy==='S5-P1') {
     const n=s.positions.length, up=s.positions.filter(p=>p.shares*p.priceCents>p.grossCents+p.feeCents).length;
     const gross=s.pnlCents+s.feesCents;
@@ -190,18 +206,55 @@ function renderWorksheet(s) {
     const hint=make(body,'p','个股上行与回落空间在授权设备的「精选与板块」页查看。');hint.style.cssText=noteStyle;
   }
 }
+const fillsView=document.createElement('div');
+let fillsKey='';
+function showFills(s) {
+  if(!five||!publicDemo||s?.reviewFacts?.strategy!=='S5-P2'){
+    fillsView.hidden=true;fillsKey='';return;
+  }
+  const f=s.reviewFacts,key=JSON.stringify([f,s.asOf,s.state]);
+  if(key===fillsKey)return;
+  fillsKey=key;
+  if(!fillsView.isConnected)byId('sim-account').querySelector('.account-more').before(fillsView);
+  fillsView.hidden=false;fillsView.replaceChildren();
+  const add=(parent,tag,text)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;parent.append(el);return el};
+  const title=add(fillsView,'h3','模拟买卖回单 · '+f.fills.length+' 笔');
+  title.style.cssText='font-size:16px;margin:20px 0 10px';
+  if(f.fills.length){
+    const list=add(fillsView,'table');list.style.cssText='width:100%;font-variant-numeric:tabular-nums';
+    const head=list.createTHead().insertRow();
+    for(const name of ['股票','方向 / 股','成交价','卖出盈亏'])add(head,'th',name);
+    const body=list.createTBody();
+    for(const x of [...f.fills].reverse()){
+      const tr=body.insertRow(),buy=x.side==='buy';
+      const symbol=tr.insertCell();symbol.textContent=x.name;add(symbol,'small',clock.format(new Date(x.at)));
+      const dir=tr.insertCell();dir.textContent=(buy?'买 ':'卖 ')+x.shares;
+      const price=tr.insertCell();price.textContent=amount(x.priceCents);add(price,'small','费 '+amount(x.feeCents+x.taxCents));
+      tr.insertCell().textContent=buy?'—':amount(x.realizedCents,true);
+    }
+  } else add(fillsView,'p','本日还没有核实的新成交。');
+  const foot=add(fillsView,'p','截至 '+clock.format(new Date(s.asOf))+' 的模拟回单。买入只计支出，卖出盈亏已扣相应买卖费用。报价更新本身不会产生成交。');
+  foot.style.cssText='margin:10px 0 15px;color:var(--muted);font-size:13px;line-height:1.65';
+}
 function render(snapshot) {
   renderReview(snapshot);
   renderWorksheet(snapshot);
+  showFills(snapshot);
   if (inRoom) {
     byId('account-title').textContent=five?'精选五只 · 模拟盘':'旧模拟盘 · 对照';
     const facts=snapshot?.reviewFacts;
     if (!five) overview.textContent='旧策略继续单独记账，资金和盈亏不并入精选五只。';
-    else if (snapshot) {
+    else if(facts?.strategy==='S5-P2'){
+      const known=Number.isSafeInteger(snapshot.pnlCents);
+      overview.textContent='沿用同一笔 5 万元。卖出已实现 '+amount(facts.realized,true)+' 元'+
+        (known?'，持仓浮动 '+amount(snapshot.pnlCents-facts.realized,true)+' 元。':'，剩余持仓估值待核。')+
+        '现金 '+amount(snapshot.cashCents)+' 元。仅模拟。';
+    } else if (snapshot) {
       const time=facts.firstFill?clock.format(new Date(facts.firstFill)):'待核';
       const blocked=facts.locked?'其中 '+facts.locked+' 只涨停无卖盘。':'';
       overview.textContent='S5-P1 · '+time+' 起模拟成交 '+snapshot.positions.length+' / 5 只。'+blocked+
-        '独立 5 万元，仅计模拟买入后的盈亏，未卖出。';
+        '截至本期收盘未卖出。12 月 15 日模拟买卖将沿用这笔资金。'+
+        (publicDemo?'成交后显示回单，未成交的条件与名单只在授权设备查看。':'');
     } else overview.textContent='精选账本待核。';
   }
   for (const [id, field] of Object.entries(fields)) byId(id).textContent = amount(snapshot?.[field], field === 'pnlCents');
@@ -214,6 +267,7 @@ function render(snapshot) {
   const closed = snapshot.state === 'closed';
   const delayed = snapshot.positions.some(p => !p.quoteAt || Date.now()-Date.parse(p.quoteAt)>90000);
   const asOf = snapshot.asOf && new Date(snapshot.asOf);
+  const renewed=snapshot.reviewFacts?.strategy==='S5-P2';
   const empty = snapshot.state === 'running' && snapshot.positions.length === 0;
   let status = snapshot.displayState ?? (closed ? '已收盘结算' :
     snapshot.state === 'pending_close' ? '等待收盘核价' : snapshot.equityCents === null || delayed ? '等待最新报价' : '模拟中');
@@ -222,7 +276,9 @@ function render(snapshot) {
   if (empty) status = status.replace(/^等待最新报价/, '空仓');
   byId('account-state').textContent = snapshot.session + ' · ' + status;
   renderPositions(snapshot.positions, closed);
-  if (empty && asOf && Number.isFinite(asOf.getTime()) && beijingDay(asOf.getTime()) === snapshot.session) {
+  if (renewed && !snapshot.positions.length) {
+    byId('account-positions').textContent='目前没有持仓。已卖出的记录保留在模拟买卖回单中。';
+  } else if (empty && asOf && Number.isFinite(asOf.getTime()) && beijingDay(asOf.getTime()) === snapshot.session) {
     byId('account-positions').textContent = (publicDemo ? '公开账本' : '本机账本') +
       '截至 ' + clock.format(asOf) + '，暂无模拟成交，资金仍为现金。';
   }
@@ -242,8 +298,8 @@ async function refresh(force = false) {
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
     if (publicDemo || five) {
-      const {loadPublicPaper} = await import('./paper-quotes.js?v=4');
-      const snapshot=await loadPublicPaper(controller.signal, force === true, render, five);
+      const {loadPublicPaper} = await import('./paper-quotes.js?v=5');
+      const snapshot=await loadPublicPaper(controller.signal, force === true, render, five, five && !publicDemo);
       render(snapshot);
       if (five && snapshot.state==='closed') fiveSettledDay=beijingDay(Date.now());
     } else {
