@@ -135,38 +135,59 @@ function renderWorksheet(s) {
   const make=(parent,tag,t)=>{const el=document.createElement(tag);el.textContent=t;parent.append(el);return el};
   const body=make(estimateBox,'details','');body.style.cssText='margin:12px 0;border-block:1px solid var(--rule);padding:12px 0';
   body.open=publicDemo&&s.state==='closed';
-  const summary=make(body,'summary','逐股看买入价、保本价和卖出试算');summary.style.cssText='font-weight:650;color:var(--ink);cursor:pointer';
+  const settled=s.state==='closed';
+  const summary=make(body,'summary',settled?'收盘持仓 · 未卖出':'模拟持仓与费用');summary.style.cssText='font-weight:650;color:var(--ink);cursor:pointer';
+  if(settled){
+    const balance=make(body,'p','总资产 '+amount(s.equityCents)+' 元　浮动盈亏 '+amount(s.pnlCents,true)+' 元');
+    balance.style.cssText='font-weight:650;margin:10px 0;font-size:15px';
+  }
   const table=make(body,'table','');table.style.cssText='width:100%;margin-top:8px;font-variant-numeric:tabular-nums';
   const titles=table.createTHead().insertRow();
-  for(const title of ['模拟仓','股数','买入','卖出保本'])make(titles,'th',title).scope='col';
+  for(const title of (settled?['股票 / 股数','买入','收盘','账面盈亏']:['模拟仓','股数','买入','买入费用']))make(titles,'th',title).scope='col';
   const rows=table.createTBody();
   for(const p of s.positions){
     const row=rows.insertRow();
-    for(const v of [p.name,p.shares,amount(p.askCents),amount(exitFloor(p))])row.insertCell().textContent=String(v);
+    if(settled){
+      const name=row.insertCell();name.textContent=p.name;make(name,'small',p.shares+' 股');
+      row.insertCell().textContent=amount(p.askCents);row.insertCell().textContent=amount(p.priceCents);
+      const pnl=p.priceCents*p.shares-p.grossCents-p.feeCents;
+      const mark=row.insertCell();mark.textContent=amount(pnl,true);
+      mark.style.cssText='font-weight:600;color:'+(pnl<0?'#087357':pnl>0?'#a43422':'var(--ink)');
+    }else for(const v of [p.name,p.shares,amount(p.askCents),amount(p.feeCents)])row.insertCell().textContent=String(v);
   }
-  const form=make(body,'div','');form.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 6px';
+  const noteStyle='color:var(--muted);font-size:12px;line-height:1.7;margin:8px 0';
+  const costNote=make(body,'p','已计买入费 '+amount(s.feesCents)+' 元。持仓尚未卖出，未计未来卖出费用。');
+  costNote.style.cssText=noteStyle;
+  const calc=make(body,'details','');calc.style.cssText='margin-top:12px;padding:5px 0';
+  make(calc,'summary','查保本价或手动试算卖出盈亏');
+  const form=make(calc,'div','');form.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0 4px';
   const list=make(form,'select','');list.setAttribute('aria-label','选择模拟持仓');
   s.positions.forEach((p,i)=>{make(list,'option',p.name).value=String(i)});
-  const label=make(form,'label','若卖价为 ');
-  const input=make(label,'input','');input.type='number';input.min='0.01';input.max='99999.99';input.step='0.01';input.inputMode='decimal';
+  const label=make(form,'label','假设卖价 ');
+  const input=make(label,'input','');input.type='number';input.min='0.01';input.max='99999.99';input.step='0.01';input.inputMode='decimal';input.placeholder='自己填价';
   input.autocomplete='off';input.setAttribute('aria-label','假设卖出价，单位元');
   label.append(' 元');
   for(const e of [list,input])e.style.cssText='border:1px solid var(--rule);font:inherit;color:var(--ink);border-radius:6px;background:white;padding:7px 8px;max-width:115px';
-  const result=make(body,'div','');result.setAttribute('role','status');result.style.cssText='font-size:15px;font-weight:650;line-height:1.65';
+  const floor=make(calc,'p','');floor.style.cssText=noteStyle;
+  const result=make(calc,'div','');result.setAttribute('role','status');result.style.cssText='font-size:14px;font-weight:650;line-height:1.65';
   const describe=()=>{
     const p=s.positions[list.selectedIndex];const value=input.value;
+    if(!value){result.textContent='';return}
     if(!p||!/^\d{1,5}(?:\.\d{1,2})?$/.test(value)||Number(value)<=0){result.textContent='请填写正数，最多两位小数。';return}
     const unit=Math.round(100*Number(value)),n=fullExit(p,unit);
-    result.textContent='假设卖出 '+p.shares+' 股，扣费后'+(n===0?'持平':n>0?'净赚 '+amount(n)+' 元':'净亏 '+amount(-n)+' 元')+'。';
+    result.textContent=unit===exitFloor(p)?
+      '恰好是保本档。按分取整后余 '+amount(n)+' 元，未卖出。':
+      '试算 '+p.shares+' 股按 '+amount(unit)+' 元全部卖出，预计净损益 '+amount(n,true)+' 元，未成交。';
   };
-  const reset=()=>{input.value=(exitFloor(s.positions[list.selectedIndex])/100).toFixed(2);describe()};
+  const reset=()=>{const p=s.positions[list.selectedIndex];input.value='';result.textContent='';
+    floor.textContent=p.name+'双边保本价 '+amount(exitFloor(p))+' 元，仅表示收回成本的最低分价。';};
   list.addEventListener('change',reset);input.addEventListener('input',describe);reset();
-  const note=make(body,'p','默认填入含买卖费用的最低保本价。卖出试算按 0.10% 和 0.05% 两项分别向上取分，不校验可成交性。当日买入不卖出，未记入卖款。不会下单。');
-  note.style.cssText='color:var(--muted);font-size:12px;line-height:1.7;margin:6px 0';
+  const note=make(calc,'p','试算卖费按 0.10% 和 0.05% 两项分别向上取分，不校验可成交性。未记入卖款，不会下单。');
+  note.style.cssText=noteStyle;
   if(!publicDemo){
     const a=make(body,'a','按每只股票的历史走势看价格空间 ↗');a.href='./next-five.html#nf-range';
   }else{
-    const hint=make(body,'p','逐只股票的价格空间分析只在授权设备的「精选与板块」页展示。');hint.style.cssText=note.style.cssText;
+    const hint=make(body,'p','个股上行与回落空间在授权设备的「精选与板块」页查看。');hint.style.cssText=noteStyle;
   }
 }
 function render(snapshot) {
