@@ -18,6 +18,8 @@
 #paper-front a:last-child em,#paper-front a:last-child small{color:#d4e8d9}
 #paper-front i{font:normal 17px/1 system-ui;justify-self:end}
 #paper-front small{grid-column:1/-1}
+#paper-front small span:before{content:" · "}
+#book-note{display:flex;flex-wrap:wrap;gap:3px 16px;align-items:center}
 #paper-front .front-status{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;line-height:1.45;color:var(--muted)}
 #paper-front .front-status span{display:inline-block}
 #paper-front .front-status button{font:inherit;white-space:nowrap;color:var(--green);cursor:pointer;background:none;border:0;padding:10px 0 10px 6px;min-height:44px}
@@ -34,6 +36,10 @@
 #paper-front~.hero{padding-top:16px}
 #paper-front .front-status{font-size:12px;padding:4px 0;gap:5px}
 #paper-front .front-status span{display:block}
+#paper-front a{align-content:start}
+#paper-front small span{display:block}
+#paper-front small span:before{content:none}
+#book-note{flex-direction:column;align-items:flex-start;gap:2px}
 .mast nav{gap:14px;flex-wrap:wrap;justify-content:flex-end}
 body[data-trade-home] .mast{gap:8px;min-height:67px;height:auto;padding:10px 0}
 body[data-trade-home] .mast nav{gap:5px 12px}
@@ -57,7 +63,7 @@ else if(hash==='#watch-five')location.replace('./trade-details.html'+hash);
 </div>
 <div class="front-status"><div id="book-note" role="status">正在核对两盘回单…</div><button type="button" id="refresh-books">刷新双盘 ↻</button></div>
 </section>
-<script type="module" src="./paper-head.js?v=121504"></script>
+<script type="module" src="./paper-head.js?v=121505"></script>
 <section class="hero"><div class="eyebrow"><span class="dot"></span>沪深京 A 股<span class="slash">/</span><span id="phase">读取行情</span></div>
 <h1>当日 <span>10%</span> 雷达</h1><p>寻找今天盘中可能首次涨到昨收 <strong>+10%</strong> 的股票。</p></section>
 <section aria-label="行情核验" class="scoreboard">

@@ -58,7 +58,9 @@ function boot(){
       if(!r.ok)throw Error();
       const v=headline(await r.json(),which,cache[which]);cache[which]=v;
       box.querySelector('strong').textContent=v.money;
-      box.querySelector('small').textContent=v.time+' · '+v.held;
+      const holding=document.createElement('span');
+      holding.textContent=v.held;
+      box.querySelector('small').replaceChildren(v.time,holding);
       box.querySelector('em').textContent=v.pnl;
       return true;
     }catch{
@@ -75,7 +77,7 @@ function boot(){
       if(message){
         const note=ok.every(Boolean)?bookNote(cache.a,cache.b):['同步待核，金额以各盘回单时间为准。'];
         message.replaceChildren();
-        for(const text of note){const span=document.createElement('span');span.textContent=text;message.append(span,'　')}
+        for(const text of note){const span=document.createElement('span');span.textContent=text;message.append(span)}
       }
     }finally{reading=false;if(control){control.disabled=false;control.textContent='刷新双盘 ↻'}}
   }
