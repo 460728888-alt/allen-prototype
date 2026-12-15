@@ -1,11 +1,42 @@
 // The homepage reads booked simulation totals only. Quotes never create positions.
-import {readSecond} from './paper-pair.js?v=2';
+import {readSecond,displayQuote} from './paper-pair.js?v=2';
+import {minuteEndpoints} from './intraday-source.js?v=2';
 import {replayPaper} from './paper-quotes.js?v=5';
 const money=v=>Number.isSafeInteger(v)?(v/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
 const clock=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const state=d=>d.state==='closed'?'收盘':d.state==='waiting'?'待买入':d.state==='pending_close'?'收盘待核':'估值';
 const SESSION='2026-12-15';
 const beijing=ms=>new Date(ms+28800000).toISOString().slice(0,16);
+function quoting(v,ms){
+  const [date,t]=beijing(ms).split('T');
+  return date===SESSION&&v.session===date&&v.state==='running'&&
+    ((t>='09:30'&&t<'11:30')||(t>='13:00'&&t<'15:00'));
+}
+export function positionsAt(v){
+  if(v.state!=='running'||v.session!==SESSION)return [];
+  if(v.raw.version==='E2-P1')return v.raw.fills;
+  const a=replayPaper(v.raw);
+  return a.positions.map(p=>({...p,at:a.reviewFacts.fills.find(x=>x.side==='buy'&&x.symbol===p.symbol)?.at||SESSION+'T09:30:00+08:00'}));
+}
+// Marks can revalue a verified holding. They never change a receipt, fee, cash or share count.
+export function markedView(v,quotes,now=Date.now()){
+  if(!quoting(v,now))return v;
+  const ps=positionsAt(v);
+  if(!ps.length)return v;
+  const base=v.raw.continuation||v.raw;
+  let equity=base.cashCents,asOf=Infinity;
+  for(const p of ps){
+    const m=quotes.get(p.symbol),ts=Date.parse(m?.asOf);
+    if(!Number.isSafeInteger(m?.priceCents)||m.priceCents<=0||!Number.isFinite(ts)||
+      ts<Date.parse(p.at)||ts>now+3000||now-ts>90000||beijing(ts).slice(0,10)!==SESSION)
+      return {...v,time:v.money==='—'?'盘中估值待核':clock.format(new Date(v.at))+' 账本快照'};
+    equity+=p.shares*m.priceCents;
+    asOf=Math.min(asOf,ts);
+  }
+  const dayChange=equity-(v.raw.continuation?4933000:5000000);
+  const stamp=new Date(asOf+28800000).toISOString().slice(11,19);
+  return {...v,money:money(equity),time:stamp+' 盘中估值',pnl:'今日 '+(dayChange>0?'+':'')+money(dayChange)};
+}
 export function insideSession(ms,cache){
   const [date,t]=beijing(ms).split('T');
   if(date!==SESSION||['a','b'].every(k=>cache[k]?.session===date&&cache[k]?.state==='closed'))return false;
@@ -39,24 +70,38 @@ export function headline(raw,which,old=null){
   const count=which==='a'?v.positions.length:v.fills.length;
   const d=v.session.slice(5).replace('-','/');
   const time=d+' '+(['running','waiting'].includes(v.state)?clock.format(new Date(v.asOf))+' ':'')+state(v);
-  const pnl=v.equityCents===null?null:v.equityCents-v.initialCents;
+  const sessionA=which==='a'&&v.session===SESSION;
+  const pnl=v.equityCents===null?null:v.equityCents-(sessionA?raw.equityCents:v.initialCents);
   const trades=raw.continuation?.fills||[];
   return {raw,at:v.asOf,session:v.session,state:v.state,buys:which==='b'?v.fills.length:trades.filter(f=>f.side==='buy').length,
     sells:trades.filter(f=>f.side==='sell').length,money:money(v.equityCents),time,held:count+' 只持仓',
-    pnl:pnl===null?'估值待核':'累计 '+(pnl>0?'+':'')+money(pnl)};
+    pnl:pnl===null?'估值待核':(v.session===SESSION?'今日 ':'累计 ')+(pnl>0?'+':'')+money(pnl)};
 }
 function boot(){
   const el=document.getElementById('paper-front');if(!el)return;
   const local=document.body.hasAttribute('data-trade-home');
   const cache={},control=document.getElementById('refresh-books'),message=document.getElementById('book-note');
   let reading=false;
+  const quotes=new Map();
+  async function prices(v){
+    if(!quoting(v,Date.now()))return v;
+    await Promise.allSettled(positionsAt(v).map(async p=>{
+      const ep=minuteEndpoints(p.symbol,true);
+      const r=await fetch(ep.tencent+'&_='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(4500),credentials:'omit',referrerPolicy:'no-referrer'});
+      if(!r.ok)return;
+      const mark=displayQuote(p,await r.json());
+      if(!quotes.has(p.symbol)||mark.asOf>quotes.get(p.symbol).asOf)quotes.set(p.symbol,mark);
+    }));
+    return markedView(v,quotes);
+  }
   async function load(which,file,force){
     const box=el.querySelector('[data-paper="'+which+'"]');
     try{
       const path='./'+file+'.json?v='+(force?Date.now():Math.floor(Date.now()/30000));
       const r=await fetch(path,{cache:'no-store',credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(7000)});
       if(!r.ok)throw Error();
-      const v=headline(await r.json(),which,cache[which]);cache[which]=v;
+      const ledger=headline(await r.json(),which,cache[which]);cache[which]=ledger;
+      const v=await prices(ledger);
       box.querySelector('strong').textContent=v.money;
       const holding=document.createElement('span');
       holding.textContent=v.held;
@@ -64,7 +109,7 @@ function boot(){
       box.querySelector('em').textContent=v.pnl;
       return true;
     }catch{
-      box.querySelector('small').textContent=(cache[which]?cache[which].time+' · 更新待核':'点此查看独立账本');
+      box.querySelector('small').textContent=(cache[which]?'保留上次显示 · 更新待核':'点此查看独立账本');
       return false;
     }
   }
