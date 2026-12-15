@@ -4,14 +4,52 @@
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#f5f7f2"><title>Allen · 当日 10% 雷达</title>
 <link rel="stylesheet" href="./target10.css?v=1">
+<style>
+#paper-front{margin:20px 0 0;font-variant-numeric:tabular-nums}
+#paper-front .front-name{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:9px}
+#paper-front h2{font-size:17px;line-height:1.4;margin:0}
+#paper-front .front-name span{font-size:12px;color:var(--muted)}
+#paper-front .front-books{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#paper-front a{display:grid;grid-template-columns:1fr auto;align-items:center;border:1px solid var(--line);background:#fffefa;border-radius:11px;padding:14px 18px;gap:4px 10px;text-decoration:none}
+#paper-front a:last-child{background:#193e32;color:white;border-color:#193e32}
+#paper-front b{font-size:15px}
+#paper-front strong{font:600 clamp(22px,4.6vw,32px)/1.2 Georgia,serif;letter-spacing:-.02em}
+#paper-front em,#paper-front small{color:var(--muted);font-size:13px;font-style:normal}
+#paper-front a:last-child em,#paper-front a:last-child small{color:#d4e8d9}
+#paper-front i{font:normal 17px/1 system-ui;justify-self:end}
+#paper-front small{grid-column:1/-1}
+#paper-front a:hover b{text-decoration:underline;text-underline-offset:4px}
+#paper-front+.hero{padding-top:26px}
+@media(max-width:685px){
+#paper-front{margin-top:15px}
+#paper-front .front-books{gap:8px}
+#paper-front a{padding:11px 12px;gap:3px}
+#paper-front b{font-size:13px}
+#paper-front strong,#paper-front em{grid-column:1/-1}
+#paper-front em,#paper-front small{font-size:12px}
+#paper-front+.hero{padding-top:20px}
+.mast nav{gap:14px;flex-wrap:wrap;justify-content:flex-end}
+body[data-trade-home] .mast{gap:8px;min-height:67px;height:auto;padding:10px 0}
+body[data-trade-home] .mast nav{gap:5px 12px}
+body[data-trade-home] .mast nav a{font-size:12px}
+}
+@media(max-width:370px){#paper-front small,#paper-front .front-name span{font-size:11px}#paper-front a{padding:10px 8px}}
+</style>
 <script>
 const hash=location.hash, legacy=['view','stock','reminder'].some(k=>new URLSearchParams(location.search).has(k));
 if(legacy||['#dossier','#buyReminders','#reminderEvidence','#research-desk','#connect-desk'].includes(hash)||hash.startsWith('#connect='))location.replace('./research.html'+location.search+hash);
-else if(hash==='#sim-account')location.replace('./paper-room.html'+location.search+hash);
+else if(hash==='#sim-account'){const to=new URL('./paper-room.html',location.href);to.search=location.search;to.searchParams.set('v','121502');to.hash=hash;location.replace(to.href)}
 else if(hash==='#watch-five')location.replace('./trade-details.html'+hash);
 </script></head><body>
-<header class="mast"><a href="./" class="brand" aria-label="Allen 首页">Allen<span>.</span></a><nav aria-label="其他功能"><a href="./paper-room.html">模拟盘</a><a href="./research.html">研究台 ↗</a></nav></header>
+<header class="mast"><a href="./" class="brand" aria-label="Allen 首页">Allen<span>.</span></a><nav aria-label="其他功能"><a href="./paper-room.html?book=e2&amp;v=121502#sim-account">双模拟盘</a><a href="./research.html">研究台 ↗</a></nav></header>
 <main>
+<section id="paper-front" aria-labelledby="paper-front-name">
+<div class="front-name"><h2 id="paper-front-name">我的模拟盘</h2><span>各 5 万起步 · 分开记账</span></div>
+<div class="front-books">
+<a data-paper="a" href="./paper-room.html?book=s5&amp;v=121502#sim-account"><b>A　原精选</b><i>↗</i><strong>—</strong><em>查看账本</em><small>读取中</small></a>
+<a data-paper="b" href="./paper-room.html?book=e2&amp;v=121502#sim-account"><b>B　早盘精选</b><i>↗</i><strong>—</strong><em>查看账本</em><small>读取中</small></a>
+</div></section>
+<script type="module" src="./paper-head.js?v=121502"></script>
 <section class="hero"><div class="eyebrow"><span class="dot"></span>沪深京 A 股<span class="slash">/</span><span id="phase">读取行情</span></div>
 <h1>当日 <span>10%</span> 雷达</h1><p>寻找今天盘中可能首次涨到昨收 <strong>+10%</strong> 的股票。</p></section>
 <section aria-label="行情核验" class="scoreboard">
