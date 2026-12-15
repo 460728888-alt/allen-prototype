@@ -128,7 +128,7 @@ function install(){
     const before=s.session<DAY;
     const tag=before?'12/14 收盘':('12/15 '+(s.state==='closed'?'收盘':'估值'));
     const diff=before?s.pnlCents:int(n)?n-first:null;
-    card(0,n,tag+' '+sign(diff));
+    card(0,n,tag+(before?' ':' 今日 ')+sign(diff));
   }
   function paint(){
     if(!data){
@@ -211,6 +211,7 @@ function install(){
   }
   upd.addEventListener('click',()=>refresh(true));
   document.addEventListener('paper-account-view',e=>{aValue(e.detail);refresh()});
+  document.addEventListener('paper-second-tick',()=>{if(data?.state!=='closed')refresh()});
   document.getElementById('account-refresh')?.addEventListener('click',()=>refresh(true));
   window.addEventListener('pageshow',()=>refresh());
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});

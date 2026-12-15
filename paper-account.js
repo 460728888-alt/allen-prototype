@@ -291,7 +291,11 @@ function render(snapshot) {
 let loading = false, fiveSettledDay = '';
 let lastReceipt='';
 async function refresh(force = false) {
-  if (!force && five && fiveSettledDay===beijingDay(Date.now())) return;
+  if (!force && five && fiveSettledDay===beijingDay(Date.now())) {
+    // The two receipts are published separately. A may settle first.
+    document.dispatchEvent(new Event('paper-second-tick'));
+    return;
+  }
   if (loading) return;
   loading = true;
   const button = byId('account-refresh');

@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#f5f7f2"><title>Allen · 当日 10% 雷达</title>
+<meta name="theme-color" content="#f5f7f2"><title>Allen · 双模拟盘与行情</title>
 <link rel="stylesheet" href="./target10.css?v=1">
 <style>
 #paper-front{margin:20px 0 0;font-variant-numeric:tabular-nums}
@@ -18,8 +18,12 @@
 #paper-front a:last-child em,#paper-front a:last-child small{color:#d4e8d9}
 #paper-front i{font:normal 17px/1 system-ui;justify-self:end}
 #paper-front small{grid-column:1/-1}
+#paper-front .front-status{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;line-height:1.45;color:var(--muted)}
+#paper-front .front-status span{display:inline-block}
+#paper-front .front-status button{font:inherit;white-space:nowrap;color:var(--green);cursor:pointer;background:none;border:0;padding:10px 0 10px 6px;min-height:44px}
+#paper-front .front-status button:disabled{opacity:.6}
 #paper-front a:hover b{text-decoration:underline;text-underline-offset:4px}
-#paper-front+.hero{padding-top:26px}
+#paper-front~.hero{padding-top:18px;border-top:1px solid var(--line)}
 @media(max-width:685px){
 #paper-front{margin-top:15px}
 #paper-front .front-books{gap:8px}
@@ -27,7 +31,9 @@
 #paper-front b{font-size:13px}
 #paper-front strong,#paper-front em{grid-column:1/-1}
 #paper-front em,#paper-front small{font-size:12px}
-#paper-front+.hero{padding-top:20px}
+#paper-front~.hero{padding-top:16px}
+#paper-front .front-status{font-size:12px;padding:4px 0;gap:5px}
+#paper-front .front-status span{display:block}
 .mast nav{gap:14px;flex-wrap:wrap;justify-content:flex-end}
 body[data-trade-home] .mast{gap:8px;min-height:67px;height:auto;padding:10px 0}
 body[data-trade-home] .mast nav{gap:5px 12px}
@@ -48,8 +54,10 @@ else if(hash==='#watch-five')location.replace('./trade-details.html'+hash);
 <div class="front-books">
 <a data-paper="a" href="./paper-room.html?book=s5&amp;v=121502#sim-account"><b>A　原精选</b><i>↗</i><strong>—</strong><em>查看账本</em><small>读取中</small></a>
 <a data-paper="b" href="./paper-room.html?book=e2&amp;v=121502#sim-account"><b>B　早盘精选</b><i>↗</i><strong>—</strong><em>查看账本</em><small>读取中</small></a>
-</div></section>
-<script type="module" src="./paper-head.js?v=121502"></script>
+</div>
+<div class="front-status"><div id="book-note" role="status">正在核对两盘回单…</div><button type="button" id="refresh-books">刷新双盘 ↻</button></div>
+</section>
+<script type="module" src="./paper-head.js?v=121504"></script>
 <section class="hero"><div class="eyebrow"><span class="dot"></span>沪深京 A 股<span class="slash">/</span><span id="phase">读取行情</span></div>
 <h1>当日 <span>10%</span> 雷达</h1><p>寻找今天盘中可能首次涨到昨收 <strong>+10%</strong> 的股票。</p></section>
 <section aria-label="行情核验" class="scoreboard">
@@ -71,4 +79,4 @@ else if(hash==='#watch-five')location.replace('./trade-details.html'+hash);
 <p>以行情源当日提供的前收参考价为基准，最高价达到其 1.10 倍即触线。按价格直接比较，9.99% 不计入。</p>
 <p>每五分钟比较尚未触线的股票，发出预警时涨幅须在 0% 至 8% 之间，并核对两路行情。每个时点最多新增一只，每天最多十只，同股每天只计一次。</p>
 <p id="history"></p><p id="forward-metrics"></p></div></details>
-</main><script type="module" src="./target10.js?v=1"></script></body></html>
+</main><script type="module" src="./target10.js?v=121504"></script></body></html>

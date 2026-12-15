@@ -102,6 +102,7 @@ el('connect-radar').onsubmit=e=>{
 refresh();
 fetch('./data/calendar.json',{cache:'no-cache'}).then(r=>r.json()).then(v=>calendar=new Set(v.sessions)).catch(()=>{});
 setInterval(()=>{
+  if(!document.hidden)document.dispatchEvent(new Event('paper-home-tick'));
   if(document.hidden||!calendar?.has(dayBJ(Date.now()))||feed?.scope==='public')return;
   const hm=hourBJ(Date.now());
   if((hm>='09:35'&&hm<='11:31')||(hm>='13:05'&&hm<='15:00')||(hm>='15:35'&&hm<='15:39'))refresh();
