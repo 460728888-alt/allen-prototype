@@ -1,0 +1,53 @@
+/* Two cash ledgers, one compact phone-friendly selector. */
+#pair-head,.pair-detail{font-variant-numeric:tabular-nums}
+#pair-head{margin-bottom:20px}
+.pair-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pair-title h2{font-size:18px;margin:0;letter-spacing:.02em}
+.pair-title span,.pair-reload,.pair-status,.pair-time,.pair-notes,.pair-detail details p{font-size:13px;color:var(--muted);line-height:1.65}
+.pair-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.pair-tabs button{border:1px solid #ccd7cc;padding:17px 19px 15px;text-align:left;border-radius:12px;min-width:0;line-height:1.4;transition:background .14s,color .14s}
+.pair-tabs button:hover{text-decoration:none;border-color:#557357}
+.pair-tabs button[aria-pressed=true]{background:#193e32;color:#fff;border-color:#193e32}
+.pair-id{display:flex;gap:9px;align-items:center;font-size:14px;font-weight:600}
+.pair-id i{font:600 14px/22px Georgia,serif;text-align:center;border:1px solid #9cae9b;border-radius:6px;height:24px;width:24px}
+.pair-tabs [aria-pressed=true] i{background:#e4f3bc;border-color:#e4f3bc;color:#15342b}
+.pair-tabs b{display:block;font:600 clamp(23px,5.5vw,35px)/1.22 Georgia,serif;letter-spacing:-.02em;margin-top:10px}
+.pair-change{display:block;color:var(--muted);margin-top:4px;font-size:13px}
+.pair-tabs [aria-pressed=true] .pair-change{color:#dfecda}
+#sim-account[data-pair="b"]>:not(#pair-head):not(.pair-detail),body.pair-b #paper-review,body.pair-b #decision,body.pair-b #review-signals{display:none!important}
+#pair-detail{border-top:1px solid var(--rule);padding:20px 0 6px}
+.pair-reload{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.pair-status{margin:8px 0 10px}
+.pair-funds{display:grid;grid-template-columns:1.1fr 1.1fr .8fr;gap:10px;margin:13px 0 18px}
+.pair-funds dt{font-size:13px;color:var(--muted)}
+.pair-funds dd{font-weight:650;font-size:clamp(16px,3vw,23px);margin:4px 0 0}
+.pair-funds>div:last-child{text-align:right}
+.pair-summary{font-size:15px;margin:12px 0;line-height:1.65}
+.pair-steps{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;align-items:center;padding:16px 18px;background:#eff3e8;border-radius:8px;font-size:14px}
+.pair-steps b{font-weight:570}
+.pair-steps span{color:var(--muted)}
+.pair-notes{border-top:1px solid var(--rule);margin-top:15px;padding-top:6px}
+.pair-detail .pair-notes p,.pair-detail details p{margin:8px 0}
+.pair-detail summary{cursor:pointer;font-size:14px;color:var(--ink);padding:12px 0 6px}
+.pair-detail td{padding-top:12px;padding-bottom:12px}
+.pair-detail a{display:inline-block;font-size:14px;margin:12px 0;text-decoration:underline;text-underline-offset:3px}
+.pair-detail small{padding-top:3px}
+.pair-detail .pair-time{margin:14px 0}
+@media(max-width:490px){
+  .pair-tabs{gap:8px}
+  .pair-tabs button{padding:13px 11px}
+  .pair-change{font-size:12px}
+  .pair-steps{font-size:13px;padding:14px 10px}
+  .pair-id{font-size:13px;gap:7px}
+  .pair-funds{gap:6px}
+  .account .pair-detail td{font-size:13px}
+  .account .pair-detail th,.account .pair-detail td small{font-size:11px}
+  .pair-detail td:first-child{max-width:5.3em}
+}
+@media(max-width:355px){
+  .pair-tabs button{padding:12px 8px}
+  .pair-change{font-size:11px}
+  .pair-steps{font-size:12px;padding:12px 5px}
+  .account .pair-detail td{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){.pair-tabs button{transition:none}}
