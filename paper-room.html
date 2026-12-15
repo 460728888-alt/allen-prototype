@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+  <link rel="stylesheet" href="./paper-pair.css?v=1">
   <title>Allen · 交易首页</title><link rel="stylesheet" href="./paper-recap.css?v=1"><link rel="stylesheet" href="./simple-home.css?v=3">
   <script>
     const legacy = ['view','stock','reminder'].some(k => new URLSearchParams(location.search).has(k)) ||
@@ -25,7 +26,7 @@
       <div id="picks" hidden><div id="stock-list"></div></div>
     </section>
     <details id="review-signals" hidden><summary>查看入场条件与核验状态</summary></details>
-    <section id="sim-account" class="account" data-source="public-demo" aria-labelledby="account-title">
+    <section id="sim-account" class="account" data-source="public-demo" aria-label="独立模拟账户">
       <div class="account-head"><h2 id="account-title">AI 模拟盘</h2><span id="account-state" role="status">正在读取账本…</span></div>
       <div class="account-values">
         <div><span>总资产（元）</span><strong id="account-equity">—</strong></div>
@@ -41,6 +42,7 @@
     </section>
   </main>
   <script type="module" src="./public-plan.js?v=3"></script>
-  <script type="module" src="./paper-account.js?v=12"></script>
+  <script type="module" src="./paper-pair.js?v=1"></script>
+  <script type="module" src="./paper-account.js?v=13"></script>
   
 </body></html>
