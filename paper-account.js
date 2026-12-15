@@ -12,7 +12,7 @@ if (inRoom) {
   overview.style.cssText='color:var(--muted);font-size:13px;line-height:1.7;margin:9px 0';
   section.querySelector('.account-head').after(overview);section.append(nav);
   if (five) {
-    document.title='Allen · 精选五只模拟盘';
+    document.title=section.dataset.pair==='b'?'Allen · 早盘精选模拟盘':'Allen · 原精选模拟盘';
     // Keep the independent entry alerts visible, away from the S5 book and its valuation.
     const decision=byId('decision'), signals=byId('review-signals');
     section.after(decision,signals);
@@ -237,11 +237,12 @@ function showFills(s) {
   foot.style.cssText='margin:10px 0 15px;color:var(--muted);font-size:13px;line-height:1.65';
 }
 function render(snapshot) {
+  if (five) document.dispatchEvent(new CustomEvent('paper-account-view',{detail:snapshot}));
   renderReview(snapshot);
   renderWorksheet(snapshot);
   showFills(snapshot);
   if (inRoom) {
-    byId('account-title').textContent=five?'精选五只 · 模拟盘':'旧模拟盘 · 对照';
+    byId('account-title').textContent=five?'A 盘 · 原精选':'旧模拟盘 · 对照';
     const facts=snapshot?.reviewFacts;
     if (!five) overview.textContent='旧策略继续单独记账，资金和盈亏不并入精选五只。';
     else if(facts?.strategy==='S5-P2'){
