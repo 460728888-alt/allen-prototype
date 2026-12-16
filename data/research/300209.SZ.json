@@ -2,15 +2,44 @@
   "schema": 1,
   "symbol": "300209.SZ",
   "company": {
-    "state": "stale",
-    "fetchedAt": "2026-12-04T15:55:58.439Z",
-    "observedAt": "2026-12-04T15:55:58.439Z",
-    "requestState": "not_requested",
-    "message": "旧公司资料超过缓存期限，本次预算未覆盖，暂停使用。"
+    "state": "failed",
+    "previousFetchedAt": "2026-12-04T15:55:58.439Z",
+    "message": "请求超时"
   },
   "financial": {
-    "state": "unavailable",
-    "reports": [],
+    "state": "partial",
+    "reports": [
+      {
+        "reportDate": "2026-09-30",
+        "noticeDate": "2026-10-23",
+        "updateDate": "2026-10-23",
+        "observedAt": "2026-12-16T02:56:38.076Z",
+        "periodBasis": "year_to_date",
+        "currency": null,
+        "amountUnit": "source_yuan",
+        "unitNote": "来源页面金额单位为元，币种未注明；不默认CNY，不作汇率换算。",
+        "percentageUnit": "percent",
+        "reportName": "2026年 三季报",
+        "industry": null,
+        "metrics": {
+          "revenue": 1175069390.58,
+          "netProfit": 269136125.22,
+          "revenueGrowth": 1896.6579384235,
+          "profitGrowth": 472.13,
+          "roe": 25.56,
+          "grossMargin": 45.0423646751,
+          "eps": 0.2898,
+          "bps": 1.332911390537,
+          "operatingCashPerShare": 0.256484039745
+        },
+        "source": {
+          "provider": "东方财富公开业绩报表 RPT_LICO_FN_CPD",
+          "fetchedAt": "2026-12-16T02:56:38.076Z",
+          "url": "https://data.eastmoney.com/bbsj/202609/yjbb.html"
+        },
+        "historicalAvailability": "provider_current_revision_not_point_in_time"
+      }
+    ],
     "scope": {
       "periods": [
         "2026-09-30",
@@ -19,18 +48,47 @@
       "complete": false,
       "pageCapPerPeriod": 16
     },
-    "message": "未取得可核验的已披露报告，不代表公司没有财报。"
+    "message": "仅展示已取得且日期可核验的累计报告；当前修订版不能冒充历史当时数据。"
   },
   "announcements": {
     "state": "partial",
-    "items": [],
+    "items": [
+      {
+        "id": "AN202612151832745358",
+        "symbol": "300209.SZ",
+        "title": "行云科技:关于公司及子公司申请综合授信额度暨有关担保的进展公告",
+        "noticeDate": "2026-12-16",
+        "displayTime": "2026-12-15 19:05:20:749",
+        "displayTimeNote": "来源展示时间的时区与首次发布时刻未核验，不用于证明盘中已知。",
+        "category": "借贷 / 其他担保公告",
+        "url": "https://data.eastmoney.com/notices/detail/300209/AN202612151832745358.html",
+        "observedAt": "2026-12-16T02:56:04.267Z",
+        "bodyRead": false,
+        "readState": "index_only",
+        "source": "东方财富公开公告索引"
+      },
+      {
+        "id": "AN202612151832745354",
+        "symbol": "300209.SZ",
+        "title": "行云科技:关于收到董事长、总经理提议第二期回购公司股份的提示性公告",
+        "noticeDate": "2026-12-16",
+        "displayTime": "2026-12-15 19:05:20:534",
+        "displayTimeNote": "来源展示时间的时区与首次发布时刻未核验，不用于证明盘中已知。",
+        "category": "回购预案",
+        "url": "https://data.eastmoney.com/notices/detail/300209/AN202612151832745354.html",
+        "observedAt": "2026-12-16T02:56:04.267Z",
+        "bodyRead": false,
+        "readState": "index_only",
+        "source": "东方财富公开公告索引"
+      }
+    ],
     "scope": {
-      "from": "2026-12-09",
-      "through": "2026-12-15",
-      "beginDate": "2026-12-09",
-      "endDate": "2026-12-15",
+      "from": "2026-12-10",
+      "through": "2026-12-16",
+      "beginDate": "2026-12-10",
+      "endDate": "2026-12-16",
       "complete": false,
-      "totalHits": 10422,
+      "totalHits": 10418,
       "totalPages": 105,
       "returnedPages": 20,
       "pageCap": 20,
@@ -38,11 +96,11 @@
       "noticeTimePrecision": "day",
       "displayTimeTimezoneVerified": false
     },
-    "message": "本窗口未取得匹配公告索引；不等于没有公告或风险。"
+    "message": "公告索引未读正文，事件不是价格确认。"
   },
-  "bundleId": "300209.SZ:2026-12-15T03:34:28.890Z",
-  "fetchedAt": "2026-12-15T03:34:28.890Z",
-  "asOf": "2026-12-15T03:34:28.890Z",
-  "requestedAt": "2026-12-15T03:33:06.240Z",
-  "codeSourceCommit": "8365e7aae392ab65ccbb1cf50bb81b0d1c31ef7c"
+  "bundleId": "300209.SZ:2026-12-16T02:57:23.013Z",
+  "fetchedAt": "2026-12-16T02:57:23.013Z",
+  "asOf": "2026-12-16T02:57:23.013Z",
+  "requestedAt": "2026-12-16T02:55:59.129Z",
+  "codeSourceCommit": "2678fc765a6f1a4faa622f9e5fdb7b705321c46d"
 }
