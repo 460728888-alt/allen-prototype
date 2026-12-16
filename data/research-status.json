@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "state": "partial",
-  "generatedAt": "2026-12-16T17:57:31.345Z",
-  "attemptedAt": "2026-12-16T17:56:13.195Z",
-  "fetchedAt": "2026-12-16T17:57:31.345Z",
-  "asOf": "2026-12-16T17:57:31.345Z",
+  "generatedAt": "2026-12-16T18:11:52.527Z",
+  "attemptedAt": "2026-12-16T18:11:02.522Z",
+  "fetchedAt": "2026-12-16T18:11:52.527Z",
+  "asOf": "2026-12-16T18:11:52.527Z",
   "priceDataThrough": "2026-12-15",
-  "codeSourceCommit": "5fdbacef607a3f49189d2fd13e3ea5ff753eb6f7",
+  "codeSourceCommit": "80a6aea821144ab73f3a7cdd68be07270788c217",
   "coverage": {
     "poolSize": 1200,
     "officialFilings": {
@@ -154,13 +154,13 @@
       "checkedBody": false
     },
     "company": {
-      "requested": 768,
-      "returned": 768,
+      "requested": 2,
+      "returned": 2,
       "requestFailures": 2,
       "skipped": 0,
       "notRequested": 0,
-      "ok": 766,
-      "cached": 432,
+      "ok": 0,
+      "cached": 1198,
       "failed": 2,
       "stale": 0,
       "insufficient": 0,
@@ -171,7 +171,7 @@
       "withReports": 1200,
       "withoutReports": 0,
       "requestedPages": 28,
-      "returnedPages": 28,
+      "returnedPages": 27,
       "pageCapPerPeriod": 16,
       "periods": [
         {
@@ -185,7 +185,7 @@
         {
           "period": "2026-06-30",
           "requestedPages": 16,
-          "returnedPages": 16,
+          "returnedPages": 15,
           "totalPages": 23,
           "truncated": true,
           "complete": false
@@ -219,16 +219,22 @@
   },
   "failures": [
     {
+      "symbol": "301689.SZ",
+      "source": "company",
+      "code": "request_error",
+      "message": "公司资料返回证券身份不一致"
+    },
+    {
       "symbol": "301513.SZ",
       "source": "company",
       "code": "request_error",
       "message": "公司资料返回证券身份不一致"
     },
     {
-      "symbol": "301689.SZ",
-      "source": "company",
-      "code": "request_error",
-      "message": "公司资料返回证券身份不一致"
+      "source": "financial",
+      "period": "2026-06-30",
+      "code": "timeout",
+      "message": "请求超时"
     }
   ],
   "message": "部分研究来源未完整覆盖，未取得的内容保持未知。",
