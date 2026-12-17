@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "state": "partial",
-  "generatedAt": "2026-12-16T18:57:10.817Z",
-  "attemptedAt": "2026-12-16T18:56:29.003Z",
-  "fetchedAt": "2026-12-16T18:57:10.817Z",
-  "asOf": "2026-12-16T18:57:10.817Z",
-  "priceDataThrough": "2026-12-15",
-  "codeSourceCommit": "275ee40d35cdea123f96c13e06200b66c5b3feca",
+  "generatedAt": "2026-12-17T14:19:37.877Z",
+  "attemptedAt": "2026-12-17T14:18:29.861Z",
+  "fetchedAt": "2026-12-17T14:19:37.877Z",
+  "asOf": "2026-12-17T14:19:37.877Z",
+  "priceDataThrough": "2026-12-17",
+  "codeSourceCommit": "86aa1fb38e47d1e60ca01f5166ce54afd507ac06",
   "coverage": {
     "poolSize": 1200,
     "officialFilings": {
@@ -154,13 +154,13 @@
       "checkedBody": false
     },
     "company": {
-      "requested": 2,
-      "returned": 0,
+      "requested": 229,
+      "returned": 229,
       "requestFailures": 2,
       "skipped": 0,
       "notRequested": 0,
-      "ok": 0,
-      "cached": 1198,
+      "ok": 227,
+      "cached": 971,
       "failed": 2,
       "stale": 0,
       "insufficient": 0,
@@ -170,8 +170,8 @@
     "financial": {
       "withReports": 1200,
       "withoutReports": 0,
-      "requestedPages": 28,
-      "returnedPages": 28,
+      "requestedPages": 27,
+      "returnedPages": 26,
       "pageCapPerPeriod": 16,
       "periods": [
         {
@@ -184,8 +184,8 @@
         },
         {
           "period": "2026-06-30",
-          "requestedPages": 16,
-          "returnedPages": 16,
+          "requestedPages": 15,
+          "returnedPages": 14,
           "totalPages": 23,
           "truncated": true,
           "complete": false
@@ -196,14 +196,14 @@
       "complete": false
     },
     "announcements": {
-      "withItems": 210,
-      "withoutItems": 990,
+      "withItems": 219,
+      "withoutItems": 981,
       "beginDate": "2026-12-11",
       "endDate": "2026-12-17",
       "requestedPages": 20,
       "returnedPages": 20,
-      "totalHits": 9968,
-      "totalPages": 100,
+      "totalHits": 10304,
+      "totalPages": 104,
       "pageCap": 20,
       "truncated": true,
       "rejectedItems": 0,
@@ -221,12 +221,18 @@
     {
       "symbol": "301513.SZ",
       "source": "company",
-      "code": "timeout",
-      "message": "请求超时"
+      "code": "request_error",
+      "message": "公司资料返回证券身份不一致"
     },
     {
       "symbol": "301689.SZ",
       "source": "company",
+      "code": "request_error",
+      "message": "公司资料返回证券身份不一致"
+    },
+    {
+      "source": "financial",
+      "period": "2026-06-30",
       "code": "timeout",
       "message": "请求超时"
     }
@@ -236,6 +242,6 @@
   "storedCounts": {
     "companies": 1198,
     "financial": 1200,
-    "announcementItems": 451
+    "announcementItems": 455
   }
 }
