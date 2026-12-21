@@ -1,5 +1,5 @@
 // The homepage reads booked simulation totals only. Quotes never create positions.
-import {readSecond,displayQuote} from './paper-pair.js?v=2';
+import {readSecond,displayQuote} from './paper-pair.js?v=121541';
 import {minuteEndpoints} from './intraday-source.js?v=2';
 import {replayPaper} from './paper-quotes.js?v=5';
 const money=v=>Number.isSafeInteger(v)?(v/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
@@ -35,7 +35,7 @@ export function markedView(v,quotes,now=Date.now()){
   }
   const dayChange=equity-(v.raw.continuation?4933000:5000000);
   const stamp=new Date(asOf+28800000).toISOString().slice(11,19);
-  return {...v,money:money(equity),time:stamp+' 盘中估值',pnl:'今日 '+(dayChange>0?'+':'')+money(dayChange)};
+  return {...v,money:money(equity),time:stamp+' 盘中估值',pnl:SESSION.slice(5).replace('-','/')+' '+(dayChange>0?'+':'')+money(dayChange)};
 }
 export function insideSession(ms,cache){
   const [date,t]=beijing(ms).split('T');
@@ -75,7 +75,7 @@ export function headline(raw,which,old=null){
   const trades=raw.continuation?.fills||[];
   return {raw,at:v.asOf,session:v.session,state:v.state,buys:which==='b'?v.fills.length:trades.filter(f=>f.side==='buy').length,
     sells:trades.filter(f=>f.side==='sell').length,money:money(v.equityCents),time,held:count+' 只持仓',
-    pnl:pnl===null?'估值待核':(v.session===SESSION?'今日 ':'累计 ')+(pnl>0?'+':'')+money(pnl)};
+    pnl:pnl===null?'估值待核':(v.session===SESSION?d+' ':'累计 ')+(pnl>0?'+':'')+money(pnl)};
 }
 function boot(){
   const el=document.getElementById('paper-front');if(!el)return;
