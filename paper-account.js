@@ -36,7 +36,7 @@ function secondDayRecap(s,now) {
   const parts=sold.reduce((n,v)=>n+v.realizedCents,0);
   if(parts!==f.realized)return null;
   return {date:s.session,title:s.session===beijingDay(now)?'我的收盘复盘':s.session.slice(5)+' 的收盘复盘',items:[
-    ['我的执行','今天记下 '+sold.length+' 笔模拟卖出、'+f.entries+' 笔模拟买入，剩余 '+s.positions.length+' 只持仓。'],
+    ['我的执行','当日记下 '+sold.length+' 笔模拟卖出、'+f.entries+' 笔模拟买入，剩余 '+s.positions.length+' 只持仓。'],
     ['钱从哪里来','卖出已实现 '+amount(f.realized,true)+' 元。'+(known?'剩余持仓浮动 '+amount(open,true)+' 元。与上次收盘相比，总资产变化 '+amount(gross-f.prior,true)+' 元。':'收盘估值待核，未卖出部分不计为已实现。')],
     ['我的复盘',(sold.length?'卖出只按当时可核实的买盘计入。':'没有可核实的卖出，未按收盘价强制平仓。')+
         (f.entries?'新仓只从实际模拟买入后计盈亏。':'没有新买入回单，没成交的股票不计盈亏。')+
