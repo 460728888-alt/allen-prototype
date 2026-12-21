@@ -53,10 +53,11 @@ if(legacy||['#dossier','#buyReminders','#reminderEvidence','#research-desk','#co
 else if(hash==='#sim-account'){const to=new URL('./paper-room.html',location.href);to.search=location.search;to.searchParams.set('v','121502');to.hash=hash;location.replace(to.href)}
 else if(hash==='#watch-five')location.replace('./trade-details.html'+hash);
 </script></head><body>
-<header class="mast"><a href="./" class="brand" aria-label="Allen 首页">Allen<span>.</span></a><nav aria-label="其他功能"><a href="./paper-room.html?book=e2&amp;v=121502#sim-account">双模拟盘</a><a href="./research.html">研究台 ↗</a></nav></header>
+<header class="mast"><a href="./" class="brand" aria-label="Allen 首页">Allen<span>.</span></a><nav aria-label="其他功能"><a href="./paper-room.html?book=e2&amp;v=121502#sim-account">模拟盘归档</a><a href="./research.html">研究台 ↗</a></nav></header>
 <main>
 <section id="paper-front" aria-labelledby="paper-front-name">
-<div class="front-name"><h2 id="paper-front-name">我的模拟盘</h2><span>各 5 万起步 · 分开记账</span></div>
+<div class="front-name"><h2 id="paper-front-name">模拟盘 · 历史归档</h2><span>A、B 最终结算 2026-12-15</span></div>
+<p style="margin:2px 0 12px;color:#56655f;font-size:13px">两盘已停止运行，刷新仅查看历史回单。下方行情单独更新。</p>
 <div class="front-books">
 <a data-paper="a" href="./paper-room.html?book=s5&amp;v=121502#sim-account"><b>A　原精选</b><i>↗</i><strong>—</strong><em>查看账本</em><small>读取中</small></a>
 <a data-paper="b" href="./paper-room.html?book=e2&amp;v=121502#sim-account"><b>B　早盘精选</b><i>↗</i><strong>—</strong><em>查看账本</em><small>读取中</small></a>
@@ -65,7 +66,7 @@ else if(hash==='#watch-five')location.replace('./trade-details.html'+hash);
 </section>
 <script type="module" src="./paper-head.js?v=121506"></script>
 <section class="hero"><div class="eyebrow"><span class="dot"></span>沪深京 A 股<span class="slash">/</span><span id="phase">读取行情</span></div>
-<h1>当日 <span>10%</span> 雷达</h1><p>寻找今天盘中可能首次涨到昨收 <strong>+10%</strong> 的股票。</p></section>
+<h1>收盘 <span>10%</span> 雷达</h1><p>公开名单按所示交易日更新，盘中最高价达到昨收 <strong>+10%</strong> 即触线。</p></section>
 <section aria-label="行情核验" class="scoreboard">
 <div><span>盘中触线</span><b id="n-market">—</b></div><div><span id="close-label">收盘仍达标</span><b id="n-close">—</b></div><div><span>提前预警</span><b id="n-alert">—</b></div><div><span>已确认命中</span><b id="n-hit">—</b></div>
 </section>
