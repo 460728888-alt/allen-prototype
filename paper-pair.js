@@ -128,7 +128,7 @@ function install(){
     const before=s.session<DAY;
     const tag=before?'12/14 收盘':('12/15 '+(s.state==='closed'?'收盘':'估值'));
     const diff=before?s.pnlCents:int(n)?n-first:null;
-    card(0,n,tag+(before?' ':' 今日 ')+sign(diff));
+    card(0,n,tag+(before?' ':' 当日 ')+sign(diff));
   }
   function paint(){
     if(!data){
@@ -153,7 +153,7 @@ function install(){
     if(rows.length){
       if(done){
         const up=rows.filter(x=>x.pnl>0).length;
-        node(view,'p','今天模拟买入 '+rows.length+' 只，收盘有 '+up+' 只浮盈，扣买费后合计 '+sign(pnl)+' 元。仓位结转，尚未卖出。','pair-summary');
+        node(view,'p','结算日模拟买入 '+rows.length+' 只，收盘有 '+up+' 只浮盈，扣买费后合计 '+sign(pnl)+' 元。仓位结转，尚未卖出。','pair-summary');
       }
       const table=node(view,'table');table.setAttribute('aria-label','B 盘逐笔模拟买入和估值');
       const h=table.createTHead().insertRow();
