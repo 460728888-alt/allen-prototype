@@ -2,19 +2,19 @@
   "symbol": "600183.SS",
   "code": "600183",
   "name": "生益科技",
-  "price": 59.900001525878906,
-  "changePct": -8.199231377963368,
+  "price": 56.189998626708984,
+  "changePct": -6.193660775729814,
   "currency": "CNY",
   "exchange": "SHH",
   "industry": null,
-  "dataThrough": "2026-12-22",
+  "dataThrough": "2026-12-23",
   "data": {
     "version": "daily-contract-1",
     "state": "ok",
     "reasons": [],
-    "dataThrough": "2026-12-22",
-    "fetchedAt": "2026-12-22T14:57:56.660Z",
-    "expectedThrough": "2026-12-22",
+    "dataThrough": "2026-12-23",
+    "fetchedAt": "2026-12-23T14:51:29.518Z",
+    "expectedThrough": "2026-12-23",
     "corporateActions": [
       {
         "type": "dividends",
@@ -34,7 +34,7 @@
     "priceBasis": "judgment_day_raw",
     "anchorFactor": 1,
     "volumeBasis": "source_volume",
-    "judgmentAsOf": "2026-12-22T14:57:48.247Z",
+    "judgmentAsOf": "2026-12-23T14:51:23.205Z",
     "complete": true
   },
   "levels": {
@@ -44,7 +44,7 @@
     "planType": "breakout",
     "priceBasis": "judgment_day_raw",
     "tick": 0.01,
-    "dataThrough": "2026-12-22",
+    "dataThrough": "2026-12-23",
     "entry": 80.51,
     "stop": 58.17,
     "target1": 102.17,
@@ -59,10 +59,10 @@
     "rounding": "入场向上；止损及目标向下；仅展示时四舍五入比值"
   },
   "structure": {
-    "stage": "回调观察",
-    "tone": "orange",
-    "action": "等待止跌",
-    "summary": "价格处于结构下部或短期均价仍弱，尚未形成向上确认。",
+    "stage": "结构失效",
+    "tone": "red",
+    "action": "暂停考虑",
+    "summary": "收盘触及近20日结构失效价，原蓄势假设暂时失效。",
     "levels": {
       "version": "range20-1",
       "state": "ok",
@@ -70,7 +70,7 @@
       "planType": "breakout",
       "priceBasis": "judgment_day_raw",
       "tick": 0.01,
-      "dataThrough": "2026-12-22",
+      "dataThrough": "2026-12-23",
       "entry": 80.51,
       "stop": 58.17,
       "target1": 102.17,
@@ -93,7 +93,7 @@
       "t2Enabled": false,
       "reason": "风险收益筛选配置不兼容：T1与1.5门槛冲突；正式策略待定，合格候选未判定"
     },
-    "currentPrice": 59.9,
+    "currentPrice": 56.19,
     "windowDays": 20,
     "range": {
       "lower": 58.35,
@@ -108,22 +108,22 @@
       "target2": 124.08
     },
     "volume": {
-      "current": 67290341,
-      "average20": 78863311,
-      "ratio": 0.85,
-      "recentRatio": 0.73,
-      "label": "持续缩量"
+      "current": 65964932,
+      "average20": 76087703,
+      "ratio": 0.87,
+      "recentRatio": 0.8,
+      "label": "量能平稳"
     },
     "evidence": {
       "compression": false,
-      "lowsRising": true,
+      "lowsRising": false,
       "highsTightening": true,
       "nearUpper": false,
-      "nearLower": false,
+      "nearLower": true,
       "aboveMa20": false,
-      "ma5": 64.37,
-      "ma20": 66.92,
-      "position": "区间下半部"
+      "ma5": 62.69,
+      "ma20": 66.81,
+      "position": "下方"
     },
     "riskReward": 0.9695613249776183,
     "riskReward2": 1.9503133393017005,
@@ -139,7 +139,7 @@
       "planType": "breakout",
       "priceBasis": "judgment_day_raw",
       "tick": 0.01,
-      "dataThrough": "2026-12-22",
+      "dataThrough": "2026-12-23",
       "entry": 80.51,
       "stop": 58.17,
       "target1": 102.17,
@@ -162,13 +162,13 @@
       "t2Enabled": false,
       "reason": "风险收益筛选配置不兼容：T1与1.5门槛冲突；正式策略待定，合格候选未判定"
     },
-    "priorHigh": 149.94,
-    "pullbackPct": -61.1,
+    "priorHigh": 146,
+    "pullbackPct": -61.9,
     "usefulPullback": false,
-    "volumeDryRatio": 0.68,
+    "volumeDryRatio": 0.74,
     "volumeDriedUp": true,
     "priceTight": false,
-    "lowsStoppedFalling": true,
+    "lowsStoppedFalling": false,
     "riskReward": 0.9695613249776183,
     "riskReward2": 1.9503133393017005
   },
@@ -181,19 +181,12 @@
     "t2Enabled": false,
     "reason": "风险收益筛选配置不兼容：T1与1.5门槛冲突；正式策略待定，合格候选未判定"
   },
-  "stage": "回调观察",
+  "stage": "结构失效",
   "observation": false,
   "qualified": null,
   "probability": null,
   "detailPath": "data/stocks/600183.SS.json",
   "miniHistory": [
-    {
-      "date": "2026-11-25",
-      "close": 58.43000030517578,
-      "volume": 76687879,
-      "complete": true,
-      "missingSession": false
-    },
     {
       "date": "2026-11-26",
       "close": 61.849998474121094,
@@ -326,11 +319,18 @@
       "volume": 67290341,
       "complete": true,
       "missingSession": false
+    },
+    {
+      "date": "2026-12-23",
+      "close": 56.189998626708984,
+      "volume": 65964932,
+      "complete": true,
+      "missingSession": false
     }
   ],
   "source": {
     "provider": "Yahoo Finance / query1.finance.yahoo.com",
-    "fetchedAt": "2026-12-22T14:57:56.660Z",
+    "fetchedAt": "2026-12-23T14:51:29.518Z",
     "quoteBasis": "provider_daily_quote_anchored_at_judgment_day",
     "historicalQuoteScaleVerified": false,
     "note": "提供方可能修订历史报价；严格历史报价尺度未独立核验",
@@ -338,9 +338,9 @@
       {
         "host": "query1.finance.yahoo.com",
         "requested": true,
-        "checkedAt": "2026-12-22T14:57:56.663Z",
+        "checkedAt": "2026-12-23T14:51:29.520Z",
         "state": "ok",
-        "dataThrough": "2026-12-22",
+        "dataThrough": "2026-12-23",
         "reasons": []
       }
     ],
@@ -350,18 +350,6 @@
     "retrySkipped": null
   },
   "history": [
-    {
-      "time": 1764207000,
-      "date": "2025-11-27",
-      "complete": true,
-      "open": 57.18046518866102,
-      "high": 61.15823668004613,
-      "low": 56.98157585539206,
-      "close": 57.52851867675781,
-      "volume": 50311172,
-      "adjustmentFactor": 0.9944428728462785,
-      "scaleFactor": 0.9944428728462785
-    },
     {
       "time": 1764293400,
       "date": "2025-11-28",
@@ -3469,6 +3457,18 @@
       "volume": 67290341,
       "adjustmentFactor": 1,
       "scaleFactor": 1
+    },
+    {
+      "time": 1797989400,
+      "date": "2026-12-23",
+      "complete": true,
+      "open": 59.77000045776367,
+      "high": 60.380001068115234,
+      "low": 55.599998474121094,
+      "close": 56.189998626708984,
+      "volume": 65964932,
+      "adjustmentFactor": 1,
+      "scaleFactor": 1
     }
   ],
   "company": {
@@ -3485,5 +3485,5 @@
     "items": [],
     "message": "尚未自动采集公告正文；事件不等于价格确认"
   },
-  "generatedAt": "2026-12-22T14:58:18.026Z"
+  "generatedAt": "2026-12-23T14:51:44.457Z"
 }
