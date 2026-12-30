@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "state": "partial",
-  "generatedAt": "2026-12-29T15:45:59.129Z",
-  "attemptedAt": "2026-12-29T15:45:21.047Z",
-  "fetchedAt": "2026-12-29T15:45:59.129Z",
-  "asOf": "2026-12-29T15:45:59.129Z",
-  "priceDataThrough": "2026-12-29",
-  "codeSourceCommit": "1d6c92422a542b92a4f2a5f30ad6d49bf2e64e40",
+  "generatedAt": "2026-12-30T15:04:13.948Z",
+  "attemptedAt": "2026-12-30T15:03:36.763Z",
+  "fetchedAt": "2026-12-30T15:04:13.948Z",
+  "asOf": "2026-12-30T15:04:13.948Z",
+  "priceDataThrough": "2026-12-30",
+  "codeSourceCommit": "f10baf42fdd196a9319164b9d170b4fc0290fb5f",
   "coverage": {
     "poolSize": 1200,
     "officialFilings": {
       "provider": "巨潮资讯",
       "selectedSymbols": 16,
       "withMatched": 16,
-      "requestedReports": 24,
+      "requestedReports": 22,
       "states": {
-        "matched": 24
+        "matched": 22
       },
       "errors": [],
       "matchedReports": [
@@ -110,11 +110,6 @@
           "id": "1225643700"
         },
         {
-          "symbol": "601166.SS",
-          "reportDate": "2026-06-30",
-          "id": "1225518025"
-        },
-        {
           "symbol": "601318.SS",
           "reportDate": "2026-09-30",
           "id": "1225637017"
@@ -133,24 +128,19 @@
           "symbol": "688981.SS",
           "reportDate": "2026-09-30",
           "id": "1225669092"
-        },
-        {
-          "symbol": "688981.SS",
-          "reportDate": "2026-06-30",
-          "id": "1225520297"
         }
       ],
       "reportLimitPerSymbol": 2,
       "checkedBody": false
     },
     "company": {
-      "requested": 269,
-      "returned": 269,
+      "requested": 253,
+      "returned": 253,
       "requestFailures": 3,
       "skipped": 0,
       "notRequested": 0,
-      "ok": 266,
-      "cached": 931,
+      "ok": 250,
+      "cached": 947,
       "failed": 3,
       "stale": 0,
       "insufficient": 0,
@@ -158,10 +148,10 @@
       "priority": "original_public_sample_then_symbol_not_recommendation"
     },
     "financial": {
-      "withReports": 1200,
-      "withoutReports": 0,
-      "requestedPages": 18,
-      "returnedPages": 17,
+      "withReports": 1199,
+      "withoutReports": 1,
+      "requestedPages": 16,
+      "returnedPages": 15,
       "pageCapPerPeriod": 16,
       "periods": [
         {
@@ -170,30 +160,30 @@
           "returnedPages": 12,
           "totalPages": 12,
           "truncated": false,
-          "complete": true
+          "complete": false
         },
         {
           "period": "2026-06-30",
-          "requestedPages": 6,
-          "returnedPages": 5,
+          "requestedPages": 4,
+          "returnedPages": 3,
           "totalPages": 23,
           "truncated": true,
           "complete": false
         }
       ],
-      "rejectedRows": 0,
+      "rejectedRows": 1,
       "conflicts": 0,
       "complete": false
     },
     "announcements": {
-      "withItems": 196,
-      "withoutItems": 1004,
-      "beginDate": "2026-12-23",
-      "endDate": "2026-12-29",
-      "requestedPages": 20,
-      "returnedPages": 20,
-      "totalHits": 9795,
-      "totalPages": 98,
+      "withItems": 79,
+      "withoutItems": 1121,
+      "beginDate": "2026-12-24",
+      "endDate": "2026-12-30",
+      "requestedPages": 12,
+      "returnedPages": 11,
+      "totalHits": 10836,
+      "totalPages": 109,
       "pageCap": 20,
       "truncated": true,
       "rejectedItems": 0,
@@ -209,6 +199,12 @@
   },
   "failures": [
     {
+      "symbol": "002979.SZ",
+      "source": "financial",
+      "code": "request_error",
+      "message": "报告期、披露日或修订日期缺失/未来，暂停使用"
+    },
+    {
       "symbol": "001399.SZ",
       "source": "company",
       "code": "request_error",
@@ -221,23 +217,28 @@
       "message": "请求超时"
     },
     {
+      "symbol": "301513.SZ",
+      "source": "company",
+      "code": "request_error",
+      "message": "公司资料返回证券身份不一致"
+    },
+    {
       "symbol": "301689.SZ",
       "source": "company",
       "code": "request_error",
       "message": "公司资料返回证券身份不一致"
     },
     {
-      "symbol": "301513.SZ",
-      "source": "company",
-      "code": "request_error",
-      "message": "公司资料返回证券身份不一致"
+      "source": "announcements",
+      "code": "timeout",
+      "message": "请求超时"
     }
   ],
   "message": "部分研究来源未完整覆盖，未取得的内容保持未知。",
   "preservedPrevious": false,
   "storedCounts": {
     "companies": 1197,
-    "financial": 1200,
-    "announcementItems": 541
+    "financial": 1199,
+    "announcementItems": 194
   }
 }
