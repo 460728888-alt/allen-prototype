@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "state": "partial",
-  "generatedAt": "2026-12-30T15:04:13.948Z",
-  "attemptedAt": "2026-12-30T15:03:36.763Z",
-  "fetchedAt": "2026-12-30T15:04:13.948Z",
-  "asOf": "2026-12-30T15:04:13.948Z",
-  "priceDataThrough": "2026-12-30",
-  "codeSourceCommit": "f10baf42fdd196a9319164b9d170b4fc0290fb5f",
+  "generatedAt": "2026-12-31T15:16:39.197Z",
+  "attemptedAt": "2026-12-31T15:15:30.055Z",
+  "fetchedAt": "2026-12-31T15:16:39.197Z",
+  "asOf": "2026-12-31T15:16:39.197Z",
+  "priceDataThrough": "2026-12-31",
+  "codeSourceCommit": "b587661eb20374420448ac02c679cc44574a39a4",
   "coverage": {
     "poolSize": 1200,
     "officialFilings": {
       "provider": "巨潮资讯",
       "selectedSymbols": 16,
       "withMatched": 16,
-      "requestedReports": 22,
+      "requestedReports": 24,
       "states": {
-        "matched": 22
+        "matched": 24
       },
       "errors": [],
       "matchedReports": [
@@ -110,6 +110,11 @@
           "id": "1225643700"
         },
         {
+          "symbol": "601166.SS",
+          "reportDate": "2026-06-30",
+          "id": "1225518025"
+        },
+        {
           "symbol": "601318.SS",
           "reportDate": "2026-09-30",
           "id": "1225637017"
@@ -128,19 +133,24 @@
           "symbol": "688981.SS",
           "reportDate": "2026-09-30",
           "id": "1225669092"
+        },
+        {
+          "symbol": "688981.SS",
+          "reportDate": "2026-06-30",
+          "id": "1225520297"
         }
       ],
       "reportLimitPerSymbol": 2,
       "checkedBody": false
     },
     "company": {
-      "requested": 253,
-      "returned": 253,
+      "requested": 698,
+      "returned": 698,
       "requestFailures": 3,
       "skipped": 0,
       "notRequested": 0,
-      "ok": 250,
-      "cached": 947,
+      "ok": 695,
+      "cached": 502,
       "failed": 3,
       "stale": 0,
       "insufficient": 0,
@@ -150,8 +160,8 @@
     "financial": {
       "withReports": 1199,
       "withoutReports": 1,
-      "requestedPages": 16,
-      "returnedPages": 15,
+      "requestedPages": 18,
+      "returnedPages": 17,
       "pageCapPerPeriod": 16,
       "periods": [
         {
@@ -164,8 +174,8 @@
         },
         {
           "period": "2026-06-30",
-          "requestedPages": 4,
-          "returnedPages": 3,
+          "requestedPages": 6,
+          "returnedPages": 5,
           "totalPages": 23,
           "truncated": true,
           "complete": false
@@ -176,18 +186,18 @@
       "complete": false
     },
     "announcements": {
-      "withItems": 79,
-      "withoutItems": 1121,
-      "beginDate": "2026-12-24",
-      "endDate": "2026-12-30",
-      "requestedPages": 12,
-      "returnedPages": 11,
-      "totalHits": 10836,
-      "totalPages": 109,
+      "withItems": 172,
+      "withoutItems": 1028,
+      "beginDate": "2026-12-25",
+      "endDate": "2026-12-31",
+      "requestedPages": 20,
+      "returnedPages": 20,
+      "totalHits": 12688,
+      "totalPages": 127,
       "pageCap": 20,
       "truncated": true,
       "rejectedItems": 0,
-      "identityMismatches": 1,
+      "identityMismatches": 2,
       "complete": false
     }
   },
@@ -199,25 +209,19 @@
   },
   "failures": [
     {
-      "symbol": "002979.SZ",
+      "symbol": "601699.SS",
       "source": "financial",
       "code": "request_error",
       "message": "报告期、披露日或修订日期缺失/未来，暂停使用"
     },
     {
-      "symbol": "001399.SZ",
+      "symbol": "301513.SZ",
       "source": "company",
       "code": "request_error",
       "message": "公司资料返回证券身份不一致"
     },
     {
-      "source": "financial",
-      "period": "2026-06-30",
-      "code": "timeout",
-      "message": "请求超时"
-    },
-    {
-      "symbol": "301513.SZ",
+      "symbol": "301698.SZ",
       "source": "company",
       "code": "request_error",
       "message": "公司资料返回证券身份不一致"
@@ -229,7 +233,8 @@
       "message": "公司资料返回证券身份不一致"
     },
     {
-      "source": "announcements",
+      "source": "financial",
+      "period": "2026-06-30",
       "code": "timeout",
       "message": "请求超时"
     }
@@ -239,6 +244,6 @@
   "storedCounts": {
     "companies": 1197,
     "financial": 1199,
-    "announcementItems": 194
+    "announcementItems": 459
   }
 }
