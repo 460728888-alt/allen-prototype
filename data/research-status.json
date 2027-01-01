@@ -1,68 +1,28 @@
 {
   "schema": 1,
   "state": "partial",
-  "generatedAt": "2027-01-01T15:57:13.078Z",
-  "attemptedAt": "2027-01-01T15:56:43.305Z",
-  "fetchedAt": "2027-01-01T15:57:13.078Z",
-  "asOf": "2027-01-01T15:57:13.078Z",
+  "generatedAt": "2027-01-01T16:40:02.846Z",
+  "attemptedAt": "2027-01-01T16:39:34.158Z",
+  "fetchedAt": "2027-01-01T16:40:02.846Z",
+  "asOf": "2027-01-01T16:40:02.846Z",
   "priceDataThrough": "2026-12-31",
-  "codeSourceCommit": "97aa6ba0932db3e84d15955d67ca7233e6507d25",
+  "codeSourceCommit": "eb65390c667d7139ef4d233d0cfcfff7340cb10b",
   "coverage": {
     "poolSize": 1200,
     "officialFilings": {
       "provider": "巨潮资讯",
-      "selectedSymbols": 16,
-      "withMatched": 16,
-      "requestedReports": 16,
+      "selectedSymbols": 9,
+      "withMatched": 9,
+      "requestedReports": 9,
       "states": {
-        "matched": 16
+        "matched": 9
       },
       "errors": [],
       "matchedReports": [
         {
-          "symbol": "000001.SZ",
+          "symbol": "000725.SZ",
           "reportDate": "2026-09-30",
-          "id": "1225620609"
-        },
-        {
-          "symbol": "000333.SZ",
-          "reportDate": "2026-09-30",
-          "id": "1225645132"
-        },
-        {
-          "symbol": "000651.SZ",
-          "reportDate": "2026-09-30",
-          "id": "1225627217"
-        },
-        {
-          "symbol": "000858.SZ",
-          "reportDate": "2026-09-30",
-          "id": "1225630063"
-        },
-        {
-          "symbol": "000977.SZ",
-          "reportDate": "2026-09-30",
-          "id": "1225637120"
-        },
-        {
-          "symbol": "002463.SZ",
-          "reportDate": "2026-09-30",
-          "id": "1225627804"
-        },
-        {
-          "symbol": "002594.SZ",
-          "reportDate": "2026-09-30",
-          "id": "1225641442"
-        },
-        {
-          "symbol": "300750.SZ",
-          "reportDate": "2026-09-30",
-          "id": "1225613175"
-        },
-        {
-          "symbol": "600030.SS",
-          "reportDate": "2026-09-30",
-          "id": "1225625003"
+          "id": "1225649071"
         },
         {
           "symbol": "600036.SS",
@@ -75,6 +35,11 @@
           "id": "1225649896"
         },
         {
+          "symbol": "600900.SS",
+          "reportDate": "2026-09-30",
+          "id": "1225648852"
+        },
+        {
           "symbol": "601138.SS",
           "reportDate": "2026-09-30",
           "id": "1225639532"
@@ -85,9 +50,9 @@
           "id": "1225643700"
         },
         {
-          "symbol": "601318.SS",
+          "symbol": "603986.SS",
           "reportDate": "2026-09-30",
-          "id": "1225637017"
+          "id": "1225641959"
         },
         {
           "symbol": "688008.SS",
@@ -118,10 +83,10 @@
       "priority": "original_public_sample_then_symbol_not_recommendation"
     },
     "financial": {
-      "withReports": 1200,
-      "withoutReports": 0,
-      "requestedPages": 13,
-      "returnedPages": 12,
+      "withReports": 311,
+      "withoutReports": 889,
+      "requestedPages": 5,
+      "returnedPages": 3,
       "pageCapPerPeriod": 16,
       "periods": [
         {
@@ -134,11 +99,11 @@
         },
         {
           "period": "2026-09-30",
-          "requestedPages": 12,
-          "returnedPages": 12,
+          "requestedPages": 4,
+          "returnedPages": 3,
           "totalPages": 12,
           "truncated": false,
-          "complete": true
+          "complete": false
         }
       ],
       "rejectedRows": 0,
@@ -148,12 +113,12 @@
     "announcements": {
       "withItems": 203,
       "withoutItems": 997,
-      "beginDate": "2026-12-26",
-      "endDate": "2027-01-01",
+      "beginDate": "2026-12-27",
+      "endDate": "2027-01-02",
       "requestedPages": 20,
       "returnedPages": 20,
-      "totalHits": 12023,
-      "totalPages": 121,
+      "totalHits": 10331,
+      "totalPages": 104,
       "pageCap": 20,
       "truncated": true,
       "rejectedItems": 0,
@@ -169,13 +134,13 @@
   },
   "failures": [
     {
-      "source": "financial",
-      "period": "2026-12-31",
-      "code": "finance_format",
-      "message": "财报分页格式异常"
+      "symbol": "301689.SZ",
+      "source": "company",
+      "code": "request_error",
+      "message": "公司资料返回证券身份不一致"
     },
     {
-      "symbol": "301689.SZ",
+      "symbol": "301513.SZ",
       "source": "company",
       "code": "request_error",
       "message": "公司资料返回证券身份不一致"
@@ -187,17 +152,23 @@
       "message": "公司资料返回证券身份不一致"
     },
     {
-      "symbol": "301513.SZ",
-      "source": "company",
-      "code": "request_error",
-      "message": "公司资料返回证券身份不一致"
+      "source": "financial",
+      "period": "2026-12-31",
+      "code": "finance_format",
+      "message": "财报分页格式异常"
+    },
+    {
+      "source": "financial",
+      "period": "2026-09-30",
+      "code": "timeout",
+      "message": "请求超时"
     }
   ],
   "message": "部分研究来源未完整覆盖，未取得的内容保持未知。",
   "preservedPrevious": false,
   "storedCounts": {
     "companies": 1197,
-    "financial": 1200,
+    "financial": 311,
     "announcementItems": 515
   }
 }
